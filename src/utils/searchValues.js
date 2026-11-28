@@ -1,14 +1,13 @@
 import { canonicalSearchField } from './searchFields.js'
 
 const observedFields = new Set([
-  'asn', 'country', 'port', 'protocol', 'service', 'source',
+  'asn', 'country', 'protocol', 'service', 'source',
   'tls.mode', 'tls.version', 'tls.cipher', 'tls.self_signed',
   'os.family', 'os.distribution', 'os.version', 'os.confidence', 'os.status', 'os.score',
   'web.status', 'tech', 'product',
 ])
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
-  ['port', ['80', '443', '22', '8080', '8443', '3389']],
   ['protocol', ['tcp', 'udp']],
   ['service', ['http', 'https', 'ssh', 'dns', 'smtp']],
   ['tech', ['nginx', 'apache', 'vue', 'react', 'jquery']],
@@ -37,10 +36,11 @@ export function buildSearchValueSuggestions(query, context, observed, tags, { su
   if (!context) return []
   const { start, end, operator, prefix, quote } = context
   const field = canonicalSearchField(context.field)
+  const observedValues = observedFields.has(field) ? observed : []
   const tagProperty = tagProperties.get(field)
   const catalogValues = tagProperty ? tags.map((tag) => tag[tagProperty]) : []
   const candidates = [
-    ...observed.map((value) => ({ value, observed: true })),
+    ...observedValues.map((value) => ({ value, observed: true })),
     ...catalogValues.map((value) => ({ value })),
     ...(commonValues.get(field) ?? []).map((value) => ({ value })),
   ]

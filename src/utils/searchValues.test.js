@@ -23,8 +23,8 @@ test('preserves complete-query history until explicit value completion', () => {
 })
 
 test('inserts numeric, enum, and text values in their DSL positions', () => {
-  assert.deepEqual(suggestions('has_endpoint(port IN (80,', { observed: ['443'] })[0], {
-    text: '443', matchLength: 0, value: 'has_endpoint(port IN (80, 443', observed: true,
+  assert.deepEqual(suggestions('has_endpoint(os.score IN (80,', { observed: ['90'] })[0], {
+    text: '90', matchLength: 0, value: 'has_endpoint(os.score IN (80, 90', observed: true,
   })
   assert.deepEqual(suggestions('tls.self_signed=', { observed: ['false'] }).map(({ value, observed }) => [value, observed]), [
     ['tls.self_signed= false', true], ['tls.self_signed= true', false],
@@ -37,6 +37,16 @@ test('inserts numeric, enum, and text values in their DSL positions', () => {
   assert.equal(suggestions('tag.id IN (', { tags })[0].value, 'tag.id IN (9')
   assert.equal(suggestions('tag.category =', { tags })[0].value, 'tag.category = "业务 区域"')
   assert.equal(suggestions('last_seen >=')[0].value, 'last_seen >= now-1h')
+})
+
+test('keeps port syntax and manual input available without port value recommendations', () => {
+  assert.equal(searchObservationField('port'), null)
+  assert.equal(supportsSearchValues('port'), false)
+  assert.deepEqual(suggestions('port = '), [])
+  assert.deepEqual(suggestions('port IN (', { observed: ['443'] }), [])
+  assert.deepEqual(suggestions('port = 4', { includeValuePrefixes: true }), [])
+  assert.ok(getSearchSyntaxHint('port').suggestions.some(({ text }) => text === 'port ='))
+  assert.equal(getSearchSyntaxHint('port = 443'), null)
 })
 
 test('prioritizes observed values, removes duplicates and caps displayed candidates', () => {
