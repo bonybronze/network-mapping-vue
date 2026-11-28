@@ -34,6 +34,8 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 完整表达式没有待补全内容时显示历史。例如输入 `tech = vue` 后可照常搜索，也可在
 末尾按 Ctrl + Space 主动查看值推荐。
 
+![搜索框中的端口候选项与运算符说明](images/search-suggestions.png)
+
 `tag`、`tag.id` 和 `tag.category` 复用当前标签目录。端口、服务、协议、ASN、国家、
 来源、TLS、操作系统、Web 技术栈和产品等 19 个字段支持观测值推荐，候选标为「已观测」。
 观测值按服务端可见范围查询和缓存，浏览器在本地筛选前缀。旧版服务端或观测值暂不可用时，
