@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getSearchSyntaxHint, searchOperatorExamples } from './searchSyntax.js'
+import english from '../i18n/en.json' with { type: 'json' }
+import { searchFieldDescription, searchFieldNames } from './searchFields.js'
+import { getSearchSyntaxHint, searchOperatorDescription, searchOperatorExamples } from './searchSyntax.js'
 
 test('shows history for empty input and complete search expressions', () => {
   for (const query of [
@@ -62,10 +64,10 @@ test('fills the suggested syntax while preserving earlier conditions and highlig
   const cases = [
     ['POR', 'port', 3, 'port'],
     ['  port = 443 AND sEr', 'service', 3, '  port = 443 AND service'],
-    ['port = 443 AND BANNER ', 'BANNER ~', 6, 'port = 443 AND BANNER ~'],
-    ['banner !', '!~', 1, 'banner !~'],
-    ['service n', 'NOT IN', 1, 'service NOT IN'],
-    ['port NOT', 'IN', 0, 'port NOT IN'],
+    ['port = 443 AND BANNER ', 'BANNER ~', 6, 'port = 443 AND BANNER ~', 'banner', '~'],
+    ['banner !', '!~', 1, 'banner !~', 'banner', '!~'],
+    ['service n', 'NOT IN', 1, 'service NOT IN', 'service', 'NOT IN'],
+    ['port NOT', 'IN', 0, 'port NOT IN', 'port', 'NOT IN'],
     ['port = 443 AN', 'AND', 2, 'port = 443 AND'],
     ['port = 443 AND', 'EXISTS(', 0, 'port = 443 AND EXISTS('],
     ['EXISTS(', 'banner', 0, 'EXISTS(banner'],
@@ -75,10 +77,34 @@ test('fills the suggested syntax while preserving earlier conditions and highlig
     ['banner ~ "text\\', '"text\\\\"', 6, 'banner ~ "text\\\\"'],
     ['2001:db8::/', '2001:db8::/64', 11, '2001:db8::/64'],
   ]
-  for (const [query, text, matchLength, value] of cases) {
+  for (const [query, text, matchLength, value, field, operator] of cases) {
     const suggestion = getSearchSyntaxHint(query).suggestions.find((item) => item.text === text)
-    assert.deepEqual(suggestion, { text, matchLength, value }, query)
+    assert.deepEqual(suggestion, field ? { text, matchLength, value, field, operator } : { text, matchLength, value }, query)
     assert.notEqual(getSearchSyntaxHint(value)?.message, '无法识别的语法', value)
+  }
+})
+
+test('assigns localized descriptions to canonical fields and aliases', () => {
+  assert.equal(searchFieldDescription('port'), '端口')
+  assert.equal(searchFieldDescription('WEB.TECH'), '技术栈')
+  assert.equal(searchFieldDescription('tls.cipher_suite'), searchFieldDescription('tls.cipher'))
+  assert.equal(searchFieldDescription('AND'), undefined)
+  assert.equal(getSearchSyntaxHint('web.tech').suggestions[0].field, 'tech')
+  for (const field of searchFieldNames) {
+    const description = searchFieldDescription(field)
+    assert.ok(description && Object.hasOwn(english, description), field)
+  }
+})
+
+test('includes the meaning of the operator on both syntax and value suggestions', () => {
+  const equality = getSearchSyntaxHint('port').suggestions.find(({ text }) => text === 'port =')
+  assert.equal(equality.field, 'port')
+  assert.equal(equality.operator, '=')
+  assert.equal(getSearchSyntaxHint('port =').valueContext.operator, '=')
+  assert.equal(searchOperatorDescription(equality.operator).replace('{0}', searchFieldDescription(equality.field)), '端口等于')
+  for (const operator of ['=', '!=', '~', '!~', '>', '>=', '<', '<=', 'IN', 'NOT IN', 'EXISTS', ':']) {
+    const description = searchOperatorDescription(operator)
+    assert.ok(description && Object.hasOwn(english, description), operator)
   }
 })
 

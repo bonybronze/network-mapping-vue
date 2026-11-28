@@ -1,21 +1,6 @@
 import { isIpv4Target, isIpv6Target } from './scanTargets.js'
+import { canonicalSearchField, searchFieldDescription, searchFieldNames } from './searchFields.js'
 
-// Keep the field names and aliases in sync with search_dsl.rs (Field::parse).
-export const searchFields = [
-  'ip', 'domain', 'asn', 'isp', 'org', 'country', 'city', 'tag', 'tag.id', 'tag.kind', 'tag.category',
-  'port', 'protocol', 'service', 'product', 'banner', 'os.family', 'os.distribution', 'os.version',
-  'os.confidence', 'os.status', 'os.score', 'tech', 'web.status', 'title', 'http.body', 'icon_md5',
-  'js_name', 'js_md5', 'tls.mode', 'tls.version', 'tls.cipher', 'tls.subject', 'tls.issuer', 'tls.san',
-  'tls.serial', 'tls.not_before', 'tls.not_after', 'tls.fingerprint', 'tls.self_signed',
-  'source', 'scanner', 'first_seen', 'last_seen',
-]
-const fields = new Set([
-  ...searchFields, 'network', 'dns.domain', 'as_org', 'country_code', 'city_name',
-  'service.os.family', 'service.os.distribution', 'service.os.version', 'service.os.confidence',
-  'service.os.status', 'service.os.score', 'web.tech', 'http.title', 'http_body', 'icon', 'web.icon',
-  'js.name', 'js.md5', 'tls.cipher_suite', 'tls_subject', 'tls.names', 'tls.serial_number',
-  'tls.fingerprint_sha256', 'scanner_name',
-])
 const conditionKeywords = ['NOT', 'EXISTS', 'HAS_ENDPOINT']
 const equalityOperators = ['=', '!=']
 const containsOperators = ['~', '!~']
@@ -27,13 +12,17 @@ const timeOperators = [...equalityOperators, ...rangeOperators]
 const exactSetOperators = [...equalityOperators, ...setOperators]
 // Mirror the operator restrictions in the backend DSL compiler, including aliases.
 const operatorsByField = new Map([
-  ...['port', 'tag.id', 'os.score', 'service.os.score'].map((field) => [field, numericOperators]),
+  ...['port', 'tag.id', 'os.score'].map((field) => [field, numericOperators]),
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, timeOperators]),
-  ...['ip', 'network', 'tech', 'web.tech', 'product'].map((field) => [field, exactSetOperators]),
+  ...['ip', 'tech', 'product'].map((field) => [field, exactSetOperators]),
   ['tls.self_signed', equalityOperators],
 ])
-const domainFields = new Set(['domain', 'dns.domain'])
 const logicalOperators = ['AND', 'OR']
+const operatorDescriptions = new Map([
+  ['=', '{0}等于'], ['!=', '{0}不等于'], ['~', '{0}包含'], ['!~', '{0}不包含'],
+  ['>', '{0}大于'], ['>=', '{0}大于或等于'], ['<', '{0}小于'], ['<=', '{0}小于或等于'],
+  ['IN', '{0}属于'], ['NOT IN', '{0}不属于'], ['EXISTS', '{0}存在'], [':', '{0}简写'],
+])
 const tokenPattern = /(?<quoted>"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|(?<unclosed>["'][\s\S]*)|!=|!~|>=|<=|[(),=!~<>]|(?<word>[^\s(),=!~<>"']+)/gu
 const invalid = { message: '无法识别的语法' }
 
@@ -46,15 +35,20 @@ export const searchOperatorExamples = [
   ...setOperators.map((operator) => `${operatorLabel(operator)} (...)`), 'EXISTS(...)', 'field:value',
 ]
 
+export function searchOperatorDescription(operator) {
+  return operatorDescriptions.get(operator)
+}
+
 class SyntaxHint extends Error {
-  constructor(message, suggestions = []) {
+  constructor(message, suggestions = [], valueContext = null) {
     super(message)
     this.suggestions = suggestions
+    this.valueContext = valueContext
   }
 }
 
 // A null hint means the history card can show its usual contents.
-export function getSearchSyntaxHint(query) {
+export function getSearchSyntaxHint(query, { includeValuePrefixes = false } = {}) {
   const trimmed = query.trim()
   if (!trimmed) return null
   if ([...trimmed].length > 2048) return invalid
@@ -84,16 +78,20 @@ export function getSearchSyntaxHint(query) {
   }))
   let position = 0
 
-  function suggestAt(start, labels, separator = '') {
+  function suggestAt(start, labels, { separator = '', field } = {}) {
     const typed = query.slice(start).trimEnd()
     const before = query.slice(0, start)
     return labels.map((label) => {
+      const text = typeof label === 'string' ? label : label.text
       let matchLength = 0
-      while (matchLength < typed.length && matchLength < label.length
-        && typed[matchLength].toLowerCase() === label[matchLength].toLowerCase()) {
+      while (matchLength < typed.length && matchLength < text.length
+        && typed[matchLength].toLowerCase() === text[matchLength].toLowerCase()) {
         matchLength++
       }
-      return { text: label, matchLength, value: before + separator + label }
+      const suggestion = { text, matchLength, value: before + separator + text }
+      if (field) suggestion.field = field
+      if (typeof label !== 'string') suggestion.operator = label.operator
+      return suggestion
     })
   }
 
@@ -107,27 +105,45 @@ export function getSearchSyntaxHint(query) {
     return true
   }
 
-  function expect(options, message, { labels = options, start = query.length, separator = '' } = {}) {
+  function expect(options, message, { labels = options, start = query.length, separator = '', field } = {}) {
     const token = tokens[position]
-    if (!token) throw new SyntaxHint(message, suggestAt(start, labels, separator))
+    if (!token) throw new SyntaxHint(message, suggestAt(start, labels, { separator, field }))
     if (options.includes(token.key)) {
       position++
       return token.key
     }
     const matches = token.atEnd ? options.filter((option) => option.startsWith(token.key)) : []
-    if (matches.length) throw new SyntaxHint(message, suggestAt(token.start, matches.map(operatorLabel)))
+    if (matches.length) {
+      const completions = matches.map((option) => {
+        const label = labels[options.indexOf(option)]
+        const text = operatorLabel(option)
+        return typeof label === 'string' ? text : { text, operator: label.operator }
+      })
+      throw new SyntaxHint(message, suggestAt(token.start, completions, { field }))
+    }
     throw new SyntaxHint(invalid.message)
   }
 
-  function expectValue() {
+  function valueContext(field, operator, start, prefix = '', quote = '') {
+    return { field, operator, start, end: query.length, prefix, quote }
+  }
+
+  function expectValue(field, operator) {
     const token = tokens[position]
-    if (!token) throw new SyntaxHint('请输入搜索值')
+    if (!token) throw new SyntaxHint('请输入搜索值', [], valueContext(field, operator, query.length))
     if (token.unclosed) {
       const escapeCount = token.text.match(/\\+$/)?.[0].length ?? 0
-      const closing = (escapeCount % 2 ? '\\' : '') + token.text[0]
-      throw new SyntaxHint('请补全结束引号', suggestAt(token.start, [token.text + closing]))
+      const quote = token.text[0]
+      const closing = (escapeCount % 2 ? '\\' : '') + quote
+      const prefix = token.text.slice(1).replace(/\\([\s\S])/g, '$1')
+      throw new SyntaxHint('请补全结束引号', suggestAt(token.start, [token.text + closing]), valueContext(field, operator, token.start, prefix, quote))
     }
     if (!token.word && !token.quoted) throw new SyntaxHint(invalid.message)
+    if (includeValuePrefixes && token.atEnd) {
+      const quote = token.quoted ? token.text[0] : ''
+      const prefix = quote ? token.text.slice(1, -1).replace(/\\([\s\S])/g, '$1') : token.text
+      throw new SyntaxHint('字段值推荐', [], valueContext(field, operator, token.start, prefix, quote))
+    }
     position++
   }
 
@@ -135,18 +151,18 @@ export function getSearchSyntaxHint(query) {
     const token = tokens[position]
     if (!token) {
       const examples = inPredicate ? ['port', 'service', 'domain', 'NOT', 'EXISTS(', 'HAS_ENDPOINT('] : ['port', 'service', 'banner']
-      throw new SyntaxHint('请输入搜索字段', suggestAt(query.length, examples, wordSeparator()))
+      throw new SyntaxHint('请输入搜索字段', suggestAt(query.length, examples, { separator: wordSeparator() }))
     }
     const word = token.word?.toLowerCase()
     if (word) {
       const colon = inPredicate ? word.indexOf(':') : -1
-      const field = colon === -1 ? word : word.slice(0, colon)
-      if (fields.has(field) && (inPredicate || !domainFields.has(field))) {
+      const field = canonicalSearchField(colon === -1 ? word : word.slice(0, colon))
+      if (searchFieldDescription(field) && (inPredicate || field !== 'domain')) {
         position++
-        return { field, shorthand: colon === -1 ? undefined : word.slice(colon + 1) }
+        return { field, colon }
       }
       if (token.atEnd) {
-        const matches = [...fields].filter((name) => name.startsWith(word) && (inPredicate || !domainFields.has(name)))
+        const matches = searchFieldNames.filter((name) => name.startsWith(word) && (inPredicate || canonicalSearchField(name) !== 'domain'))
         if (inPredicate) matches.push(...conditionKeywords.filter((keyword) => keyword.startsWith(token.key)))
         if (matches.length) throw new SyntaxHint('请补全搜索字段或关键字', suggestAt(token.start, matches.slice(0, 6)))
       }
@@ -154,11 +170,11 @@ export function getSearchSyntaxHint(query) {
     throw new SyntaxHint(invalid.message)
   }
 
-  function parseValues() {
-    if (!take('(')) return expectValue()
+  function parseValues(field, operator) {
+    if (!take('(')) return expectValue(field, operator)
     let count = 0
     do {
-      expectValue()
+      expectValue(field, operator)
       if (++count > 100) throw new SyntaxHint(invalid.message)
       if (take(')')) return
       expect([','], '请继续输入列表值或右括号', { labels: [',', ')'] })
@@ -177,20 +193,26 @@ export function getSearchSyntaxHint(query) {
     }
     if (take('HAS_ENDPOINT')) expect(['('], '请输入左括号')
     else if (!take('(')) {
-      const { field, shorthand } = expectField(true)
-      if (shorthand !== undefined) {
-        if (!shorthand) expectValue()
+      const { field, colon } = expectField(true)
+      const fieldToken = tokens[position - 1]
+      if (colon !== -1) {
+        const value = fieldToken.text.slice(colon + 1)
+        if (!value) expectValue(field, ':')
+        else if (includeValuePrefixes && fieldToken.atEnd) {
+          const context = valueContext(field, ':', fieldToken.start + colon + 1, value)
+          throw new SyntaxHint('字段值推荐', [], context)
+        }
         return
       }
       const operators = [...(operatorsByField.get(field) ?? textOperators)]
-      if (!domainFields.has(field)) operators.push('EXISTS')
-      const fieldToken = tokens[position - 1]
-      const labels = operators.map((operator) => `${fieldToken.text} ${operatorLabel(operator)}`)
-      const operator = expect(operators, '请输入运算符', { labels: [...labels, `${fieldToken.text}:`], start: fieldToken.start })
+      if (field !== 'domain') operators.push('EXISTS')
+      const labels = operators.map(operatorLabel).map((operator) => ({ text: `${fieldToken.text} ${operator}`, operator }))
+      labels.push({ text: `${fieldToken.text}:`, operator: ':' })
+      const operator = expect(operators, '请输入运算符', { labels, start: fieldToken.start, field })
       if (operator === 'EXISTS') return
-      if (operator === 'NOT') expect(['IN'], '请补全 NOT IN', { separator: wordSeparator() })
-      if (operator === 'IN' || operator === 'NOT') parseValues()
-      else expectValue()
+      if (operator === 'NOT') expect(['IN'], '请补全 NOT IN', { labels: [{ text: 'IN', operator: 'NOT IN' }], separator: wordSeparator(), field })
+      if (operator === 'IN' || operator === 'NOT') parseValues(field, operatorLabel(operator))
+      else expectValue(field, operator)
       return
     }
     parseConditions(depth + 1)
@@ -210,6 +232,8 @@ export function getSearchSyntaxHint(query) {
     return position === tokens.length ? null : invalid
   } catch (error) {
     if (!(error instanceof SyntaxHint)) throw error
-    return { message: error.message, suggestions: error.suggestions }
+    const hint = { message: error.message, suggestions: error.suggestions }
+    if (error.valueContext) hint.valueContext = error.valueContext
+    return hint
   }
 }

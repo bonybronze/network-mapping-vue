@@ -27,8 +27,20 @@ country = CN AND port = 443 AND tag = "生产环境"
 has_endpoint(port = 80) AND has_endpoint(port = 443)
 ```
 
+输入未完成的表达式或 `tech = v` 这样的字段值前缀时，搜索历史卡片会显示可填入的建议。
+已输入的匹配文字用主题色标出，字段和运算符的含义显示在行末，例如 `port` 对应「端口」，
+`port =` 对应「端口等于」。
+按 ↑ / ↓ 选择，按 → 或 Enter 填入，也可点击候选项。
+完整表达式没有待补全内容时显示历史。例如输入 `tech = vue` 后可照常搜索，也可在
+末尾按 Ctrl + Space 主动查看值推荐。
+
+`tag`、`tag.id` 和 `tag.category` 复用当前标签目录。端口、服务、协议、ASN、国家、
+来源、TLS、操作系统、Web 技术栈和产品等 19 个字段支持观测值推荐，候选标为「已观测」。
+观测值按服务端可见范围查询和缓存，浏览器在本地筛选前缀。旧版服务端或观测值暂不可用时，
+语法提示、标签和常用值仍可使用。未出现在候选列表中的值可以照常手动搜索。
+
 完整语法、字段表、标签和跨端点语义参见服务端仓库的
-[资产搜索语法与 API](https://github.com/wshijiang/network-mapping/blob/dev/docs/SEARCH_SYNTAX.md)。
+[资产搜索语法与 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md)。
 
 ## 双栈扫描界面
 

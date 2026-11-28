@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { getSearchSyntaxHint } from './searchSyntax.js'
+import { buildSearchValueSuggestions, searchObservationField, supportsSearchValues } from './searchValues.js'
+
+function suggestions(query, { observed = [], tags = [], includeValuePrefixes = false, suppressOnExactMatch = false } = {}) {
+  const context = getSearchSyntaxHint(query, { includeValuePrefixes })?.valueContext
+  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch })
+}
+
+test('preserves complete-query history until explicit value completion', () => {
+  const query = 'country = CN AND service = HT'
+  assert.equal(getSearchSyntaxHint(query), null)
+  assert.deepEqual(suggestions(query, { observed: ['http-alt'], includeValuePrefixes: true }), [
+    { text: 'http-alt', matchLength: 2, value: 'country = CN AND service = http-alt', observed: true },
+    { text: 'http', matchLength: 2, value: 'country = CN AND service = http', observed: false },
+    { text: 'https', matchLength: 2, value: 'country = CN AND service = https', observed: false },
+  ])
+  assert.deepEqual(suggestions('service:HT', { includeValuePrefixes: true }).map(({ value }) => value), [
+    'service:http', 'service:https',
+  ])
+  assert.deepEqual(suggestions('EXISTS(service)', { includeValuePrefixes: true }), [])
+})
+
+test('inserts numeric, enum, and text values in their DSL positions', () => {
+  assert.deepEqual(suggestions('has_endpoint(port IN (80,', { observed: ['443'] })[0], {
+    text: '443', matchLength: 0, value: 'has_endpoint(port IN (80, 443', observed: true,
+  })
+  assert.deepEqual(suggestions('tls.self_signed=', { observed: ['false'] }).map(({ value, observed }) => [value, observed]), [
+    ['tls.self_signed= false', true], ['tls.self_signed= true', false],
+  ])
+  const tags = [{ id: 9, name: '生产"环境\\一', category_name: '业务 区域' }]
+  const [tag] = suggestions('tag = "生', { tags })
+  assert.equal(tag.value, String.raw`tag = "生产\"环境\\一"`)
+  assert.equal(tag.matchLength, 1)
+  assert.equal(getSearchSyntaxHint(tag.value), null)
+  assert.equal(suggestions('tag.id IN (', { tags })[0].value, 'tag.id IN (9')
+  assert.equal(suggestions('tag.category =', { tags })[0].value, 'tag.category = "业务 区域"')
+  assert.equal(suggestions('last_seen >=')[0].value, 'last_seen >= now-1h')
+})
+
+test('prioritizes observed values, removes duplicates and caps displayed candidates', () => {
+  const values = suggestions('service = ', { observed: ['https', 'HTTPS', ...Array.from({ length: 10 }, (_, i) => `service.${i}`)] })
+  assert.equal(values.length, 8)
+  assert.equal(values[0].text, 'https')
+  assert.equal(values.filter(({ text }) => text.toLowerCase() === 'https').length, 1)
+  assert.ok(values.every(({ observed }) => observed))
+  assert.equal(searchObservationField('country_code'), 'country')
+  assert.equal(searchObservationField('service.os.version'), 'os.version')
+  assert.equal(searchObservationField('tls.cipher_suite'), 'tls.cipher')
+  assert.equal(searchObservationField('web.tech'), 'tech')
+  assert.equal(searchObservationField('tag'), null)
+  assert.equal(supportsSearchValues('tag'), true)
+  assert.equal(supportsSearchValues('banner'), false)
+})
+
+test('offers tech value prefixes automatically while an exact candidate can restore history', () => {
+  const options = { includeValuePrefixes: true, suppressOnExactMatch: true }
+  assert.deepEqual(suggestions('tech = v', options), [
+    { text: 'vue', matchLength: 1, value: 'tech = vue', observed: false },
+  ])
+  assert.deepEqual(suggestions('web.tech:V', { ...options, observed: ['varnish', 'vue'] }).map(({ text }) => text), ['varnish', 'vue'])
+  assert.deepEqual(suggestions('tech = vue', options), [])
+  assert.deepEqual(suggestions('service = http', options), [])
+  assert.deepEqual(suggestions('service = http', { includeValuePrefixes: true }).map(({ text }) => text), ['https'])
+})

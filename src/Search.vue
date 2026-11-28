@@ -5,11 +5,13 @@ import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import http from './utils/http'
 import { federationMessage, isRunActive } from './utils/federation.js'
-import { getSearchSyntaxHint, searchFields, searchOperatorExamples } from './utils/searchSyntax.js'
+import { getSearchSyntaxHint, searchOperatorDescription, searchOperatorExamples } from './utils/searchSyntax.js'
+import { searchFieldDescription, searchFields } from './utils/searchFields.js'
+import { buildSearchValueSuggestions, quoteSearchValue, searchObservationField, supportsSearchValues } from './utils/searchValues.js'
 
 const STORAGE_KEY = 'network_mapping_search_history'
 const MAX_HISTORY = 12
@@ -19,8 +21,49 @@ const MAX_RESULT_WINDOW = 10000
 const searchInput = ref('')
 const searchHistory = ref([])
 const showSearchCard = ref(false)
-const searchSyntaxHint = computed(() => getSearchSyntaxHint(searchInput.value))
-const syntaxSuggestions = computed(() => searchSyntaxHint.value?.suggestions ?? [])
+const manualValueTarget = ref(null)
+const tagCatalog = ref([])
+const observedValueCatalog = shallowReactive(new Map())
+const observedValuesController = new AbortController()
+const manualValueHint = computed(() => {
+  const target = manualValueTarget.value
+  if (!target) return null
+  const hint = getSearchSyntaxHint(searchInput.value, { includeValuePrefixes: true })
+  const context = hint?.valueContext
+  return context?.field === target.field && context.start === target.start ? hint : null
+})
+const syntaxHint = computed(() => getSearchSyntaxHint(searchInput.value))
+const automaticValueHint = computed(() => {
+  if (syntaxHint.value?.valueContext) return syntaxHint.value
+  const hint = getSearchSyntaxHint(searchInput.value, { includeValuePrefixes: true })
+  const context = hint?.valueContext
+  return context?.prefix && !context.quote && supportsSearchValues(context.field) ? hint : null
+})
+const valueHint = computed(() => manualValueHint.value ?? automaticValueHint.value)
+const observedValueField = computed(() => searchObservationField(valueHint.value?.valueContext?.field))
+const valueSuggestions = computed(() => buildSearchValueSuggestions(
+  searchInput.value,
+  valueHint.value?.valueContext,
+  observedValueCatalog.get(observedValueField.value)?.values ?? [],
+  tagCatalog.value,
+  { suppressOnExactMatch: !manualValueHint.value && !syntaxHint.value?.valueContext },
+))
+const searchSyntaxHint = computed(() => manualValueHint.value ?? syntaxHint.value ?? (valueSuggestions.value.length ? valueHint.value : null))
+const syntaxSuggestions = computed(() => {
+  const values = valueSuggestions.value
+  const valueContext = valueHint.value?.valueContext
+  const syntaxContext = searchSyntaxHint.value?.valueContext
+  const syntax = searchSyntaxHint.value?.suggestions ?? []
+  const valueDescription = describeSearchField(valueContext?.field, valueContext?.operator)
+  const valueOptions = values.map((suggestion) => ({ ...suggestion, description: valueDescription }))
+  const syntaxOptions = syntax
+    .filter((suggestion) => !values.some((value) => value.value === suggestion.value))
+    .map((suggestion) => ({
+      ...suggestion,
+      description: describeSearchField(suggestion.field ?? syntaxContext?.field ?? suggestion.text, suggestion.operator ?? syntaxContext?.operator),
+    }))
+  return [...valueOptions, ...syntaxOptions]
+})
 const showSyntaxSuggestions = computed(() => showSearchCard.value && syntaxSuggestions.value.length > 0)
 const syntaxListId = 'search-syntax-suggestions'
 const syntaxListRef = ref(null)
@@ -38,10 +81,18 @@ const offset = ref(0)
 const sortField = ref('last_seen')
 const sortOrder = ref('desc')
 const syntaxDialogRef = ref(null)
-const tagCatalog = ref([])
 const autoGeneration = ref(null)
 const federation = ref(null)
 watch([searchInput, showSearchCard], () => { activeSuggestion.value = -1 }, { flush: 'sync' })
+watch(showSearchCard, (shown) => { if (!shown) manualValueTarget.value = null }, { flush: 'sync' })
+watch(manualValueHint, (hint) => { if (!hint) manualValueTarget.value = null })
+watch(() => showSearchCard.value ? observedValueField.value : null, (field) => {
+  if (field) loadObservedValues(field)
+})
+watch(syntaxSuggestions, (suggestions, previous) => {
+  const selected = previous[activeSuggestion.value]
+  if (selected) activeSuggestion.value = suggestions.findIndex((suggestion) => suggestion.value === selected.value)
+})
 let federationPollTimer = null
 let searchSequence = 0
 const federationText = computed(() => {
@@ -149,7 +200,16 @@ function pickHistory(item) {
   doSearch()
 }
 
+function describeSearchField(field, operator) {
+  const description = searchFieldDescription(field)
+  if (!description) return ''
+  const name = tr(description)
+  const format = searchOperatorDescription(operator)
+  return format ? tr(format, [name]) : name
+}
+
 async function fillSuggestion(suggestion) {
+  manualValueTarget.value = null
   searchInput.value = suggestion.value
   await nextTick()
   searchInputRef.value?.focus()
@@ -162,9 +222,18 @@ function onSearchKeydown(event) {
     showSearchCard.value = false
     return
   }
+  const atEnd = event.target.selectionStart === searchInput.value.length && event.target.selectionEnd === searchInput.value.length
+  if (atEnd && event.code === 'Space' && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+    const context = getSearchSyntaxHint(searchInput.value, { includeValuePrefixes: true })?.valueContext
+    if (context && supportsSearchValues(context.field)) {
+      event.preventDefault()
+      showSearchCard.value = true
+      manualValueTarget.value = { field: context.field, start: context.start }
+    }
+    return
+  }
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
-  const atEnd = event.target.selectionStart === searchInput.value.length && event.target.selectionEnd === searchInput.value.length
   const count = syntaxSuggestions.value.length
   if (atEnd && count && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault()
@@ -251,10 +320,6 @@ function useExample(query) {
   searchInputRef.value?.focus()
 }
 
-function quoteSearchValue(value) {
-  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
-}
-
 function appendTag(tag) {
   const clause = `tag = ${quoteSearchValue(tag.name)}`
   const current = searchInput.value.trim()
@@ -269,6 +334,25 @@ async function loadTags() {
     tagCatalog.value = response.data?.data?.items || []
   } catch {
     tagCatalog.value = []
+  }
+}
+
+async function loadObservedValues(field) {
+  const previous = observedValueCatalog.get(field)
+  if (previous?.loading || previous?.nextRequestAt > Date.now()) return
+  observedValueCatalog.set(field, { values: previous?.values ?? [], loading: true })
+  try {
+    const { data } = await http.get('/api/search/values', {
+      params: { field },
+      timeout: 1500,
+      signal: observedValuesController.signal,
+    })
+    if (!Array.isArray(data?.values) || !Number.isFinite(data.retry_after_ms)) throw new Error('Invalid search values response')
+    const values = data.values.filter((value) => typeof value === 'string')
+    const retryAfter = Math.min(Math.max(data.retry_after_ms, 1000), 120_000)
+    observedValueCatalog.set(field, { values, nextRequestAt: Date.now() + retryAfter })
+  } catch {
+    observedValueCatalog.set(field, { values: [], nextRequestAt: Date.now() + 60_000 })
   }
 }
 
@@ -324,6 +408,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentClick)
   clearTimeout(federationPollTimer)
+  observedValuesController.abort()
 })
 </script>
 
@@ -352,6 +437,7 @@ onBeforeUnmount(() => {
               :placeholder="supportedSyntax"
               :aria-label="tr('搜索')"
               aria-autocomplete="list"
+              aria-keyshortcuts="Control+Space"
               :aria-expanded="showSyntaxSuggestions"
               :aria-controls="showSyntaxSuggestions ? syntaxListId : undefined"
               :aria-activedescendant="showSyntaxSuggestions && activeSuggestion >= 0 ? `${syntaxListId}-${activeSuggestion}` : undefined"
@@ -382,7 +468,7 @@ onBeforeUnmount(() => {
 
         <div v-if="showSearchCard" class="absolute z-20 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
           <div v-if="searchSyntaxHint">
-            <p role="status" class="px-4 py-3 text-sm font-medium">{{ tr(searchSyntaxHint.message) }}</p>
+            <p role="status" class="px-4 py-3 text-sm font-medium">{{ tr(valueSuggestions.length ? '字段值推荐' : searchSyntaxHint.message) }}</p>
             <template v-if="showSyntaxSuggestions">
               <ul :id="syntaxListId" ref="syntaxListRef" role="listbox" :aria-label="tr('搜索语法提示')" class="max-h-64 overflow-y-auto border-y border-base-300 p-2">
                 <li
@@ -391,11 +477,17 @@ onBeforeUnmount(() => {
                   :key="suggestion.value"
                   role="option"
                   :aria-selected="activeSuggestion === index"
-                  class="cursor-pointer rounded-lg px-3 py-2 font-mono text-sm whitespace-pre-wrap wrap-anywhere"
+                  class="flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-3 py-2 font-mono text-sm"
                   :class="activeSuggestion === index ? 'bg-primary/10' : 'hover:bg-base-200'"
                   @mousedown.prevent
                   @click="fillSuggestion(suggestion)"
-                ><span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(0, suggestion.matchLength) }}</span>{{ suggestion.text.slice(suggestion.matchLength) }}</li>
+                >
+                  <span class="min-w-0 whitespace-pre-wrap wrap-anywhere"><span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(0, suggestion.matchLength) }}</span>{{ suggestion.text.slice(suggestion.matchLength) }}</span>
+                  <span v-if="suggestion.observed || suggestion.description" class="flex max-w-1/2 shrink-0 flex-wrap justify-end gap-x-2 text-right font-sans text-xs text-base-content/60">
+                    <span v-if="suggestion.observed">{{ tr('已观测') }}</span>
+                    <span v-if="suggestion.description">{{ suggestion.description }}</span>
+                  </span>
+                </li>
               </ul>
               <p class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs">
                 <span class="inline-flex items-center gap-1">
@@ -475,6 +567,10 @@ onBeforeUnmount(() => {
     <div class="modal-box w-[calc(100vw-2rem)] max-w-lg">
       <h3 class="text-lg font-bold">{{ tr("搜索语法说明") }}</h3>
       <p class="py-3 text-sm opacity-70">{{ tr("支持域名、布尔组合、括号、精确匹配、包含匹配、集合和资产标签；旧版单条件语法仍然兼容。") }}</p>
+      <p class="mb-3 text-sm">
+        <kbd class="kbd kbd-xs">Ctrl</kbd> + <kbd class="kbd kbd-xs">Space</kbd>
+        {{ tr('在输入末尾打开字段值推荐') }}
+      </p>
 
       <div class="space-y-3 text-sm">
         <div class="rounded-lg bg-base-200 p-3 space-y-2">

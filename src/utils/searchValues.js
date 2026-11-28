@@ -1,0 +1,68 @@
+import { canonicalSearchField } from './searchFields.js'
+
+const observedFields = new Set([
+  'asn', 'country', 'port', 'protocol', 'service', 'source',
+  'tls.mode', 'tls.version', 'tls.cipher', 'tls.self_signed',
+  'os.family', 'os.distribution', 'os.version', 'os.confidence', 'os.status', 'os.score',
+  'web.status', 'tech', 'product',
+])
+const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
+const commonValues = new Map([
+  ['port', ['80', '443', '22', '8080', '8443', '3389']],
+  ['protocol', ['tcp', 'udp']],
+  ['service', ['http', 'https', 'ssh', 'dns', 'smtp']],
+  ['tech', ['nginx', 'apache', 'vue', 'react', 'jquery']],
+  ['tag.kind', ['info', 'malicious', 'benign']],
+  ['tls.mode', ['direct', 'implicit', 'starttls']],
+  ['tls.self_signed', ['true', 'false']],
+  ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
+])
+const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])
+const displayLimit = 8
+
+export function searchObservationField(field) {
+  const canonical = canonicalSearchField(field)
+  return observedFields.has(canonical) ? canonical : null
+}
+
+export function supportsSearchValues(field) {
+  return Boolean(searchObservationField(field) || commonValues.has(field) || tagProperties.has(field))
+}
+
+export function quoteSearchValue(value, quote = '"') {
+  return quote + value.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`) + quote
+}
+
+export function buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch = false } = {}) {
+  if (!context) return []
+  const { start, end, operator, prefix, quote } = context
+  const field = canonicalSearchField(context.field)
+  const tagProperty = tagProperties.get(field)
+  const catalogValues = tagProperty ? tags.map((tag) => tag[tagProperty]) : []
+  const candidates = [
+    ...observed.map((value) => ({ value, observed: true })),
+    ...catalogValues.map((value) => ({ value })),
+    ...(commonValues.get(field) ?? []).map((value) => ({ value })),
+  ]
+  const suggestions = []
+  const seen = new Set()
+  const before = query.slice(0, start)
+  const suffix = query.slice(end)
+  const normalizedPrefix = prefix.toLowerCase()
+  if (suppressOnExactMatch && normalizedPrefix && candidates.some(({ value }) => String(value ?? '').toLowerCase() === normalizedPrefix)) return []
+  const separator = start === end && operator !== ':' && !/[\s(]$/.test(before) ? ' ' : ''
+  for (const candidate of candidates) {
+    if (candidate.value == null) continue
+    const text = String(candidate.value)
+    const key = text.toLowerCase()
+    if (!text || !key.startsWith(normalizedPrefix) || seen.has(key)) continue
+    seen.add(key)
+    const needsQuote = quote || field === 'tag' || field === 'tag.category' || /[\s(),=!~<>"'\\]/.test(text)
+    const literal = needsQuote ? quoteSearchValue(text, quote || '"') : text
+    const value = before + separator + literal + suffix
+    if (value === query) continue
+    suggestions.push({ text, matchLength: prefix.length, value, observed: candidate.observed === true })
+    if (suggestions.length === displayLimit) break
+  }
+  return suggestions
+}
