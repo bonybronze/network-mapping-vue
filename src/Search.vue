@@ -5,10 +5,11 @@ import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import http from './utils/http'
 import { federationMessage, isRunActive } from './utils/federation.js'
+import { getSearchSyntaxHint, searchFields, searchOperatorExamples } from './utils/searchSyntax.js'
 
 const STORAGE_KEY = 'network_mapping_search_history'
 const MAX_HISTORY = 12
@@ -17,7 +18,13 @@ const MAX_RESULT_WINDOW = 10000
 
 const searchInput = ref('')
 const searchHistory = ref([])
-const showHistory = ref(false)
+const showSearchCard = ref(false)
+const searchSyntaxHint = computed(() => getSearchSyntaxHint(searchInput.value))
+const syntaxSuggestions = computed(() => searchSyntaxHint.value?.suggestions ?? [])
+const showSyntaxSuggestions = computed(() => showSearchCard.value && syntaxSuggestions.value.length > 0)
+const syntaxListId = 'search-syntax-suggestions'
+const syntaxListRef = ref(null)
+const activeSuggestion = ref(-1)
 const searchBoxRef = ref(null)
 const searchInputRef = ref(null)
 const loading = ref(false)
@@ -34,6 +41,7 @@ const syntaxDialogRef = ref(null)
 const tagCatalog = ref([])
 const autoGeneration = ref(null)
 const federation = ref(null)
+watch([searchInput, showSearchCard], () => { activeSuggestion.value = -1 }, { flush: 'sync' })
 let federationPollTimer = null
 let searchSequence = 0
 const federationText = computed(() => {
@@ -137,8 +145,46 @@ function clearHistory() {
 
 function pickHistory(item) {
   searchInput.value = item.keyword
-  showHistory.value = false
+  showSearchCard.value = false
   doSearch()
+}
+
+async function fillSuggestion(suggestion) {
+  searchInput.value = suggestion.value
+  await nextTick()
+  searchInputRef.value?.focus()
+  searchInputRef.value?.setSelectionRange(suggestion.value.length, suggestion.value.length)
+}
+
+function onSearchKeydown(event) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Escape') {
+    showSearchCard.value = false
+    return
+  }
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+
+  const atEnd = event.target.selectionStart === searchInput.value.length && event.target.selectionEnd === searchInput.value.length
+  const count = syntaxSuggestions.value.length
+  if (atEnd && count && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    event.preventDefault()
+    showSearchCard.value = true
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    const current = activeSuggestion.value
+    if (current < 0) activeSuggestion.value = step > 0 ? 0 : count - 1
+    else activeSuggestion.value = (current + step + count) % count
+    nextTick(() => syntaxListRef.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }))
+    return
+  }
+
+  if (event.repeat && event.key === 'Enter') return
+  const selected = syntaxSuggestions.value[activeSuggestion.value]
+  if (atEnd && showSyntaxSuggestions.value && selected && (event.key === 'ArrowRight' || event.key === 'Enter')) {
+    event.preventDefault()
+    fillSuggestion(selected)
+  } else if (event.key === 'Enter') {
+    doSearch()
+  }
 }
 
 async function runSearch(nextOffset = 0, generateIfNeeded = false) {
@@ -192,7 +238,7 @@ function doSearch() {
   }
   activeSearch.value = { type: 'advanced', query }
   pushHistory(query, 'advanced')
-  showHistory.value = false
+  showSearchCard.value = false
   autoGeneration.value = null
   federation.value = null
   clearTimeout(federationPollTimer)
@@ -201,7 +247,7 @@ function doSearch() {
 
 function useExample(query) {
   searchInput.value = query
-  showHistory.value = false
+  showSearchCard.value = false
   searchInputRef.value?.focus()
 }
 
@@ -213,7 +259,7 @@ function appendTag(tag) {
   const clause = `tag = ${quoteSearchValue(tag.name)}`
   const current = searchInput.value.trim()
   searchInput.value = current ? `${current} AND ${clause}` : clause
-  showHistory.value = false
+  showSearchCard.value = false
   searchInputRef.value?.focus()
 }
 
@@ -260,7 +306,7 @@ function onExportSubmitted(task) {
 }
 
 function onDocumentClick(event) {
-  if (searchBoxRef.value && !searchBoxRef.value.contains(event.target)) showHistory.value = false
+  if (searchBoxRef.value && !searchBoxRef.value.contains(event.target)) showSearchCard.value = false
 }
 
 onMounted(() => {
@@ -297,7 +343,24 @@ onBeforeUnmount(() => {
         <div class="join w-full">
           <label class="input join-item w-full">
             <svg class="h-[1em] opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.5" /><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2.5" /></svg>
-            <input ref="searchInputRef" v-model="searchInput" type="text" class="grow font-mono" :placeholder="supportedSyntax" autofocus @focus="showHistory = true" @keyup.enter="doSearch" />
+            <input
+              ref="searchInputRef"
+              v-model="searchInput"
+              type="text"
+              role="combobox"
+              class="grow font-mono"
+              :placeholder="supportedSyntax"
+              :aria-label="tr('搜索')"
+              aria-autocomplete="list"
+              :aria-expanded="showSyntaxSuggestions"
+              :aria-controls="showSyntaxSuggestions ? syntaxListId : undefined"
+              :aria-activedescendant="showSyntaxSuggestions && activeSuggestion >= 0 ? `${syntaxListId}-${activeSuggestion}` : undefined"
+              autofocus
+              @focus="showSearchCard = true"
+              @click="showSearchCard = true"
+              @input="showSearchCard = true"
+              @keydown="onSearchKeydown"
+            />
           </label>
           <button class="btn btn-neutral join-item px-6" :disabled="loading" @click="doSearch">{{ loading ? tr("搜索中") : tr("搜索") }}</button>
         </div>
@@ -317,10 +380,43 @@ onBeforeUnmount(() => {
           <button v-for="tag in visibleTags" :key="tag.id" type="button" class="badge badge-outline cursor-pointer" :title="tr(&quot;添加标签条件：{0}&quot;, [tag.name])" @click="appendTag(tag)">{{ tag.name }}</button>
         </div>
 
-        <div v-if="showHistory" class="absolute z-20 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
-          <div class="flex items-center justify-between border-b border-base-300 px-4 py-3"><span class="text-sm font-medium">{{ tr("搜索历史") }}</span><button class="btn btn-ghost btn-xs" @click="clearHistory">{{ tr("清空") }}</button></div>
-          <div v-if="searchHistory.length === 0" class="px-4 py-6 text-center text-sm opacity-60">{{ tr("暂无搜索历史") }}</div>
-          <ul v-else class="max-h-64 overflow-y-auto p-2"><li v-for="item in searchHistory" :key="item.keyword"><button class="btn btn-ghost w-full justify-start rounded-lg" @click="pickHistory(item)">{{ item.keyword }}</button></li></ul>
+        <div v-if="showSearchCard" class="absolute z-20 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
+          <div v-if="searchSyntaxHint">
+            <p role="status" class="px-4 py-3 text-sm font-medium">{{ tr(searchSyntaxHint.message) }}</p>
+            <template v-if="showSyntaxSuggestions">
+              <ul :id="syntaxListId" ref="syntaxListRef" role="listbox" :aria-label="tr('搜索语法提示')" class="max-h-64 overflow-y-auto border-y border-base-300 p-2">
+                <li
+                  v-for="(suggestion, index) in syntaxSuggestions"
+                  :id="`${syntaxListId}-${index}`"
+                  :key="suggestion.value"
+                  role="option"
+                  :aria-selected="activeSuggestion === index"
+                  class="cursor-pointer rounded-lg px-3 py-2 font-mono text-sm whitespace-pre-wrap wrap-anywhere"
+                  :class="activeSuggestion === index ? 'bg-primary/10' : 'hover:bg-base-200'"
+                  @mousedown.prevent
+                  @click="fillSuggestion(suggestion)"
+                ><span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(0, suggestion.matchLength) }}</span>{{ suggestion.text.slice(suggestion.matchLength) }}</li>
+              </ul>
+              <p class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs">
+                <span class="inline-flex items-center gap-1">
+                  <kbd class="kbd kbd-xs">↑</kbd>
+                  <kbd class="kbd kbd-xs">↓</kbd>
+                  <span class="text-base-content/60">{{ tr('选择') }}</span>
+                </span>
+                <span class="inline-flex items-center gap-1">
+                  <kbd class="kbd kbd-xs">→</kbd>
+                  <span class="text-base-content/60">{{ tr('或') }}</span>
+                  <kbd class="kbd kbd-xs">Enter</kbd>
+                  <span class="text-base-content/60">{{ tr('填入') }}</span>
+                </span>
+              </p>
+            </template>
+          </div>
+          <template v-else>
+            <div class="flex items-center justify-between border-b border-base-300 px-4 py-3"><span class="text-sm font-medium">{{ tr("搜索历史") }}</span><button class="btn btn-ghost btn-xs" @click="clearHistory">{{ tr("清空") }}</button></div>
+            <div v-if="searchHistory.length === 0" class="px-4 py-6 text-center text-sm opacity-60">{{ tr("暂无搜索历史") }}</div>
+            <ul v-else class="max-h-64 overflow-y-auto p-2"><li v-for="item in searchHistory" :key="item.keyword"><button class="btn btn-ghost w-full justify-start rounded-lg" @click="pickHistory(item)">{{ item.keyword }}</button></li></ul>
+          </template>
         </div>
       </div>
 
@@ -384,7 +480,9 @@ onBeforeUnmount(() => {
         <div class="rounded-lg bg-base-200 p-3 space-y-2">
           <p class="font-medium">{{ tr("逻辑与运算符") }}</p>
           <p class="opacity-70"><code>NOT</code> {{ tr("优先于") }} <code>AND</code>，<code>AND</code> {{ tr("优先于") }} <code>OR</code>{{ tr("；可用括号改变顺序。") }}</p>
-          <div class="flex flex-wrap gap-2"><code class="rounded bg-base-300 px-2 py-1">=</code><code class="rounded bg-base-300 px-2 py-1">!=</code><code class="rounded bg-base-300 px-2 py-1">~</code><code class="rounded bg-base-300 px-2 py-1">!~</code><code class="rounded bg-base-300 px-2 py-1">IN (...)</code><code class="rounded bg-base-300 px-2 py-1">EXISTS(...)</code></div>
+          <div class="flex flex-wrap gap-2">
+            <code v-for="operator in searchOperatorExamples" :key="operator" class="rounded bg-base-300 px-2 py-1">{{ operator }}</code>
+          </div>
         </div>
         <div class="rounded-lg bg-base-200 p-3 space-y-2">
           <p class="font-medium">{{ tr("资产字段") }}</p>
@@ -419,7 +517,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="rounded-lg border border-base-300 p-3">
           <p class="font-medium">{{ tr("支持字段") }}</p>
-          <p class="mt-1 break-words font-mono text-xs opacity-70">ip, domain, asn, isp, org, country, city, tag, tag.id, tag.kind, tag.category, port, protocol, service, product, banner, os.family, os.distribution, os.version, os.confidence, os.status, os.score, tech, web.status, title, http.body, icon_md5, js_name, js_md5, tls.mode, tls.version, tls.cipher, tls.subject, tls.issuer, tls.san, tls.serial, tls.not_before, tls.not_after, tls.fingerprint, tls.self_signed, source, scanner, first_seen, last_seen</p>
+          <p class="mt-1 break-words font-mono text-xs opacity-70">{{ searchFields.join(', ') }}</p>
         </div>
       </div>
 
