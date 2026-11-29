@@ -26,6 +26,7 @@ const route = useRoute()
 const router = useRouter()
 const taskId = computed(() => String(route.params.taskid || ''))
 const task = ref(null)
+const automaticDomain = computed(() => task.value?.generation_metadata?.automatic_domain)
 const loading = ref(false)
 const errorMessage = ref('')
 const actionMessage = ref('')
@@ -436,6 +437,10 @@ onBeforeUnmount(() => {
       <span>{{ projectionNotice }}</span>
     </div>
     <p class="text-sm opacity-70 mb-4 break-words"><span v-if="task.task_source === 'search'" class="badge badge-info badge-soft badge-sm mr-2">{{ tr("搜索生成") }}</span>{{ tr("备注：") }}{{ taskRemark }}</p>
+    <p v-if="automaticDomain?.rule" class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span>{{ automaticDomain.rule.source === 'inventory' ? tr('域名自动发现 · 自动枚举') : tr('域名自动发现 · 根域 {0}', [automaticDomain.rule.root]) }}</span>
+      <router-link v-if="automaticDomain.dns_task_id" :to="'/task/' + automaticDomain.dns_task_id" class="link link-neutral">{{ tr('源 DNS 任务') }}</router-link>
+    </p>
 
     <div class="card mb-5 border border-base-300 bg-base-100 p-4">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">

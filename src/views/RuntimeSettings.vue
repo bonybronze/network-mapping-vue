@@ -6,6 +6,7 @@ import { Info } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
+import AutomaticDomainSettings from '@/components/AutomaticDomainSettings.vue'
 import MonitorRulesEditor from '@/components/MonitorRulesEditor.vue'
 import { normalizeMonitor, policyDiff, scannerHealthDefaults, scannerHealthFields, validateMonitor, validateScannerHealth } from '@/utils/monitorRules'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
@@ -45,6 +46,10 @@ const analyticsModes = [
   { value: 'snapshot', get label() { return tr("读取快照（snapshot）") }, get description() { return tr("使用已构建的快照提供分析结果；切换前请确认历史快照已完成构建。") } },
 ]
 
+const domainPolicyDefaults = {
+  mode: 'discover', excluded_domains: [], authorized_cidrs: [], resolver_id: '', ports: '',
+}
+
 const defaults = {
   requests: { enabled: true, retention_days: 30 },
   monitor: {
@@ -66,6 +71,12 @@ const defaults = {
       enabled: false, stale_after_days: 7, cooldown_minutes: 1440,
       max_pending_tasks: 100, per_user_hourly_limit: 20,
       domain_enabled: false,
+    },
+    domain_discovery: {
+      enabled: false, source: 'roots', inventory: domainPolicyDefaults, rules: [],
+      discovery_interval_seconds: 86400, dns_refresh_seconds: 86400,
+      port_refresh_seconds: 604800, retry_seconds: 900, max_active_discoveries: 8,
+      max_active_dns_tasks: 100, max_active_port_tasks: 100, dns_batch_size: 250, port_batch_size: 500,
     },
     enabled: false,
     strategy: 'sequential_subnet',
@@ -151,6 +162,22 @@ function listToLines(value) {
   return Array.isArray(value) ? value.join('\n') : ''
 }
 
+function domainPolicyDocument({ excluded_domains_text, authorized_cidrs_text, ...policy }) {
+  return {
+    ...policy,
+    excluded_domains: linesToList(excluded_domains_text ?? ''),
+    authorized_cidrs: linesToList(authorized_cidrs_text ?? ''),
+  }
+}
+
+function domainPolicyDraft({ excluded_domains, authorized_cidrs, ...policy }) {
+  return {
+    ...policy,
+    excluded_domains_text: listToLines(excluded_domains),
+    authorized_cidrs_text: listToLines(authorized_cidrs),
+  }
+}
+
 function addDnsResolverPreset() {
   if (settings.dns_resolvers.resolvers.length >= 32) return
   const index = settings.dns_resolvers.resolvers.length + 1
@@ -164,9 +191,15 @@ function removeDnsResolverPreset(index) {
 function documentFor(namespace) {
   if (namespace === 'monitor') return normalizeMonitor(settings.monitor)
   if (namespace === 'automatic_target') {
+    const discovery = settings.automatic_target.domain_discovery
     return {
       ...settings.automatic_target,
       search_generation: { ...settings.automatic_target.search_generation },
+      domain_discovery: {
+        ...discovery,
+        inventory: domainPolicyDocument(discovery.inventory),
+        rules: discovery.rules.filter((rule) => discovery.source === 'roots' || rule.root).map(domainPolicyDocument),
+      },
       authorized_cidrs: linesToList(cidrText.automaticAuthorized),
       excluded_cidrs: linesToList(cidrText.automaticExcluded),
       ipv6_authorized_cidrs: linesToList(cidrText.automaticIpv6Authorized),
@@ -188,6 +221,12 @@ function loadDraft(namespace, document) {
   settings[namespace] = namespace === 'monitor' ? normalizeMonitor({ ...clone(defaults.monitor), ...clone(document) }) : { ...clone(defaults[namespace]), ...clone(document) }
   if (namespace === 'automatic_target') {
     settings.automatic_target.search_generation = { ...clone(defaults.automatic_target.search_generation), ...clone(document.search_generation || {}) }
+    const discovery = { ...clone(defaults.automatic_target.domain_discovery), ...clone(document.domain_discovery || {}) }
+    settings.automatic_target.domain_discovery = {
+      ...discovery,
+      inventory: domainPolicyDraft({ ...domainPolicyDefaults, ...discovery.inventory }),
+      rules: discovery.rules.map(domainPolicyDraft),
+    }
     cidrText.automaticAuthorized = listToLines(document.authorized_cidrs)
     cidrText.automaticExcluded = listToLines(document.excluded_cidrs)
     cidrText.automaticIpv6Authorized = listToLines(document.ipv6_authorized_cidrs)
@@ -688,6 +727,16 @@ onMounted(loadAll)
                 </fieldset>
               </div>
             </section>
+            <AutomaticDomainSettings
+              v-model="settings.automatic_target.domain_discovery"
+              :resolvers="settings.dns_resolvers.resolvers"
+              :common-ports="settings.automatic_target.common_ports"
+              :max-port-addresses="savedDocuments.dns_follow_up?.max_targets_per_task ?? defaults.dns_follow_up.max_targets_per_task"
+              :status="cursorStatus?.domain_discovery"
+              :loading="cursorLoading"
+              :load-error="cursorError && tr('自动域名状态加载失败，请重试。')"
+              @refresh="loadCursorStatus"
+            />
             <section class="space-y-3 rounded-lg border border-base-300 p-4">
               <div class="flex items-start justify-between gap-3">
                 <div>
