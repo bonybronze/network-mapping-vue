@@ -74,6 +74,7 @@ test('search federation message', () => {
   assert.equal(federationMessage(null), '')
   assert.match(federationMessage({ status: 'pending' }), /排队/)
   assert.match(federationMessage({ status: 'running' }), /联测进行中/)
+  assert.match(federationMessage({ status: 'partial' }), /部分完成/)
   assert.match(federationMessage({ status: 'completed', merged_new: 3 }), /新增 3 个端点/)
   assert.match(federationMessage({ status: 'completed', merged_new: 0 }), /无新增/)
   assert.match(federationMessage({ status: 'cached' }), /缓存/)
@@ -94,7 +95,7 @@ test('unsupported is not-query, not error', () => {
 
 test('source error codes map to readable labels', () => {
   assert.equal(sourceErrorLabel('auth_failed'), '凭据无效或已过期')
-  assert.equal(sourceErrorLabel('rate_limited'), '平台限速，重试后仍失败')
+  assert.equal(sourceErrorLabel('rate_limited'), '平台限速')
   assert.equal(sourceErrorLabel('unknown_code'), 'unknown_code')
 })
 

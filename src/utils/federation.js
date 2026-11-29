@@ -29,6 +29,7 @@ const SOURCE_STATUS_META = {
   partial: { labelKey: '部分完成', badgeClass: 'badge-warning' },
   error: { labelKey: '错误', badgeClass: 'badge-error' },
   unsupported: { labelKey: '未查询', badgeClass: 'badge-ghost' },
+  skipped: { labelKey: '已跳过', badgeClass: 'badge-ghost' },
 }
 
 export function sourceStatusMeta(status) {
@@ -39,7 +40,11 @@ export function sourceStatusMeta(status) {
 const SOURCE_ERROR_LABELS = {
   auth_failed: '凭据无效或已过期',
   credential_missing: '未配置凭据',
-  rate_limited: '平台限速，重试后仍失败',
+  rate_limited: '平台限速',
+  request_budget_exhausted: '已达到联测请求上限',
+  run_timeout: '已达到联测请求总时限',
+  scheduler_unavailable: '联测调度暂不可用',
+  run_inactive: '联测已停止',
   query_rejected: '平台拒绝该查询',
   field_permission: '字段权限不足',
   quota_exhausted: '平台额度不足',
@@ -60,6 +65,17 @@ const SOURCE_ERROR_LABELS = {
 
 export function sourceErrorLabel(code) {
   return SOURCE_ERROR_LABELS[code] || code
+}
+
+const SOURCE_SKIP_LABELS = {
+  result_sufficient: '已取得联测结果',
+  platform_source_chosen: '同平台已选择数据源',
+  platform_limited: '同平台已触发限速',
+  platform_budget_exhausted: '已达到平台数上限',
+}
+
+export function sourceSkipLabel(reason) {
+  return SOURCE_SKIP_LABELS[reason] || reason || '已跳过'
 }
 
 // 翻译失败原因去掉英文前缀，仅保留平台与字段/操作符信息。
@@ -181,9 +197,11 @@ export function federationMessage(federation) {
   if (!federation) return ''
   const status = federation.status
   if (status === 'pending') return '联测已排队，等待执行…'
-  if (status === 'running') return '联测进行中，完成后将自动入库…'
+  if (status === 'running') return '联测进行中…'
   if (status === 'cached') return '联测结果来自冷却缓存'
-  if (status === 'completed' || status === 'partial') {
+  if (status === 'partial') return '联测部分完成，请查看联测记录'
+  if (status === 'cancelled') return '联测已取消'
+  if (status === 'completed') {
     const added = federation.merged_new || 0
     return added > 0 ? `联测完成，新增 ${added} 个端点` : '联测完成，无新增端点'
   }

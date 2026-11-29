@@ -98,7 +98,7 @@ let searchSequence = 0
 const federationText = computed(() => {
   const current = federation.value
   if (!current) return ''
-  if (current.status === 'completed' || current.status === 'partial') {
+  if (current.status === 'completed') {
     if (!Number.isFinite(current.merged_new)) return tr('联测完成，请刷新查看结果')
     return current.merged_new > 0
       ? tr('联测完成，新增 {0} 个端点', [current.merged_new])
@@ -110,7 +110,7 @@ const federationText = computed(() => {
 function scheduleFederationPoll() {
   clearTimeout(federationPollTimer)
   const current = federation.value
-  if (!current || !isRunActive(current.status) || !current.run_id) return
+  if (!current?.run_id || (!isRunActive(current.status) && current.status !== 'timeout')) return
   const sequence = searchSequence
   federationPollTimer = setTimeout(async () => {
     try {
@@ -126,7 +126,7 @@ function scheduleFederationPoll() {
     } catch (error) {
       if (sequence !== searchSequence) return
       // 会话失效时停止；其余瞬时错误继续轮询。
-      if (error?.response?.status === 401 || error?.response?.status === 403) return
+      if ([401, 403, 404].includes(error?.response?.status)) return
       scheduleFederationPoll()
     }
   }, 2000)
