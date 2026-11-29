@@ -9,17 +9,20 @@ const totp = ref('')
 const error = ref('')
 const saving = ref(false)
 let resolveVerification
+let activePurpose
 
 function finish(ok) {
   resolveVerification?.(ok)
   resolveVerification = undefined
+  activePurpose = undefined
   password.value = ''
   totp.value = ''
   error.value = ''
 }
 
-function verify() {
+function verify(purpose) {
   if (!dialog.value || dialog.value.open) return Promise.resolve(false)
+  activePurpose = purpose
   dialog.value.showModal()
   return new Promise(resolve => { resolveVerification = resolve })
 }
@@ -28,7 +31,12 @@ async function submit() {
   saving.value = true
   error.value = ''
   try {
-    await http.post('/api/access/verify', { password: password.value, totp: totp.value })
+    const credentials = { password: password.value, totp: totp.value }
+    if (activePurpose) {
+      await http.post('/api/user/security/verify', { ...credentials, purpose: activePurpose })
+    } else {
+      await http.post('/api/access/verify', credentials)
+    }
     finish(true)
     dialog.value?.close()
   } catch (failure) {
@@ -56,6 +64,7 @@ defineExpose({ verify })
         <label class="fieldset-legend">{{ tr('双因素验证码') }}</label>
         <input v-model="totp" class="input input-bordered w-full" inputmode="numeric" autocomplete="one-time-code" maxlength="6" :disabled="saving" :aria-label="tr('双因素验证码')" />
       </fieldset>
+      <p class="text-xs opacity-60">{{ tr('如果刚用过验证码，请等待认证器显示下一枚验证码。') }}</p>
       <div class="modal-action">
         <button type="button" class="btn" :disabled="saving" @click="dialog.close()">{{ tr('取消') }}</button>
         <button type="submit" class="btn btn-neutral" :disabled="saving">{{ tr('验证') }}</button>
