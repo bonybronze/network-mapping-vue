@@ -40,7 +40,8 @@ async function submit() {
     finish(true)
     dialog.value?.close()
   } catch (failure) {
-    error.value = failure?.response?.data?.error?.message || tr('身份验证失败')
+    const data = failure?.response?.data
+    error.value = data?.message || data?.error?.message || tr('身份验证失败')
   } finally {
     saving.value = false
   }

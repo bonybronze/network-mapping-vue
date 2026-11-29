@@ -1,7 +1,7 @@
 <script setup>
 import { tr } from '../i18n/index.js'
 
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, inject, onMounted, ref, useId } from 'vue'
 import VueQrcode from 'vue-qrcode'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -12,6 +12,7 @@ import { withAccountVerification } from '@/utils/accountVerification.js'
 import { expireCookie } from '@/utils/csrf'
 
 const verification = ref(null)
+const isAdmin = inject('isAdmin', ref(false))
 
 const formFieldId = useId()
 const isLoading = ref(true)
@@ -227,14 +228,8 @@ async function onToggleTwoFactor(event) {
     const username = localStorage.getItem('username') || ''
     try {
       const unbind = () => http.post('/api/totp/unbind', { username }, { validateStatus: () => true })
-      let response = await unbind()
-      if (response.data?.error?.code === 'step_up_required') {
-        if (!await verification.value.verify()) {
-          twoFactorEnabled.value = true
-          return
-        }
-        response = await unbind()
-      }
+      const response = await withAccountVerification(unbind, () => verification.value.verify())
+      if (!response) return
 
       if (response.status === 200) {
         twoFactorEnabled.value = false
@@ -255,6 +250,8 @@ async function onToggleTwoFactor(event) {
       console.error('unbind TOTP failed', error)
       twoFactorEnabled.value = true
       pushAlert('error', tr("2FA 解绑请求失败"), tr("请检查网络连接后重试。"))
+    } finally {
+      event.target.checked = twoFactorEnabled.value
     }
     return
   }
@@ -270,7 +267,7 @@ async function onToggleTwoFactor(event) {
       twoFactorQrContent.value = response.data.data
     } else {
       twoFactorEnabled.value = false
-      pushAlert('error', tr("2FA 绑定初始化失败"), response.data?.error?.message || tr("服务器未能返回绑定信息，请稍后重试。"))
+      pushAlert('error', tr("2FA 绑定初始化失败"), response.data?.message || response.data?.error?.message || tr("服务器未能返回绑定信息，请稍后重试。"))
     }
   } catch (error) {
     console.error('bind TOTP failed', error)
@@ -325,7 +322,7 @@ async function confirmTwoFactorBinding() {
       twoFactorVerificationCode.value = ''
       redirectToLoginAfterSessionInvalidation(tr("2FA 已绑定，所有登录会话均已失效，请重新登录。"))
     } else {
-      pushAlert('error', tr("2FA 绑定确认失败"), response.data?.error?.message || response.data?.message || tr("验证码不正确或绑定已过期，请重新开始。"))
+      pushAlert('error', tr("2FA 绑定确认失败"), response.data?.message || response.data?.error?.message || tr("验证码不正确或绑定已过期，请重新开始。"))
     }
   } catch (error) {
     console.error('confirm TOTP binding failed', error)
@@ -432,9 +429,9 @@ onMounted(() => {
         <div class="flex items-center justify-between gap-4 py-3">
           <div>
             <div class="text-sm font-medium">{{ tr("启用 2FA") }}</div>
-            <div class="text-xs opacity-60">{{ tr("控制用户双因素认证相关设置的总开关。") }}</div>
+            <div class="text-xs opacity-60">{{ twoFactorBound && !isAdmin ? tr("仅管理员可以执行此操作。") : tr("控制用户双因素认证相关设置的总开关。") }}</div>
           </div>
-          <input type="checkbox" class="toggle" :checked="twoFactorEnabled" :disabled="twoFactorStarting || twoFactorConfirming" @change="onToggleTwoFactor" />
+          <input type="checkbox" class="toggle" :checked="twoFactorEnabled" :disabled="twoFactorStarting || twoFactorConfirming || (twoFactorBound && !isAdmin)" @change="onToggleTwoFactor" />
         </div>
 
         <div class="flex items-center justify-between gap-4 py-3">
