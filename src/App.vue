@@ -38,10 +38,10 @@ const canOpenPage = computed(() => {
   if (!permissions) return false
   const path = route.path
   if (path.startsWith('/scanner') && !isAdmin.value) return false
+  if (path === '/create_scan') return permissions.create_scan
   if (unrestricted.value) return true
   if (path === '/user/info' || path === '/user/security') return true
   if (path === '/audit') return permissions.read_audit
-  if (path === '/create_scan') return permissions.create_scan
   if (path === '/' || path === '/task' || path.startsWith('/task/') || path.startsWith('/analysis/')) {
     return permissions.read_results && path !== '/analysis/performance'
   }

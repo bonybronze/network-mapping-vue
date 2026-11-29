@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { tr } from '../i18n/index.js'
 import http from '@/utils/http'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import AccessVerification from './AccessVerification.vue'
 
 const emit = defineEmits(['saved'])
@@ -106,13 +107,8 @@ async function save() {
   }
   try {
     const url = `/api/admin/users/${user.value.id}/access`
-    try {
-      await http.put(url, body)
-    } catch (failure) {
-      if (failure?.response?.data?.error?.code !== 'step_up_required') throw failure
-      if (!await verification.value.verify()) return
-      await http.put(url, body)
-    }
+    const response = await withAccountVerification(() => http.put(url, body), () => verification.value.verify())
+    if (!response) return
     dialog.value.close()
     emit('saved')
   } catch (failure) {

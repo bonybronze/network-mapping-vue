@@ -6,6 +6,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import http from '@/utils/http'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import AccessVerification from '@/components/AccessVerification.vue'
 
 const verification = ref(null)
@@ -187,18 +188,10 @@ function changePage(nextPage) {
 async function exportCsv() {
   exporting.value = true
   try {
-    const download = () => http.post('/api/audit/export', null, { params: buildParams(false), responseType: 'blob' })
-    let response
-    try {
-      response = await download()
-    } catch (failure) {
-      const error = failure.response?.data instanceof Blob
-        ? JSON.parse(await failure.response.data.text()).error
-        : failure.response?.data?.error
-      if (error?.code !== 'step_up_required') throw failure
-      if (!await verification.value.verify()) return
-      response = await download()
-    }
+    const params = buildParams(false)
+    const download = () => http.post('/api/audit/export', null, { params, responseType: 'blob' })
+    const response = await withAccountVerification(download, () => verification.value.verify())
+    if (!response) return
     const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url

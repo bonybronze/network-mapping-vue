@@ -147,7 +147,7 @@ async function saveUserInfo() {
       pushAlert('success', tr("个人信息已保存"), tr("账号资料已更新。"), 5000)
       return true
     } else {
-      pushAlert('error', tr("个人信息保存失败"), response.data?.error?.message || tr("服务器未接受本次更新。"), 7000)
+      pushAlert('error', tr("个人信息保存失败"), response.data?.message || response.data?.error?.message || tr("服务器未接受本次更新。"), 7000)
       return false
     }
   } catch (error) {
