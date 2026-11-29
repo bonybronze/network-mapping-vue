@@ -18,7 +18,8 @@ const MAX_HISTORY = 12
 const PAGE_SIZE = 50
 const MAX_RESULT_WINDOW = 10000
 
-const searchInput = ref('')
+const initialQuery = new URLSearchParams(window.location.search).get('q')?.trim() || ''
+const searchInput = ref(initialQuery)
 const searchHistory = ref([])
 const showSearchCard = ref(false)
 const manualValueTarget = ref(null)
@@ -98,7 +99,7 @@ let searchSequence = 0
 const federationText = computed(() => {
   const current = federation.value
   if (!current) return ''
-  if (current.status === 'completed' || current.status === 'partial') {
+  if (current.status === 'completed') {
     if (!Number.isFinite(current.merged_new)) return tr('联测完成，请刷新查看结果')
     return current.merged_new > 0
       ? tr('联测完成，新增 {0} 个端点', [current.merged_new])
@@ -110,7 +111,7 @@ const federationText = computed(() => {
 function scheduleFederationPoll() {
   clearTimeout(federationPollTimer)
   const current = federation.value
-  if (!current || !isRunActive(current.status) || !current.run_id) return
+  if (!current?.run_id || (!isRunActive(current.status) && current.status !== 'timeout')) return
   const sequence = searchSequence
   federationPollTimer = setTimeout(async () => {
     try {
@@ -126,7 +127,7 @@ function scheduleFederationPoll() {
     } catch (error) {
       if (sequence !== searchSequence) return
       // 会话失效时停止；其余瞬时错误继续轮询。
-      if (error?.response?.status === 401 || error?.response?.status === 403) return
+      if ([401, 403, 404].includes(error?.response?.status)) return
       scheduleFederationPoll()
     }
   }, 2000)
@@ -398,11 +399,7 @@ onMounted(() => {
   loadTags()
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
-  const initialQuery = new URLSearchParams(window.location.search).get('q')
-  if (initialQuery && initialQuery.trim()) {
-    searchInput.value = initialQuery.trim()
-    doSearch()
-  }
+  if (initialQuery) doSearch()
 })
 
 onBeforeUnmount(() => {
@@ -441,7 +438,7 @@ onBeforeUnmount(() => {
               :aria-expanded="showSyntaxSuggestions"
               :aria-controls="showSyntaxSuggestions ? syntaxListId : undefined"
               :aria-activedescendant="showSyntaxSuggestions && activeSuggestion >= 0 ? `${syntaxListId}-${activeSuggestion}` : undefined"
-              autofocus
+              :autofocus="!initialQuery"
               @focus="showSearchCard = true"
               @click="showSearchCard = true"
               @input="showSearchCard = true"
@@ -519,7 +516,7 @@ onBeforeUnmount(() => {
       <div v-if="federationText" role="status" class="alert alert-info alert-soft mx-auto mt-3 max-w-2xl text-sm">
         <span>{{ federationText }}</span>
         <button v-if="['completed', 'partial'].includes(federation.status)" type="button" class="btn btn-outline btn-xs" @click="runSearch(offset)">{{ tr("刷新结果") }}</button>
-        <router-link v-if="federation.run_id" to="/data/federation" class="link whitespace-nowrap">{{ tr("联测记录") }}</router-link>
+        <a v-if="federation.run_id" href="/data/federation" class="link whitespace-nowrap">{{ tr("联测记录") }}</a>
       </div>
 
       <div v-if="exportNotice" role="status" class="alert alert-success alert-soft mx-auto mt-3 max-w-2xl text-sm">

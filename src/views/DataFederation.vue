@@ -15,6 +15,7 @@ import {
   quotaSummary,
   runStatusMeta,
   sourceErrorLabel,
+  sourceSkipLabel,
   sourceStatusMeta,
   unsupportedReason,
   validateSourceForm,
@@ -57,6 +58,7 @@ async function loadSchema() {
 // ---- 数据源 ----
 const sources = ref([])
 const sourcesLoading = ref(false)
+const enabledSources = computed(() => sources.value.filter(source => source.enabled))
 
 async function loadSources() {
   sourcesLoading.value = true
@@ -325,8 +327,10 @@ async function savePolicy() {
       changeReason: '联测策略更新',
     })
     if (response.data?.success) {
-      policyRevision.value = response.data.data.revision
-      policySnapshot.value = structuredClone(policy.value)
+      const { document, revision } = response.data.data
+      policyRevision.value = revision
+      policy.value = structuredClone(document)
+      policySnapshot.value = structuredClone(document)
       pushAlert('success', tr('策略已保存'), tr('服务器数秒内热生效。'))
     } else {
       pushAlert('error', tr('保存失败'), response.data?.message || '')
@@ -467,18 +471,28 @@ async function openRunDetail(run) {
 // ---- 手动联测 ----
 const manualModalOpen = ref(false)
 const manualSubmitting = ref(false)
-const manualForm = reactive({ query: '', mode: 'async', window_days: 30, persist: 'auto' })
+const manualForm = reactive({
+  query: '', mode: 'async', window_days: 30, persist: 'auto', scope: 'policy', sourceIds: [],
+})
+const manualSourceIds = computed(() =>
+  enabledSources.value.filter(source => manualForm.sourceIds.includes(source.id)).map(source => source.id),
+)
+const manualSourceScopeValid = computed(() =>
+  manualForm.scope !== 'selected' || manualSourceIds.value.length > 0,
+)
 
 function openManualRun() {
   manualForm.query = ''
   manualForm.mode = policy.value?.mode || 'async'
   manualForm.window_days = policy.value?.query_window_days || 30
   manualForm.persist = 'auto'
+  manualForm.scope = 'policy'
+  manualForm.sourceIds = []
   manualModalOpen.value = true
 }
 
 async function submitManualRun() {
-  if (!manualForm.query.trim()) return
+  if (!manualForm.query.trim() || !manualSourceScopeValid.value) return
   manualSubmitting.value = true
   try {
     const response = await http.post('/api/federation/runs', {
@@ -486,6 +500,8 @@ async function submitManualRun() {
       mode: manualForm.mode,
       window_days: Number(manualForm.window_days),
       persist: manualForm.persist,
+      ...(manualForm.scope === 'all' ? { all_sources: true } : {}),
+      ...(manualForm.scope === 'selected' ? { source_ids: manualSourceIds.value } : {}),
     })
     if (response.data?.success) {
       pushAlert('success', tr('联测 run 已创建'), tr('后台执行中，可在联测记录查看进度。'))
@@ -598,6 +614,36 @@ onBeforeUnmount(() => clearTimeout(runRefreshTimer))
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-concurrent`">{{ tr("并发 run 上限") }}</label></legend>
             <input :id="`${formFieldId}-policy-max-concurrent`" type="number" class="input input-bordered input-sm w-full" min="1" max="16" v-model.number="policy.max_concurrent_runs" />
+          </fieldset>
+        </div>
+
+        <div v-if="policy.dispatch_mode" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-dispatch`">{{ tr("调用策略") }}</label></legend>
+            <select :id="`${formFieldId}-policy-dispatch`" class="select select-bordered select-sm w-full" v-model="policy.dispatch_mode">
+              <option value="priority">{{ tr("首选优先") }}</option>
+              <option value="all_platforms">{{ tr("每个平台查询一个源") }}</option>
+            </select>
+          </fieldset>
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-preferred`">{{ tr("首选数据源") }}</label></legend>
+            <select :id="`${formFieldId}-policy-preferred`" class="select select-bordered select-sm w-full" v-model="policy.preferred_source_id">
+              <option :value="null">{{ tr("按配置顺序") }}</option>
+              <option v-if="policy.preferred_source_id && !enabledSources.some(source => source.id === policy.preferred_source_id)" :value="policy.preferred_source_id" disabled>{{ tr("首选数据源不可用") }}</option>
+              <option v-for="source in enabledSources" :key="source.id" :value="source.id">{{ source.name }} · {{ KIND_NAMES[source.kind] || source.kind }}</option>
+            </select>
+          </fieldset>
+          <fieldset v-if="policy.dispatch_mode === 'priority'" class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-platforms`">{{ tr("平台数上限") }}</label></legend>
+            <input :id="`${formFieldId}-policy-max-platforms`" type="number" min="1" max="4" class="input input-bordered input-sm w-full" v-model.number="policy.max_platforms_per_run" />
+          </fieldset>
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-requests`">{{ tr("单次联测请求上限") }}</label></legend>
+            <input :id="`${formFieldId}-policy-max-requests`" type="number" min="1" max="200" class="input input-bordered input-sm w-full" v-model.number="policy.max_requests_per_run" />
+          </fieldset>
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-run-timeout`">{{ tr("联测请求总时限（秒）") }}</label></legend>
+            <input :id="`${formFieldId}-policy-run-timeout`" type="number" min="10" max="600" class="input input-bordered input-sm w-full" v-model.number="policy.run_timeout_seconds" />
           </fieldset>
         </div>
 
@@ -898,6 +944,21 @@ onBeforeUnmount(() => clearTimeout(runRefreshTimer))
           <legend class="fieldset-legend"><label :for="`${formFieldId}-manual-query`">{{ tr("查询（本地搜索语法）") }}</label></legend>
           <textarea :id="`${formFieldId}-manual-query`" class="textarea textarea-bordered h-24 w-full font-mono text-sm" v-model="manualForm.query" placeholder='ip = "1.1.1.1" AND port = 443'></textarea>
         </fieldset>
+        <fieldset v-if="policy?.dispatch_mode" class="fieldset min-w-0 w-full">
+          <legend class="fieldset-legend"><label :for="`${formFieldId}-manual-scope`">{{ tr("调用范围") }}</label></legend>
+          <select :id="`${formFieldId}-manual-scope`" class="select select-bordered select-sm w-full" v-model="manualForm.scope">
+            <option value="policy">{{ tr("按策略") }}</option>
+            <option value="selected">{{ tr("指定数据源") }}</option>
+            <option value="all">{{ tr("全部启用的数据源") }}</option>
+          </select>
+          <div v-if="manualForm.scope === 'selected'" class="mt-2 max-h-44 space-y-2 overflow-y-auto rounded border border-base-300 p-3">
+            <p v-if="!enabledSources.length" class="text-sm text-base-content/60">{{ tr("没有可用的启用数据源") }}</p>
+            <label v-for="source in enabledSources" :key="source.id" class="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" class="checkbox checkbox-sm" :value="source.id" v-model="manualForm.sourceIds" />
+              <span>{{ source.name }} · {{ KIND_NAMES[source.kind] || source.kind }}</span>
+            </label>
+          </div>
+        </fieldset>
         <div class="grid gap-3 sm:grid-cols-3">
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-manual-mode`">{{ tr("模式") }}</label></legend>
@@ -922,7 +983,7 @@ onBeforeUnmount(() => clearTimeout(runRefreshTimer))
       </div>
       <div class="modal-action">
         <button type="button" class="btn btn-ghost btn-sm" @click="manualModalOpen = false">{{ tr("取消") }}</button>
-        <button type="button" class="btn btn-neutral btn-sm" :disabled="manualSubmitting || !manualForm.query.trim()" @click="submitManualRun">
+        <button type="button" class="btn btn-neutral btn-sm" :disabled="manualSubmitting || !manualForm.query.trim() || !manualSourceScopeValid" @click="submitManualRun">
           {{ manualSubmitting ? tr("提交中…") : tr("执行联测") }}
         </button>
       </div>
@@ -951,21 +1012,29 @@ onBeforeUnmount(() => clearTimeout(runRefreshTimer))
                 <th>{{ tr("状态") }}</th>
                 <th>{{ tr("时间窗") }}</th>
                 <th>{{ tr("拉取/归一化") }}</th>
+                <th>{{ tr("调用次数") }}</th>
                 <th>{{ tr("耗时") }}</th>
                 <th>{{ tr("平台查询") }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(source, index) in detailRun.sources || []" :key="index">
-                <td>{{ KIND_NAMES[source.kind] || source.kind }}</td>
+                <td>
+                  <div>{{ KIND_NAMES[source.kind] || source.kind }}</div>
+                  <div v-if="source.name" class="text-xs text-base-content/60">{{ source.name }}</div>
+                </td>
                 <td>
                   <span class="badge badge-xs" :class="sourceStatusMeta(source.status).badgeClass">{{ tr(sourceStatusMeta(source.status).labelKey) }}</span>
                   <span v-if="source.error_code" class="ml-1 text-xs text-error" :title="source.error_code">{{ tr(sourceErrorLabel(source.error_code)) }}</span>
                 </td>
-                <td>{{ source.window_days ? `${source.window_days}d` : tr('不指定') }} <span class="opacity-60">({{ source.time_filter }})</span></td>
+                <td>{{ source.window_days ? `${source.window_days}d` : tr('不指定') }} <span v-if="source.time_filter" class="opacity-60">({{ source.time_filter }})</span></td>
                 <td>{{ source.fetched }} / {{ source.normalized }}</td>
-                <td>{{ source.duration_ms }}ms</td>
-                <td class="max-w-64 truncate font-mono" :title="source.platform_query || source.reason">{{ source.platform_query || (source.reason ? `${tr('不支持：')}${unsupportedReason(source.reason)}` : '-') }}</td>
+                <td>{{ source.requests ?? '–' }}</td>
+                <td>{{ source.duration_ms == null ? '–' : `${source.duration_ms}ms` }}</td>
+                <td class="max-w-64 truncate" :title="source.platform_query || source.reason">
+                  <span v-if="source.status === 'skipped'">{{ tr(sourceSkipLabel(source.reason)) }}</span>
+                  <span v-else class="font-mono">{{ source.platform_query || (source.reason ? `${tr('不支持：')}${unsupportedReason(source.reason)}` : '–') }}</span>
+                </td>
               </tr>
             </tbody>
           </table>
