@@ -4,12 +4,15 @@ import { tr } from '../i18n/index.js'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, onMounted, ref, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
+import AccessVerification from '@/components/AccessVerification.vue'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import CellText from '@/components/CellText.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
 const formFieldId = useId()
+const verification = ref(null)
 const alerts = ref([])
 const userInfo = ref({
   username: '',
@@ -132,17 +135,19 @@ async function saveUserInfo() {
 
   savingUserInfo.value = true
   try {
-    const response = await http.post('/api/userinfo/update', {
-      username: userInfo.value.username,
-      email: userInfo.value.email
-    })
+    const payload = { username: userInfo.value.username.trim(), email: userInfo.value.email.trim() }
+    const save = () => http.post('/api/userinfo/update', payload, { validateStatus: () => true })
+    const response = await withAccountVerification(save, purpose => verification.value.verify(purpose), 'profile_update')
+    if (!response) return false
 
     if (response.status === 200) {
+      userInfo.value = { ...userInfo.value, ...payload }
       savedUserInfo.value = { ...userInfo.value }
+      localStorage.setItem('username', payload.username)
       pushAlert('success', tr("个人信息已保存"), tr("账号资料已更新。"), 5000)
       return true
     } else {
-      pushAlert('error', tr("个人信息保存失败"), tr("服务器未接受本次更新。"), 7000)
+      pushAlert('error', tr("个人信息保存失败"), response.data?.error?.message || tr("服务器未接受本次更新。"), 7000)
       return false
     }
   } catch (error) {
@@ -165,6 +170,7 @@ onMounted(() => {
 
 <template>
   <ConfirmDialog ref="confirmDialog" />
+  <AccessVerification ref="verification" />
   <div class="pointer-events-none fixed right-4 top-20 z-50 flex w-[calc(100vw-2rem)] flex-col items-end gap-2 sm:w-auto">
     <AppAlert
       v-for="alert in alerts"

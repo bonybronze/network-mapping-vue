@@ -8,6 +8,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import AccessVerification from '@/components/AccessVerification.vue'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import { expireCookie } from '@/utils/csrf'
 
 const verification = ref(null)
@@ -19,6 +20,7 @@ const twoFactorBound = ref(false)
 const twoFactorQrContent = ref('')
 const twoFactorVerificationCode = ref('')
 const twoFactorConfirming = ref(false)
+const twoFactorStarting = ref(false)
 const copied = ref(false)
 const alerts = ref([])
 const currentPassword = ref('')
@@ -207,8 +209,19 @@ async function saveLoginAllowlist() {
 const confirmDialog = ref(null)
 useUnsavedChanges(allowlistDirty, saveLoginAllowlist, confirmDialog)
 
+function withBindingVerification(operation) {
+  return withAccountVerification(operation, purpose => verification.value.verify(purpose), 'totp_binding')
+}
+
 async function onToggleTwoFactor(event) {
   const checked = event.target.checked
+
+  if (!checked && !twoFactorBound.value) {
+    twoFactorEnabled.value = false
+    twoFactorQrContent.value = ''
+    twoFactorVerificationCode.value = ''
+    return
+  }
 
   if (!checked) {
     const username = localStorage.getItem('username') || ''
@@ -246,20 +259,26 @@ async function onToggleTwoFactor(event) {
     return
   }
 
-  // 开启 2FA：请求绑定链接
+  twoFactorStarting.value = true
   try {
-    const response = await http.get('/api/totp/bind')
+    const response = await withBindingVerification(
+      () => http.post('/api/totp/bind', null, { validateStatus: () => true })
+    )
+    if (!response) return
     if (response.data?.success === true && response.data?.data) {
       twoFactorEnabled.value = true
       twoFactorQrContent.value = response.data.data
     } else {
       twoFactorEnabled.value = false
-      pushAlert('error', tr("2FA 绑定初始化失败"), tr("服务器未能返回绑定信息，请稍后重试。"))
+      pushAlert('error', tr("2FA 绑定初始化失败"), response.data?.error?.message || tr("服务器未能返回绑定信息，请稍后重试。"))
     }
   } catch (error) {
     console.error('bind TOTP failed', error)
     twoFactorEnabled.value = false
     pushAlert('error', tr("2FA 绑定请求失败"), tr("请检查网络连接后重试。"))
+  } finally {
+    twoFactorStarting.value = false
+    event.target.checked = twoFactorEnabled.value
   }
 }
 
@@ -295,7 +314,10 @@ async function confirmTwoFactorBinding() {
 
   twoFactorConfirming.value = true
   try {
-    const response = await http.post('/api/totp/verify', { token }, { validateStatus: () => true })
+    const response = await withBindingVerification(
+      () => http.post('/api/totp/verify', { token }, { validateStatus: () => true })
+    )
+    if (!response) return
     if (response.status === 200 && response.data?.success === true) {
       twoFactorBound.value = true
       twoFactorEnabled.value = true
@@ -303,7 +325,7 @@ async function confirmTwoFactorBinding() {
       twoFactorVerificationCode.value = ''
       redirectToLoginAfterSessionInvalidation(tr("2FA 已绑定，所有登录会话均已失效，请重新登录。"))
     } else {
-      pushAlert('error', tr("2FA 绑定确认失败"), response.data?.message || tr("验证码不正确或绑定已过期，请重新开始。"))
+      pushAlert('error', tr("2FA 绑定确认失败"), response.data?.error?.message || response.data?.message || tr("验证码不正确或绑定已过期，请重新开始。"))
     }
   } catch (error) {
     console.error('confirm TOTP binding failed', error)
@@ -412,7 +434,7 @@ onMounted(() => {
             <div class="text-sm font-medium">{{ tr("启用 2FA") }}</div>
             <div class="text-xs opacity-60">{{ tr("控制用户双因素认证相关设置的总开关。") }}</div>
           </div>
-          <input type="checkbox" class="toggle" :checked="twoFactorEnabled" @change="onToggleTwoFactor" />
+          <input type="checkbox" class="toggle" :checked="twoFactorEnabled" :disabled="twoFactorStarting || twoFactorConfirming" @change="onToggleTwoFactor" />
         </div>
 
         <div class="flex items-center justify-between gap-4 py-3">
