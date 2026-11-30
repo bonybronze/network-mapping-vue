@@ -10,6 +10,7 @@ import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatisticsChart from '@/components/StatisticsChart.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
 import http from '@/utils/http'
 
@@ -37,8 +38,11 @@ function chartState(empty) {
 }
 const distribution = chartState({ items: [], other_count: 0, total: 0 })
 const heatmap = chartState([])
+const tasks = chartState([])
 const { data: distributionData, loading: distributionLoading, loaded: hasLoadedDistribution, error: distributionError } = distribution
 const { data: heatmapItems, loading: heatmapLoading, loaded: hasLoadedHeatmap, error: heatmapError } = heatmap
+const { data: taskRows, loading: tasksLoading, loaded: hasLoadedTasks, error: tasksError } = tasks
+const dailyChartMeta = { group_by: 'day' }
 const heatmapChartContainer = ref(null)
 const heatmapChartHeight = ref(380)
 const hoveredHeatmapValue = ref(null)
@@ -48,7 +52,7 @@ let scannerController = null
 let heatmapResizeObserver = null
 let heatmapResizeFrame = null
 
-const isLoading = computed(() => distributionLoading.value || heatmapLoading.value)
+const isLoading = computed(() => distributionLoading.value || heatmapLoading.value || tasksLoading.value)
 
 function pushAlert(type, title, description = '', timeout = 7000) {
   alerts.value.unshift({
@@ -86,7 +90,6 @@ function buildCommonParams(snapshot) {
   const params = {
     start_at: range.startAt,
     end_at: range.endAt,
-    page_window: true
   }
   if (snapshot.scannerId) params.scanner_id = snapshot.scannerId
   if (snapshot.taskSource) params.task_source = snapshot.taskSource
@@ -111,6 +114,14 @@ function parseHeatmap(response) {
     throw new Error(tr("服务器未返回有效的热力图数据"))
   }
   return items
+}
+
+function parseTaskResults(response) {
+  const rows = response.data?.data?.rows
+  if (response.data?.success !== true || !Array.isArray(rows)) {
+    throw new Error(tr('服务器未返回有效的任务结果数据'))
+  }
+  return rows
 }
 
 function analysisErrorMessage(error) {
@@ -148,7 +159,7 @@ async function loadScanners() {
   }
 }
 
-async function loadChart(state, path, params, parse, clear) {
+async function loadChart(state, fetchChart, parse, clear) {
   state.request?.abort()
   const request = new AbortController()
   state.request = request
@@ -159,7 +170,7 @@ async function loadChart(state, path, params, parse, clear) {
   state.loading.value = true
   state.error.value = ''
   try {
-    const response = await http.get(path, { params, signal: request.signal })
+    const response = await fetchChart(request.signal)
     if (request.signal.aborted) return
     state.data.value = parse(response)
     const asOf = response.data?.meta?.data_as_of
@@ -188,13 +199,23 @@ function loadAnalysis() {
   activeFilters.value = snapshot
   lastCommonKey = commonKey
 
-  loadChart(distribution, '/api/analysis/distribution', {
-    ...commonParams,
-    dimension: snapshot.dimension,
-    limit: snapshot.topN
-  }, parseDistribution, commonChanged || distributionChanged)
+  const pageParams = { ...commonParams, page_window: true }
+  loadChart(distribution, (signal) => http.get('/api/analysis/distribution', {
+    params: { ...pageParams, dimension: snapshot.dimension, limit: snapshot.topN },
+    signal,
+  }), parseDistribution, commonChanged || distributionChanged)
   if (commonChanged || !distributionChanged) {
-    loadChart(heatmap, '/api/analysis/discovery-heatmap', commonParams, parseHeatmap, commonChanged)
+    loadChart(heatmap, (signal) => http.get('/api/analysis/discovery-heatmap', {
+      params: pageParams,
+      signal,
+    }), parseHeatmap, commonChanged)
+    loadChart(tasks, (signal) => http.post('/api/analysis/statistics/query', {
+      ...commonParams,
+      data_type: 'tasks',
+      group_by: 'day',
+      timezone: timeSettings.timezone,
+      metrics: ['completed', 'succeeded', 'failed', 'partial', 'cancelled'],
+    }, { signal }), parseTaskResults, commonChanged)
   }
 }
 
@@ -275,6 +296,14 @@ const heatmapSeries = computed(() => {
     })
   }))
 })
+
+const discoveryRows = computed(() => heatmapSeries.value
+  .flatMap((series) => series.data)
+  .filter((point) => point.y !== null)
+  .map((point) => ({ label: point.dateLabel, count: point.y }))
+  .sort((left, right) => left.label.localeCompare(right.label)))
+
+const hasTaskResults = computed(() => taskRows.value.some((row) => row.completed > 0))
 
 const heatmapMaximum = computed(() => Math.max(
   1,
@@ -387,6 +416,7 @@ watch([heatmapSeries, heatmapChartHeight, hasLoadedHeatmap], async () => {
 onBeforeUnmount(() => {
   distribution.request?.abort()
   heatmap.request?.abort()
+  tasks.request?.abort()
   scannerController?.abort()
   heatmapResizeObserver?.disconnect()
   if (heatmapResizeFrame) cancelAnimationFrame(heatmapResizeFrame)
@@ -411,7 +441,7 @@ onBeforeUnmount(() => {
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 class="page-title">{{ tr("扫描分析") }}</h1>
-        <p class="mt-1 text-sm text-base-content/60">{{ tr("按扫描结果查看常见服务、开放端口和每日发现的 IP。") }}</p>
+        <p class="mt-1 text-sm text-base-content/60">{{ tr('查看常见服务、开放端口、每日发现的 IP 和任务结果。') }}</p>
       </div>
       <span class="text-xs text-base-content/50">{{ lastUpdatedLabel }}</span>
     </div>
@@ -561,6 +591,36 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+      <section class="card min-w-0 border border-base-300 bg-base-100 shadow-sm" :aria-busy="heatmapLoading">
+        <div class="card-body p-4">
+          <div>
+            <h2 class="font-semibold">{{ tr('每日发现 IP 趋势') }}</h2>
+            <p class="mt-1 text-xs text-base-content/60">{{ tr('与热力图共用每日去重 IP 数据。') }}</p>
+          </div>
+          <div v-if="heatmapLoading && !hasLoadedHeatmap" class="mt-4 skeleton h-80 w-full rounded-box"></div>
+          <EmptyState v-else-if="heatmapError" type="error" :title="tr('发现 IP 趋势加载失败')" :message="heatmapError" />
+          <div v-else-if="hasLoadedHeatmap" class="relative">
+            <StatisticsChart :rows="discoveryRows" :meta="dailyChartMeta" metric="count" type="line" :title="tr('每日发现 IP 趋势')" />
+            <span v-if="heatmapLoading" class="loading loading-spinner loading-sm absolute top-2 right-2"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card min-w-0 border border-base-300 bg-base-100 shadow-sm" :aria-busy="tasksLoading">
+        <div class="card-body p-4">
+          <div>
+            <h2 class="font-semibold">{{ tr('每日任务结果') }}</h2>
+            <p class="mt-1 text-xs text-base-content/60">{{ tr('按任务结束日统计成功、失败、部分完成和取消的任务。') }}</p>
+          </div>
+          <div v-if="tasksLoading && !hasLoadedTasks" class="mt-4 skeleton h-80 w-full rounded-box"></div>
+          <EmptyState v-else-if="tasksError" type="error" :title="tr('任务结果加载失败')" :message="tasksError" />
+          <EmptyState v-else-if="hasLoadedTasks && !hasTaskResults" :title="tr('当前范围内没有已结束的任务。')" />
+          <div v-else-if="hasLoadedTasks" class="relative">
+            <StatisticsChart :rows="taskRows" :meta="dailyChartMeta" metric="completed" type="stacked" :title="tr('每日任务结果')" />
+            <span v-if="tasksLoading" class="loading loading-spinner loading-sm absolute top-2 right-2"></span>
           </div>
         </div>
       </section>

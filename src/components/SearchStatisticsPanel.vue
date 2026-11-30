@@ -1,0 +1,93 @@
+<script setup>
+import { computed } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatisticsChart from '@/components/StatisticsChart.vue'
+import { locale, tr } from '@/i18n/index.js'
+
+const props = defineProps({
+  query: { type: String, required: true },
+  group: { type: String, required: true },
+  result: { type: Object, default: null },
+  loading: Boolean,
+})
+const emit = defineEmits(['update:group'])
+const groups = computed(() => ({
+  service: tr('识别服务'),
+  port: tr('端口'),
+  protocol: tr('传输协议'),
+  country: tr('国家／地区'),
+}))
+const data = computed(() => props.result?.data)
+const rows = computed(() => {
+  if (!data.value) return []
+  const buckets = data.value.buckets.map(({ key, count }) => ({
+    key,
+    label: props.group === 'country' ? key.toUpperCase() : key,
+    count,
+  }))
+  if (data.value.missing_count > 0) {
+    buckets.push({ key: null, label: tr('未知'), count: data.value.missing_count })
+  }
+  return buckets
+})
+const chartMeta = computed(() => ({ group_by: props.group }))
+const countFormat = computed(() => new Intl.NumberFormat(locale.value))
+const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
+  style: 'percent',
+  maximumFractionDigits: 1,
+}))
+</script>
+
+<template>
+  <section class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" :aria-busy="loading">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-lg font-semibold">{{ tr('搜索统计') }}</h2>
+        <p class="mt-1 break-all text-sm opacity-70">{{ query }}</p>
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        {{ tr('统计分组') }}
+        <select class="select select-bordered select-sm" :value="group" @change="emit('update:group', $event.target.value)">
+          <option v-for="(label, value) in groups" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </label>
+    </div>
+
+    <div v-if="loading" class="skeleton h-64 w-full rounded-box" role="status">
+      <span class="sr-only">{{ tr('统计中') }}</span>
+    </div>
+    <template v-else-if="data">
+      <p class="mb-3 text-sm">
+        {{ tr('命中 {0} 个端点', [countFormat.format(data.total)]) }}
+      </p>
+      <EmptyState v-if="data.total === 0" :title="tr('没有匹配的资产。')" />
+      <template v-else>
+        <p class="mb-3 text-xs opacity-70">{{ tr('按端点数显示前 10 个已知分组，占比以全部命中端点为分母。') }}</p>
+        <p v-if="data.count_error_upper_bound > 0" class="alert alert-warning alert-soft mb-3 text-xs">
+          {{ tr('已知分组的排名和计数可能近似，端点总数为精确值。') }}
+        </p>
+        <div class="grid gap-4 lg:grid-cols-2">
+          <StatisticsChart :rows="rows" :meta="chartMeta" metric="count" type="bar" :title="groups[group]" />
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th scope="col">{{ groups[group] }}</th>
+                  <th scope="col" class="text-right">{{ tr('端点数') }}</th>
+                  <th scope="col" class="text-right">{{ tr('占比') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in rows" :key="row.key === null ? 'missing' : 'bucket:' + row.key">
+                  <th scope="row" class="break-all font-normal">{{ row.label }}</th>
+                  <td class="text-right tabular-nums">{{ countFormat.format(row.count) }}</td>
+                  <td class="text-right tabular-nums">{{ shareFormat.format(row.count / data.total) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+    </template>
+  </section>
+</template>

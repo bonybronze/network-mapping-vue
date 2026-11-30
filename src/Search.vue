@@ -1,8 +1,9 @@
 <script setup>
-import { tr } from './i18n/index.js'
+import { tr, uiText } from './i18n/index.js'
 
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
+import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
@@ -77,6 +78,9 @@ const exportNotice = ref(null)
 const errorMessage = ref('')
 const errorSpan = ref(null)
 const searchResult = ref(null)
+const searchMode = ref('mapping')
+const statisticsGroup = ref('service')
+const statisticsResult = ref(null)
 const activeSearch = ref(null)
 const offset = ref(0)
 const sortField = ref('last_seen')
@@ -96,6 +100,8 @@ watch(syntaxSuggestions, (suggestions, previous) => {
 })
 let federationPollTimer = null
 let searchSequence = 0
+let searchRequest = null
+watch(searchMode, resetSearch, { flush: 'sync' })
 const federationText = computed(() => {
   const current = federation.value
   if (!current) return ''
@@ -259,12 +265,26 @@ function onSearchKeydown(event) {
 
 async function runSearch(nextOffset = 0, generateIfNeeded = false) {
   if (!activeSearch.value) return
+  searchRequest?.abort()
+  const request = new AbortController()
+  searchRequest = request
   const sequence = ++searchSequence
+  const isStatistics = searchMode.value === 'statistics'
   loading.value = true
   errorMessage.value = ''
   errorSpan.value = null
+  if (isStatistics) statisticsResult.value = null
   try {
     const { query } = activeSearch.value
+    if (isStatistics) {
+      const response = await http.post('/api/search/statistics', {
+        query,
+        group_by: statisticsGroup.value,
+      }, { signal: request.signal })
+      if (!Array.isArray(response.data?.data?.buckets)) throw new Error('Invalid search statistics response')
+      if (sequence === searchSequence) statisticsResult.value = response.data
+      return
+    }
     const response = await http.post('/api/search/v2', {
       query,
       limit: PAGE_SIZE,
@@ -272,7 +292,7 @@ async function runSearch(nextOffset = 0, generateIfNeeded = false) {
       sort_field: sortField.value,
       sort_order: sortOrder.value,
       generate_if_needed: generateIfNeeded,
-    })
+    }, { signal: request.signal })
     if (sequence !== searchSequence) return
     if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
     searchResult.value = response.data
@@ -282,28 +302,45 @@ async function runSearch(nextOffset = 0, generateIfNeeded = false) {
   } catch (error) {
     if (sequence !== searchSequence) return
     searchResult.value = null
-    errorMessage.value = error.response?.data?.message || tr("搜索失败，请稍后重试。")
+    errorMessage.value = error.response?.data?.message
+      || (isStatistics ? '搜索统计暂不可用，请稍后重试。' : '搜索失败，请稍后重试。')
     errorSpan.value = error.response?.data?.span || null
     if (errorSpan.value) {
       await nextTick()
+      if (sequence !== searchSequence) return
       searchInputRef.value?.focus()
       searchInputRef.value?.setSelectionRange(errorSpan.value.start, errorSpan.value.end)
     }
   } finally {
-    if (sequence === searchSequence) loading.value = false
+    if (sequence === searchSequence) {
+      loading.value = false
+      searchRequest = null
+    }
   }
+}
+
+function resetSearch() {
+  ++searchSequence
+  searchRequest?.abort()
+  searchRequest = null
+  clearTimeout(federationPollTimer)
+  loading.value = false
+  showSearchCard.value = false
+  activeSearch.value = null
+  autoGeneration.value = null
+  federation.value = null
+  exportNotice.value = null
+  searchResult.value = null
+  statisticsResult.value = null
+  errorMessage.value = ''
+  errorSpan.value = null
 }
 
 function doSearch() {
   const query = searchInput.value.trim()
   if (!query) {
-    ++searchSequence
-    loading.value = false
-    activeSearch.value = null
-    autoGeneration.value = null
-    searchResult.value = null
-    errorMessage.value = tr("请输入搜索内容")
-    errorSpan.value = null
+    resetSearch()
+    errorMessage.value = '请输入搜索内容'
     return
   }
   activeSearch.value = { type: 'advanced', query }
@@ -312,7 +349,12 @@ function doSearch() {
   autoGeneration.value = null
   federation.value = null
   clearTimeout(federationPollTimer)
-  runSearch(0, true)
+  runSearch(0, searchMode.value === 'mapping')
+}
+
+function changeStatisticsGroup(group) {
+  statisticsGroup.value = group
+  runSearch()
 }
 
 function useExample(query) {
@@ -404,7 +446,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentClick)
-  clearTimeout(federationPollTimer)
+  resetSearch()
   observedValuesController.abort()
 })
 </script>
@@ -445,7 +487,9 @@ onBeforeUnmount(() => {
               @keydown="onSearchKeydown"
             />
           </label>
-          <button class="btn btn-neutral join-item px-6" :disabled="loading" @click="doSearch">{{ loading ? tr("搜索中") : tr("搜索") }}</button>
+          <button class="btn btn-neutral join-item px-6" :disabled="loading" @click="doSearch">
+            {{ searchMode === 'statistics' ? (loading ? tr('统计中') : tr('开始统计')) : (loading ? tr('搜索中') : tr('搜索')) }}
+          </button>
         </div>
         <div class="mt-2 flex items-center justify-between gap-3 text-xs opacity-60">
           <span>{{ supportedSyntax }}</span>
@@ -458,9 +502,23 @@ onBeforeUnmount(() => {
           </button>
         </div> -->
 
-        <div v-if="visibleTags.length" class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-          <span class="opacity-60">{{ tr("标签：") }}</span>
-          <button v-for="tag in visibleTags" :key="tag.id" type="button" class="badge badge-outline cursor-pointer" :title="tr(&quot;添加标签条件：{0}&quot;, [tag.name])" @click="appendTag(tag)">{{ tag.name }}</button>
+        <div class="mt-3 flex items-center gap-3 text-xs">
+          <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
+            <template v-if="visibleTags.length">
+              <span class="shrink-0 opacity-60">{{ tr('标签：') }}</span>
+              <button v-for="tag in visibleTags" :key="tag.id" type="button" class="badge badge-outline shrink-0 cursor-pointer" :title="tr('添加标签条件：{0}', [tag.name])" @click="appendTag(tag)">{{ tag.name }}</button>
+            </template>
+          </div>
+          <div role="radiogroup" :aria-label="tr('搜索模式')" class="flex shrink-0 items-center gap-3">
+            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="mapping" />
+              {{ tr('测绘') }}
+            </label>
+            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
+              {{ tr('统计') }}
+            </label>
+          </div>
         </div>
 
         <div v-if="showSearchCard" class="absolute z-20 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
@@ -510,7 +568,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="errorMessage" role="alert" class="alert alert-error mx-auto mt-6 max-w-2xl">
-        <span>{{ errorMessage }}<span v-if="errorSpan">{{ tr("（位置") }} {{ errorSpan.start + 1 }}）</span></span>
+        <span>{{ uiText(errorMessage) }}<span v-if="errorSpan">{{ tr("（位置") }} {{ errorSpan.start + 1 }}）</span></span>
       </div>
 
       <div v-if="federationText" role="status" class="alert alert-info alert-soft mx-auto mt-3 max-w-2xl text-sm">
@@ -523,6 +581,15 @@ onBeforeUnmount(() => {
         <span>{{ tr("导出任务已创建，后台执行中。") }}</span>
         <router-link class="link whitespace-nowrap" to="/data/export">{{ tr("前往数据管理 · 导出下载") }}</router-link>
       </div>
+
+      <SearchStatisticsPanel
+        v-if="searchMode === 'statistics' && activeSearch"
+        :query="activeSearch.query"
+        :group="statisticsGroup"
+        :result="statisticsResult"
+        :loading="loading"
+        @update:group="changeStatisticsGroup"
+      />
 
       <section v-if="searchResult" class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
