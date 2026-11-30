@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
-import SearchTiming from '@/components/SearchTiming.vue'
+import SearchResultSummary from '@/components/SearchResultSummary.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import { locale, tr } from '@/i18n/index.js'
 
@@ -42,27 +42,23 @@ const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
 
 <template>
   <section class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" :aria-busy="loading">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="min-w-0">
-        <h2 class="text-lg font-semibold">{{ tr('搜索统计') }}</h2>
-        <p class="mt-1 break-all text-sm opacity-70">{{ query }}</p>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-semibold">{{ tr('搜索统计') }}</h2>
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <SearchResultSummary :query="query" :total="data?.total" :result="result" />
+        <label class="inline-flex max-w-full items-center gap-2 text-sm">
+          <span class="shrink-0 whitespace-nowrap">{{ tr('统计分组') }}</span>
+          <select class="select select-bordered select-sm w-auto min-w-0" :value="group" @change="emit('update:group', $event.target.value)">
+            <option v-for="(label, value) in groups" :key="value" :value="value">{{ label }}</option>
+          </select>
+        </label>
       </div>
-      <label class="inline-flex max-w-full items-center gap-2 text-sm">
-        <span class="shrink-0 whitespace-nowrap">{{ tr('统计分组') }}</span>
-        <select class="select select-bordered select-sm w-auto min-w-0" :value="group" @change="emit('update:group', $event.target.value)">
-          <option v-for="(label, value) in groups" :key="value" :value="value">{{ label }}</option>
-        </select>
-      </label>
     </div>
 
     <div v-if="loading" class="skeleton h-64 w-full rounded-box" role="status">
       <span class="sr-only">{{ tr('统计中') }}</span>
     </div>
     <template v-else-if="data">
-      <p class="mb-3 text-sm">
-        {{ tr('命中 {0} 个端点', [countFormat.format(data.total)]) }}
-        <SearchTiming :result="result" />
-      </p>
       <EmptyState v-if="data.total === 0" :title="tr('没有匹配的资产。')" />
       <template v-else>
         <p class="mb-3 text-xs opacity-70">

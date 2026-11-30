@@ -34,7 +34,7 @@ const pos = reactive({ left: 0, top: 0 })
 const placement = ref('bottom')
 const arrowOffset = ref(0)
 const panelId = useId()
-const visible = computed(() => props.open || hovered.value)
+const visible = computed(() => !props.disabled && (props.open || hovered.value))
 let hideTimer = null
 let copyTimer = null
 

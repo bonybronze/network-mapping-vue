@@ -4,7 +4,7 @@ import { tr, uiText } from './i18n/index.js'
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
-import SearchTiming from '@/components/SearchTiming.vue'
+import SearchResultSummary from '@/components/SearchResultSummary.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -596,11 +596,8 @@ onBeforeUnmount(() => {
       <section v-if="searchResult" class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="text-sm opacity-70" :title="searchResult.took_ms == null && searchResult.es_took_ms != null ? tr('Elasticsearch 查询耗时 {0} ms', [searchResult.es_took_ms]) : null">
-              “{{ searchResult.query }}{{ tr("” · 共") }} {{ searchResult.total }} {{ tr("条") }}
-              <SearchTiming :result="searchResult" />
-            </span>
+          <div class="flex min-w-0 flex-wrap items-center gap-3">
+            <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
             <label class="flex items-center gap-1 text-sm">
               <span>{{ tr("排序") }}</span>
               <select v-model="sortField" class="select select-bordered select-sm" :aria-label="tr(&quot;排序字段&quot;)" :disabled="loading" @change="changeSortField">
