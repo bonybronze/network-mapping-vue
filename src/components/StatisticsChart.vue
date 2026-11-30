@@ -10,6 +10,8 @@ const emit = defineEmits(['select'])
 const props = defineProps({
   rows: { type: Array, required: true }, meta: { type: Object, required: true },
   metric: { type: String, required: true }, type: { type: String, required: true }, title: { type: String, required: true },
+  categoryTitle: { type: String, default: '' },
+  valueTitle: { type: String, default: '' },
 })
 const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
 const containerRef = ref(null)
@@ -35,8 +37,19 @@ function buildOptions() {
     chart: { events: { dataPointSelection: (_event, _chart, selection) => { const row = props.rows[selection.dataPointIndex]; if (row && props.type !== 'heatmap') emit('select', row) } }, type: apexType.value, stacked: props.type === 'stacked', toolbar: { show: false }, animations: { enabled: false }, fontFamily: 'Arial, "Microsoft YaHei", sans-serif' },
     colors: props.type === 'stacked' ? ['#22c55e', '#ef4444', '#f59e0b', '#94a3b8'] : ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'],
     labels,
-    xaxis: { categories: props.type === 'heatmap' ? [] : labels, labels: { rotate: -35, hideOverlappingLabels: true }, tickAmount: 12, title: { text: horizontal ? metrics[props.metric].unit : '' } },
-    yaxis: { min: 0, title: { text: props.type === 'heatmap' || horizontal ? '' : metrics[props.metric].unit }, labels: { formatter: (n) => horizontal || props.type === 'heatmap' ? String(n) : Number(n).toLocaleString(locale.value, { maximumFractionDigits: 1 }) } },
+    xaxis: {
+      categories: props.type === 'heatmap' ? [] : labels,
+      labels: { rotate: horizontal ? 0 : -35, hideOverlappingLabels: true },
+      tickAmount: 12,
+      title: { text: horizontal ? (props.valueTitle || metrics[props.metric].unit) : props.categoryTitle },
+      tooltip: { enabled: false },
+    },
+    yaxis: {
+      min: 0,
+      title: { text: horizontal ? props.categoryTitle : (props.valueTitle || (props.type === 'heatmap' ? '' : metrics[props.metric].unit)) },
+      labels: { formatter: (n) => horizontal || props.type === 'heatmap' ? String(n) : Number(n).toLocaleString(locale.value, { maximumFractionDigits: 1 }) },
+      tooltip: { enabled: false },
+    },
     plotOptions: { bar: { horizontal }, heatmap: { shadeIntensity: 0.5, radius: 2 } },
     dataLabels: { enabled: props.type === 'donut' }, stroke: { width: props.type === 'line' ? 2 : 0, curve: 'straight' },
     legend: { position: 'bottom', show: ['stacked', 'donut'].includes(props.type) },

@@ -4,7 +4,7 @@ import { tr, uiText } from './i18n/index.js'
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
-import AutoTooltip from '@/components/AutoTooltip.vue'
+import SearchTiming from '@/components/SearchTiming.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -15,6 +15,7 @@ import { searchFieldDescription, searchFields } from './utils/searchFields.js'
 import { buildSearchValueSuggestions, quoteSearchValue, searchObservationField, supportsSearchValues } from './utils/searchValues.js'
 
 const STORAGE_KEY = 'network_mapping_search_history'
+const SEARCH_MODE_KEY = 'network_mapping_search_mode'
 const MAX_HISTORY = 12
 const PAGE_SIZE = 50
 const MAX_RESULT_WINDOW = 10000
@@ -78,7 +79,7 @@ const exportNotice = ref(null)
 const errorMessage = ref('')
 const errorSpan = ref(null)
 const searchResult = ref(null)
-const searchMode = ref('mapping')
+const searchMode = ref(loadSearchMode())
 const statisticsGroup = ref('service')
 const statisticsResult = ref(null)
 const activeSearch = ref(null)
@@ -101,7 +102,13 @@ watch(syntaxSuggestions, (suggestions, previous) => {
 let federationPollTimer = null
 let searchSequence = 0
 let searchRequest = null
-watch(searchMode, resetSearch, { flush: 'sync' })
+watch(searchMode, (mode) => {
+  resetSearch()
+  try {
+    if (mode === 'statistics') localStorage.setItem(SEARCH_MODE_KEY, mode)
+    else localStorage.removeItem(SEARCH_MODE_KEY)
+  } catch { /* Keep the current choice usable without storage. */ }
+}, { flush: 'sync' })
 const federationText = computed(() => {
   const current = federation.value
   if (!current) return ''
@@ -156,24 +163,19 @@ const examples = [
 const supportedSyntax = tr("支持域名、AND、OR、NOT、括号、IN、标签及资产服务组合条件")
 const visibleTags = computed(() => tagCatalog.value.slice(0, 10))
 
-// 耗时分解：旧后端缺少分阶段字段时仅显示已有项，全部缺失则不挂 tooltip。
-const timingRows = computed(() => {
-  const result = searchResult.value
-  if (!result) return []
-  const rows = []
-  if (result.took_ms != null) rows.push(tr('总耗时 {0} ms', [result.took_ms]))
-  if (result.es_took_ms != null) rows.push(tr('ES 服务端 {0} ms', [result.es_took_ms]))
-  if (result.es_wall_ms != null) rows.push(tr('ES 往返 {0} ms', [result.es_wall_ms]))
-  if (result.intel_took_ms != null) rows.push(tr('情报标注 {0} ms', [result.intel_took_ms]))
-  return rows
-})
-
 function openSyntaxDialog() {
   syntaxDialogRef.value?.showModal()
 }
 
 function closeSyntaxDialog() {
   syntaxDialogRef.value?.close()
+}
+
+function loadSearchMode() {
+  try {
+    if (localStorage.getItem(SEARCH_MODE_KEY) === 'statistics') return 'statistics'
+  } catch { /* Use the default when storage is unavailable. */ }
+  return 'mapping'
 }
 
 function loadHistory() {
@@ -595,7 +597,10 @@ onBeforeUnmount(() => {
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
           <div class="flex flex-wrap items-center gap-3">
-            <span class="text-sm opacity-70" :title="searchResult.took_ms == null && searchResult.es_took_ms != null ? tr('Elasticsearch 查询耗时 {0} ms', [searchResult.es_took_ms]) : null">“{{ searchResult.query }}{{ tr("” · 共") }} {{ searchResult.total }} {{ tr("条") }}<AutoTooltip v-if="searchResult.took_ms != null" :copyable="false" prefer="bottom"><span> {{ tr("· 耗时") }} {{ searchResult.took_ms }} ms</span><template #content><div class="space-y-0.5"><div v-for="row in timingRows" :key="row">{{ row }}</div></div></template></AutoTooltip></span>
+            <span class="text-sm opacity-70" :title="searchResult.took_ms == null && searchResult.es_took_ms != null ? tr('Elasticsearch 查询耗时 {0} ms', [searchResult.es_took_ms]) : null">
+              “{{ searchResult.query }}{{ tr("” · 共") }} {{ searchResult.total }} {{ tr("条") }}
+              <SearchTiming :result="searchResult" />
+            </span>
             <label class="flex items-center gap-1 text-sm">
               <span>{{ tr("排序") }}</span>
               <select v-model="sortField" class="select select-bordered select-sm" :aria-label="tr(&quot;排序字段&quot;)" :disabled="loading" @change="changeSortField">

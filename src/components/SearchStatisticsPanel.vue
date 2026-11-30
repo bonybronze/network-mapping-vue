@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
+import SearchTiming from '@/components/SearchTiming.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import { locale, tr } from '@/i18n/index.js'
 
@@ -16,6 +17,7 @@ const groups = computed(() => ({
   port: tr('端口'),
   protocol: tr('传输协议'),
   country: tr('国家／地区'),
+  tech: tr('技术栈'),
 }))
 const data = computed(() => props.result?.data)
 const rows = computed(() => {
@@ -45,9 +47,9 @@ const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
         <h2 class="text-lg font-semibold">{{ tr('搜索统计') }}</h2>
         <p class="mt-1 break-all text-sm opacity-70">{{ query }}</p>
       </div>
-      <label class="flex items-center gap-2 text-sm">
-        {{ tr('统计分组') }}
-        <select class="select select-bordered select-sm" :value="group" @change="emit('update:group', $event.target.value)">
+      <label class="inline-flex max-w-full items-center gap-2 text-sm">
+        <span class="shrink-0 whitespace-nowrap">{{ tr('统计分组') }}</span>
+        <select class="select select-bordered select-sm w-auto min-w-0" :value="group" @change="emit('update:group', $event.target.value)">
           <option v-for="(label, value) in groups" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>
@@ -59,15 +61,27 @@ const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
     <template v-else-if="data">
       <p class="mb-3 text-sm">
         {{ tr('命中 {0} 个端点', [countFormat.format(data.total)]) }}
+        <SearchTiming :result="result" />
       </p>
       <EmptyState v-if="data.total === 0" :title="tr('没有匹配的资产。')" />
       <template v-else>
-        <p class="mb-3 text-xs opacity-70">{{ tr('按端点数显示前 10 个已知分组，占比以全部命中端点为分母。') }}</p>
+        <p class="mb-3 text-xs opacity-70">
+          {{ tr('按端点数显示前 10 个已知分组，占比以全部命中端点为分母。') }}
+          <template v-if="group === 'tech'">{{ tr('同一端点可计入多个技术栈，占比之和可能超过 100%。') }}</template>
+        </p>
         <p v-if="data.count_error_upper_bound > 0" class="alert alert-warning alert-soft mb-3 text-xs">
           {{ tr('已知分组的排名和计数可能近似，端点总数为精确值。') }}
         </p>
         <div class="grid gap-4 lg:grid-cols-2">
-          <StatisticsChart :rows="rows" :meta="chartMeta" metric="count" type="bar" :title="groups[group]" />
+          <StatisticsChart
+            :rows="rows"
+            :meta="chartMeta"
+            metric="count"
+            type="bar"
+            :title="groups[group]"
+            :category-title="groups[group]"
+            :value-title="tr('端点数')"
+          />
           <div class="overflow-x-auto">
             <table class="table table-sm">
               <thead>

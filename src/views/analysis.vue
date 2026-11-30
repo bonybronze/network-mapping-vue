@@ -328,8 +328,8 @@ const heatmapOptions = useChartTheme(() => ({
   },
   colors: ['#008ffb'],
   dataLabels: { enabled: false },
-  xaxis: { type: 'category', title: { text: tr("最近 {0} 周（按周起始日）", [activeFilters.value.weeks]) } },
-  yaxis: { title: { get text() { return tr("星期") } } },
+  xaxis: { type: 'category', title: { text: tr("最近 {0} 周（按周起始日）", [activeFilters.value.weeks]) }, tooltip: { enabled: false } },
+  yaxis: { title: { get text() { return tr("星期") } }, tooltip: { enabled: false } },
   plotOptions: {
     heatmap: {
       shadeIntensity: 0.5,
@@ -603,7 +603,15 @@ onBeforeUnmount(() => {
           <div v-if="heatmapLoading && !hasLoadedHeatmap" class="mt-4 skeleton h-80 w-full rounded-box"></div>
           <EmptyState v-else-if="heatmapError" type="error" :title="tr('发现 IP 趋势加载失败')" :message="heatmapError" />
           <div v-else-if="hasLoadedHeatmap" class="relative">
-            <StatisticsChart :rows="discoveryRows" :meta="dailyChartMeta" metric="count" type="line" :title="tr('每日发现 IP 趋势')" />
+            <StatisticsChart
+              :rows="discoveryRows"
+              :meta="dailyChartMeta"
+              metric="count"
+              type="line"
+              :title="tr('每日发现 IP 趋势')"
+              :category-title="tr('日期')"
+              :value-title="tr('发现 IP 数')"
+            />
             <span v-if="heatmapLoading" class="loading loading-spinner loading-sm absolute top-2 right-2"></span>
           </div>
         </div>
@@ -619,7 +627,15 @@ onBeforeUnmount(() => {
           <EmptyState v-else-if="tasksError" type="error" :title="tr('任务结果加载失败')" :message="tasksError" />
           <EmptyState v-else-if="hasLoadedTasks && !hasTaskResults" :title="tr('当前范围内没有已结束的任务。')" />
           <div v-else-if="hasLoadedTasks" class="relative">
-            <StatisticsChart :rows="taskRows" :meta="dailyChartMeta" metric="completed" type="stacked" :title="tr('每日任务结果')" />
+            <StatisticsChart
+              :rows="taskRows"
+              :meta="dailyChartMeta"
+              metric="completed"
+              type="stacked"
+              :title="tr('每日任务结果')"
+              :category-title="tr('日期')"
+              :value-title="tr('任务数')"
+            />
             <span v-if="tasksLoading" class="loading loading-spinner loading-sm absolute top-2 right-2"></span>
           </div>
         </div>
