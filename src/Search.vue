@@ -598,19 +598,19 @@ onBeforeUnmount(() => {
           <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
           <div class="flex min-w-0 flex-wrap items-center gap-3">
             <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
-            <label class="flex items-center gap-1 text-sm">
-              <span>{{ tr("排序") }}</span>
-              <select v-model="sortField" class="select select-bordered select-sm" :aria-label="tr(&quot;排序字段&quot;)" :disabled="loading" @change="changeSortField">
+            <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
+              <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
+              <select v-model="sortField" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序字段')" :disabled="loading" @change="changeSortField">
                 <option value="last_seen">{{ tr("扫描时间") }}</option>
                 <option value="first_seen">{{ tr("首次发现") }}</option>
                 <option value="ip">IP</option>
                 <option value="port">{{ tr("端口") }}</option>
               </select>
-              <select v-model="sortOrder" class="select select-bordered select-sm" :aria-label="tr(&quot;排序方向&quot;)" :disabled="loading" @change="runSearch(0)">
+              <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="runSearch(0)">
                 <option value="desc">{{ tr("降序") }}</option>
                 <option value="asc">{{ tr("升序") }}</option>
               </select>
-            </label>
+            </div>
             <button class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
               {{ tr("导出") }}
             </button>

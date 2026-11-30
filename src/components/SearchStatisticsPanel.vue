@@ -77,6 +77,7 @@ const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
             :title="groups[group]"
             :category-title="groups[group]"
             :value-title="tr('端点数')"
+            :toolbar-export-name="`search-statistics-${group}`"
           />
           <div class="overflow-x-auto">
             <table class="table table-sm">

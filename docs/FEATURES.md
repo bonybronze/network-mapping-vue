@@ -66,6 +66,7 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 条形图和表格显示端点数最多的 10 个已知分组，以及有缺失字段时的「未知」分组。
 条形图的横轴是端点数，纵轴是所选分组。占比以全部命中端点为分母。
 同一端点可计入多个技术栈，技术栈占比之和可能超过 100%。分片聚合存在误差时，页面提示分组排名和计数可能近似。
+在图表右上角的菜单可下载 SVG、PNG 或 CSV。图片为当前图表，CSV 包含图表显示的分组和端点数。
 统计模式只读取已索引的资产数据。 [搜索统计 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#85-搜索统计)
 
 ## 扫描分析
