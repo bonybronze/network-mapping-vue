@@ -4,12 +4,16 @@ import { locale, tr } from '../i18n/index.js'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useChartTheme } from '@/composables/useChartTheme'
 import { statisticsFooter, chartSeries, downloadBlob, imageCaption, metrics, rowLabel } from '@/utils/statistics'
+import { downloadChartCsv } from '@/utils/chartCsv'
 import { renderChartTooltip } from '@/utils/chartTooltip'
 
 const emit = defineEmits(['select'])
 const props = defineProps({
   rows: { type: Array, required: true }, meta: { type: Object, required: true },
   metric: { type: String, required: true }, type: { type: String, required: true }, title: { type: String, required: true },
+  categoryTitle: { type: String, default: '' },
+  valueTitle: { type: String, default: '' },
+  toolbarExportName: { type: String, default: '' },
 })
 const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
 const containerRef = ref(null)
@@ -31,12 +35,35 @@ onBeforeUnmount(() => { mounted = false; observer?.disconnect() })
 function buildOptions() {
   const labels = props.rows.map((row) => rowLabel(row.label, props.meta.group_by))
   const horizontal = props.type === 'bar' && !['day', 'week', 'month'].includes(props.meta.group_by)
+  const filename = `network-mapping-${props.toolbarExportName}`
   return {
-    chart: { events: { dataPointSelection: (_event, _chart, selection) => { const row = props.rows[selection.dataPointIndex]; if (row && props.type !== 'heatmap') emit('select', row) } }, type: apexType.value, stacked: props.type === 'stacked', toolbar: { show: false }, animations: { enabled: false }, fontFamily: 'Arial, "Microsoft YaHei", sans-serif' },
+    chart: {
+      events: { dataPointSelection: (_event, _chart, selection) => { const row = props.rows[selection.dataPointIndex]; if (row && props.type !== 'heatmap') emit('select', row) } },
+      type: apexType.value,
+      stacked: props.type === 'stacked',
+      toolbar: props.toolbarExportName ? {
+        show: true,
+        tools: { download: true, selection: false, zoom: false, zoomin: false, zoomout: false, pan: false, reset: false },
+        export: { svg: { filename }, png: { filename } },
+      } : { show: false },
+      animations: { enabled: false },
+      fontFamily: 'Arial, "Microsoft YaHei", sans-serif',
+    },
     colors: props.type === 'stacked' ? ['#22c55e', '#ef4444', '#f59e0b', '#94a3b8'] : ['#3b82f6', '#14b8a6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'],
     labels,
-    xaxis: { categories: props.type === 'heatmap' ? [] : labels, labels: { rotate: -35, hideOverlappingLabels: true }, tickAmount: 12, title: { text: horizontal ? metrics[props.metric].unit : '' } },
-    yaxis: { min: 0, title: { text: props.type === 'heatmap' || horizontal ? '' : metrics[props.metric].unit }, labels: { formatter: (n) => horizontal || props.type === 'heatmap' ? String(n) : Number(n).toLocaleString(locale.value, { maximumFractionDigits: 1 }) } },
+    xaxis: {
+      categories: props.type === 'heatmap' ? [] : labels,
+      labels: { rotate: horizontal ? 0 : -35, hideOverlappingLabels: true },
+      tickAmount: 12,
+      title: { text: horizontal ? (props.valueTitle || metrics[props.metric].unit) : props.categoryTitle },
+      tooltip: { enabled: false },
+    },
+    yaxis: {
+      min: 0,
+      title: { text: horizontal ? props.categoryTitle : (props.valueTitle || (props.type === 'heatmap' ? '' : metrics[props.metric].unit)) },
+      labels: { formatter: (n) => horizontal || props.type === 'heatmap' ? String(n) : Number(n).toLocaleString(locale.value, { maximumFractionDigits: 1 }) },
+      tooltip: { enabled: false },
+    },
     plotOptions: { bar: { horizontal }, heatmap: { shadeIntensity: 0.5, radius: 2 } },
     dataLabels: { enabled: props.type === 'donut' }, stroke: { width: props.type === 'line' ? 2 : 0, curve: 'straight' },
     legend: { position: 'bottom', show: ['stacked', 'donut'].includes(props.type) },
@@ -53,6 +80,16 @@ function buildOptions() {
   }
 }
 const options = useChartTheme(buildOptions)
+
+function downloadCsvFromToolbar(event) {
+  if (!props.toolbarExportName || !event.target.closest('.apexcharts-menu-item.exportCSV')) return
+  // ApexCharts strips commas from category labels before its CSV formatter.
+  event.stopPropagation()
+  downloadChartCsv({
+    headers: [props.categoryTitle, props.valueTitle || metrics[props.metric].label],
+    rows: props.rows.map((row) => [rowLabel(row.label, props.meta.group_by), row[props.metric]]),
+  }, props.toolbarExportName)
+}
 
 async function exportImage({ format, width, background, filename }) {
   const { default: ApexCharts } = await import('apexcharts')
@@ -117,7 +154,7 @@ defineExpose({ exportImage })
 </script>
 
 <template>
-  <div ref="containerRef" class="min-w-0 w-full">
+  <div ref="containerRef" class="min-w-0 w-full" @click.capture="downloadCsvFromToolbar">
     <ApexChart :key="`${meta.generated_at}-${type}-${metric}-${chartWidth}`" :type="apexType" :width="chartWidth" :height="height" :options="options" :series="series" />
   </div>
 </template>

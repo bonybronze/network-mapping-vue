@@ -4,12 +4,29 @@ import { methodName, methodPrinciple } from '../utils/detectionMethods.js'
 import { tr } from '../i18n/index.js'
 import { formatDateTime } from '../i18n/time.js'
 import { safeReference } from '../utils/threatIntel'
+import ClampText from './ClampText.vue'
 
 const props = defineProps({
   products: { type: Array, default: () => [] },
   identification: { type: Object, default: null },
   compact: Boolean,
+  productOverflowTooltip: Boolean,
 })
+
+function compactLabel(product) {
+  const name = [product.name, product.component].filter(Boolean).join(' · ')
+  return [
+    product.version ? `${name} ${product.version}` : name,
+    product.assessment === 'suspected' && tr('疑似'),
+    product.observation?.stale && tr('历史证据'),
+  ].filter(Boolean).join(' · ')
+}
+
+function productHint(product) {
+  if (product.observation?.stale) return tr('历史证据')
+  if (product.basis === 'historical_certificate_heuristic') return tr('仅符合历史证书结构，家族归属需复核。')
+  return product.assessment === 'suspected' ? tr('疑似产品') : tr('服务声明')
+}
 
 const xmrigStatuses = {
   matched: '摘要已匹配',
@@ -38,8 +55,15 @@ const xmrigAttempt = computed(() => {
 
 <template>
   <div v-if="compact && (products.length || identification?.jarm?.fingerprint)" class="flex min-w-0 flex-wrap gap-1">
-    <span v-for="product in products" :key="`${product.id}:${product.version || ''}`" class="badge badge-outline badge-sm max-w-full" :class="product.assessment === 'suspected' ? 'badge-warning' : 'badge-ghost'" :title="product.observation?.stale ? tr('历史证据') : product.basis === 'historical_certificate_heuristic' ? tr('仅符合历史证书结构，家族归属需复核。') : product.assessment === 'suspected' ? tr('疑似产品') : tr('服务声明')">
-      <span class="truncate">{{ product.name }}<template v-if="product.component"> · {{ product.component }}</template><template v-if="product.version">{{ " " + product.version }}</template><template v-if="product.assessment === 'suspected'"> · {{ tr('疑似') }}</template><template v-if="product.observation?.stale"> · {{ tr('历史证据') }}</template></span>
+    <span
+      v-for="product in products"
+      :key="`${product.id}:${product.version || ''}`"
+      class="badge badge-outline badge-sm max-w-full"
+      :class="product.assessment === 'suspected' ? 'badge-warning' : 'badge-ghost'"
+      :title="productOverflowTooltip ? undefined : productHint(product)"
+    >
+      <ClampText v-if="productOverflowTooltip" :text="compactLabel(product)" :lines="1" />
+      <span v-else class="truncate">{{ compactLabel(product) }}</span>
     </span>
     <span v-if="identification?.jarm?.fingerprint" class="badge badge-ghost badge-sm" :title="identification.jarm.fingerprint">JARM</span>
     <span v-if="identification?.stale" class="badge badge-ghost badge-xs">{{ tr('证据可能过期') }}</span>
