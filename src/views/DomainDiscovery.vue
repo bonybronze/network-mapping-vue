@@ -6,23 +6,80 @@ import { useRoute, useRouter } from 'vue-router'
 import http from '@/utils/http'
 import IntelLookup from '@/components/IntelLookup.vue'
 import DomainDiscoveryProxyCard from './DomainDiscoveryProxyCard.vue'
+import DomainDiscoveryCertificate from '@/components/DomainDiscoveryCertificate.vue'
 import { formatDateTime } from '../i18n/time.js'
-import { relationLabels, discoveryStatuses, discoveryReason, canVerify, selectPage } from '@/utils/domainDiscovery'
+import { relationLabels, discoveryStatuses, discoveryReason, truncationLabel, canVerify, selectPage } from '@/utils/domainDiscovery'
 const route = useRoute(), router = useRouter()
 const seed = ref(''), includeRelated = ref(true), refresh = ref(false), busy = ref(false), loading = ref(false)
 const jobs = ref([]), activeId = ref(''), evidence = ref(null), excluded = ref([]), submitted = ref([]), selected = ref([])
 const error = ref(''), notice = ref(''), search = ref(''), relationFilter = ref(''), page = ref(0), relations = ref(null)
+const pagination = ref(null), pageLoading = ref(false)
 const requests = new AbortController()
-let timer, disposed = false, requestVersion = 0
+let timer, filterTimer, pageRequests, disposed = false, requestVersion = 0
 const activeJob = ref(null)
 const active = computed(() => ['pending', 'running'].includes(activeJob.value?.status))
 const candidates = computed(() => evidence.value?.candidates || relations.value?.candidates || [])
 const certificates = computed(() => evidence.value?.certificates || relations.value?.certificates || [])
 const filtered = computed(() => candidates.value.filter(c => (!relationFilter.value || c.relation === relationFilter.value) && c.name.includes(search.value.trim().toLowerCase())))
-const visible = computed(() => filtered.value.slice(page.value * 100, (page.value + 1) * 100))
-const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / 100)))
-watch([search, relationFilter], () => { page.value = 0 })
+const matched = computed(() => pagination.value?.matched ?? filtered.value.length)
+const visible = computed(() => pagination.value ? candidates.value : filtered.value.slice(page.value * 100, (page.value + 1) * 100))
+const pages = computed(() => Math.max(1, Math.ceil(matched.value / (pagination.value?.page_size || 100))))
+const truncationReasons = computed(() => evidence.value?.truncation_reasons?.map(truncationLabel).filter(Boolean) || [])
+watch([search, relationFilter], () => {
+  clearTimeout(filterTimer)
+  if (!pagination.value) { page.value = 0; return }
+  pageRequests?.abort()
+  pageLoading.value = true
+  filterTimer = setTimeout(() => changePage(0), 250)
+})
 function fail(e) { if (!disposed && e.code !== 'ERR_CANCELED') error.value = discoveryReason(e.response?.data?.code) }
+
+function applyResult(data) {
+  evidence.value = data.evidence
+  excluded.value = data.excluded || []
+  submitted.value = data.dns_tasks || []
+  pagination.value = data.pagination || null
+  page.value = pagination.value?.page || 0
+}
+
+function requestResults(id, targetPage, signal) {
+  return http.get(`/api/domain-discovery/jobs/${id}/results`, {
+    signal, params: { page: targetPage, search: search.value, relation: relationFilter.value },
+  })
+}
+
+async function changePage(targetPage) {
+  if (!pagination.value) { page.value = targetPage; return }
+  pageRequests?.abort()
+  const controller = new AbortController()
+  pageRequests = controller
+  const version = requestVersion
+  pageLoading.value = true
+  error.value = ''
+  try {
+    const { data } = await requestResults(activeId.value, targetPage, controller.signal)
+    if (!disposed && !controller.signal.aborted && requestVersion === version) applyResult(data.data)
+  } catch (e) {
+    if (!controller.signal.aborted && requestVersion === version) fail(e)
+  } finally {
+    if (pageRequests === controller && !controller.signal.aborted) pageLoading.value = false
+  }
+}
+
+function clearResults() {
+  clearTimeout(filterTimer)
+  pageRequests?.abort()
+  pageLoading.value = false
+  pagination.value = null
+  evidence.value = null
+  relations.value = null
+  selected.value = []
+  submitted.value = []
+  excluded.value = []
+  page.value = 0
+  error.value = ''
+}
+
 async function loadJobs() {
   if (disposed) return
   try { const data = (await http.get('/api/domain-discovery/jobs', { signal: requests.signal })).data.data; if (!disposed) jobs.value = data || [] } catch (e) { fail(e) }
@@ -31,16 +88,17 @@ async function openJob(id) {
   if (disposed) return
   const version = ++requestVersion
   if (activeJob.value?.id !== id) activeJob.value = null
-  activeId.value = id; evidence.value = null; relations.value = null; selected.value = []; submitted.value = []; excluded.value = []; page.value = 0; error.value = ''
+  activeId.value = id
+  clearResults()
   loading.value = true
   try {
     const job = (await http.get(`/api/domain-discovery/jobs/${id}`, { signal: requests.signal })).data.data
     if (disposed || requestVersion !== version) return
     activeJob.value = job
     if (!['succeeded', 'partial'].includes(job.status)) return
-    const data = (await http.get(`/api/domain-discovery/jobs/${id}/results`, { signal: requests.signal })).data.data
+    const { data } = await requestResults(id, 0, requests.signal)
     if (disposed || requestVersion !== version) return
-    evidence.value = data.evidence; excluded.value = data.excluded || []; submitted.value = data.dns_tasks || []
+    applyResult(data.data)
   } catch (e) { if (requestVersion === version) fail(e) } finally { if (requestVersion === version) loading.value = false }
 }
 async function create() {
@@ -74,7 +132,8 @@ async function cancel() {
 }
 async function openRelations(domain) {
   const version = ++requestVersion
-  activeId.value = ''; activeJob.value = null; evidence.value = null; relations.value = null; selected.value = []; submitted.value = []; excluded.value = []; page.value = 0; loading.value = true; error.value = ''
+  activeId.value = ''; activeJob.value = null; loading.value = true
+  clearResults()
   seed.value = domain
   try {
     const data = (await http.get(`/api/domains/${encodeURIComponent(domain)}/relations`, { signal: requests.signal })).data.data
@@ -97,7 +156,7 @@ onMounted(async () => {
   if (route.query.job && !route.params.domain) await openJob(String(route.query.job))
   if (!disposed) timer = setTimeout(poll, 3000)
 })
-onBeforeUnmount(() => { disposed = true; requestVersion++; requests.abort(); clearTimeout(timer) })
+onBeforeUnmount(() => { disposed = true; requestVersion++; requests.abort(); pageRequests?.abort(); clearTimeout(timer); clearTimeout(filterTimer) })
 </script>
 
 <template>
@@ -120,16 +179,19 @@ onBeforeUnmount(() => { disposed = true; requestVersion++; requests.abort(); cle
       <p v-if="activeJob?.last_error" class="text-sm text-warning">{{ discoveryReason(activeJob.last_error) }}</p>
       <p v-if="active" class="text-sm opacity-60" role="status">{{ tr("正在后台查询，可离开页面后在历史中查看。") }}</p>
     </section>
-    <section v-if="relations" class="card border border-base-300 p-4 space-y-2"><h2 class="font-semibold">{{ relations.domain }} {{ tr("的已有证书关联") }}</h2><p class="text-sm opacity-65">{{ tr("展示已发现子域及该域或其子域的证书关联；查看不会自动请求 crt.sh 或创建扫描。") }}</p><div class="flex flex-wrap gap-2"><button v-for="id in relations.job_ids" :key="id" class="btn btn-sm" @click="openJob(id)">{{ tr("查看来源作业") }}</button></div><p v-if="relations.truncated" class="text-warning text-sm">{{ tr("仅展示最近 20 个匹配作业，请查看发现历史缩小范围。") }}</p></section>
+    <section v-if="relations" class="card border border-base-300 p-4 space-y-2"><h2 class="font-semibold">{{ relations.domain }} {{ tr("的已有证书关联") }}</h2><p class="text-sm opacity-65">{{ tr("展示已发现子域及该域或其子域的证书关联；查看不会自动请求 crt.sh 或创建扫描。") }}</p><div class="flex flex-wrap gap-2"><button v-for="id in relations.job_ids" :key="id" class="btn btn-sm" @click="openJob(id)">{{ tr("查看来源作业") }}</button></div><p v-if="relations.truncated" class="text-warning text-sm">{{ tr("部分关联结果未显示。可打开来源作业查看完整快照。") }}</p></section>
     <div v-if="loading" class="skeleton h-32" role="status" :aria-label="tr(&quot;读取发现结果&quot;)"></div>
     <section v-else-if="evidence || relations" class="card border border-base-300 p-4 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ tr("发现名称（") }}{{ candidates.length }}）</h2><span v-if="evidence" class="text-xs opacity-60">{{ tr("查询时间") }} {{ formatDateTime(evidence.fetched_at) }}</span></div>
-      <div v-if="evidence?.truncated || evidence?.incomplete_certificates || evidence?.source_errors?.length" class="alert alert-warning text-sm">{{ tr("结果不完整：") }}<span v-if="evidence.truncated">{{ tr("已达到数量上限。") }}</span><span v-if="evidence.incomplete_certificates">{{ evidence.incomplete_certificates }} {{ tr("张证书未取得完整 SAN。") }}</span><span v-for="code in evidence.source_errors" :key="code">{{ discoveryReason(code) }}</span>{{ tr("已有证据仍可查看和验证。") }}</div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-semibold">{{ tr("发现名称（") }}{{ pagination?.total ?? candidates.length }}）</h2><span v-if="evidence" class="text-xs opacity-60">{{ tr("查询时间") }} {{ formatDateTime(evidence.fetched_at) }}</span></div>
+      <div v-if="evidence?.truncated || evidence?.incomplete_certificates || evidence?.source_errors?.length" class="alert alert-warning text-sm">{{ tr("结果不完整：") }}<span v-for="reason in truncationReasons" :key="reason">{{ reason }}</span><span v-if="evidence.truncated && !truncationReasons.length">{{ tr("已达到数量上限。") }}</span><span v-if="evidence.incomplete_certificates">{{ evidence.incomplete_certificates }} {{ tr("张证书未取得完整 SAN。") }}</span><span v-for="code in evidence.source_errors" :key="code">{{ discoveryReason(code) }}</span>{{ tr("已有证据仍可查看和验证。") }}</div>
       <div class="flex flex-wrap gap-3"><input v-model="search" class="input input-bordered input-sm grow" :aria-label="tr(&quot;筛选域名&quot;)" :placeholder="tr(&quot;筛选域名&quot;)" /><select v-model="relationFilter" class="select select-bordered select-sm" :aria-label="tr(&quot;筛选关联类型&quot;)"><option value="">{{ tr("全部类型") }}</option><option v-for="(label, key) in relationLabels" :key="key" :value="key">{{ label }}</option></select></div>
-      <div v-if="evidence" class="flex flex-wrap gap-3 items-center"><button class="btn btn-sm" @click="selected = selectPage(selected, visible, excluded, submitted)">{{ tr("选择当前页可验证域名") }}</button><button class="btn btn-ghost btn-sm" @click="selected = []">{{ tr("清空") }}</button><button class="btn btn-neutral btn-sm" :disabled="busy || !selected.length || selected.length > 500" @click="verify">{{ tr("DNS 验证（") }}{{ selected.length }}/500）</button></div>
-      <div class="overflow-x-auto"><table class="table table-sm"><thead><tr><th v-if="evidence">{{ tr("选择") }}</th><th>{{ tr("域名 / 模式") }}</th><th>{{ tr("关系") }}</th><th>{{ tr("证据") }}</th><th>{{ tr("DNS 任务") }}</th></tr></thead><tbody><tr v-for="item in visible" :key="item.name"><td v-if="evidence"><input v-model="selected" type="checkbox" class="checkbox checkbox-sm" :value="item.name" :disabled="!canVerify(item, excluded, submitted) || (!selected.includes(item.name) && selected.length >= 500)" :aria-label="tr(&quot;选择 {0}&quot;, [item.name])" /></td><td class="font-mono"><button v-if="item.relation !== 'wildcard'" class="link link-hover text-left" @click="router.push(`/domains/${encodeURIComponent(item.name)}`)">{{ item.name }}</button><span v-else>{{ item.name }}</span><span v-if="evidence && excluded.includes(item.name) && item.relation !== 'wildcard'" class="badge badge-warning badge-xs ml-2">{{ tr("已排除") }}</span></td><td>{{ relationLabels[item.relation] }}</td><td>{{ item.certificate_ids?.length ?? '—' }} {{ tr("张证书") }}</td><td><template v-for="task in submitted.filter(t => t.domain === item.name)" :key="task.task_id"><router-link class="link" :to="`/task/${task.task_id}`">{{ tr("查看 DNS 任务") }}</router-link></template><span v-if="!submitted.some(t => t.domain === item.name)">{{ tr("未提交") }}</span></td></tr><tr v-if="!visible.length"><td colspan="5" class="text-center opacity-60">{{ tr("没有匹配结果") }}</td></tr></tbody></table></div>
-      <div class="flex items-center justify-between text-sm"><span>{{ filtered.length }} {{ tr("个匹配项 · 第") }} {{ page + 1 }}/{{ pages }} {{ tr("页") }}</span><div class="join"><button class="btn btn-sm join-item" :disabled="page === 0" @click="page--">{{ tr("上一页") }}</button><button class="btn btn-sm join-item" :disabled="page + 1 >= pages" @click="page++">{{ tr("下一页") }}</button></div></div>
+      <div v-if="evidence" class="flex flex-wrap gap-3 items-center"><button class="btn btn-sm" :disabled="pageLoading" @click="selected = selectPage(selected, visible, excluded, submitted)">{{ tr("选择当前页可验证域名") }}</button><button class="btn btn-ghost btn-sm" @click="selected = []">{{ tr("清空") }}</button><button class="btn btn-neutral btn-sm" :disabled="busy || !selected.length || selected.length > 500" @click="verify">{{ tr("DNS 验证（") }}{{ selected.length }}/500）</button></div>
+      <div class="overflow-x-auto" :aria-busy="pageLoading"><table class="table table-sm"><thead><tr><th v-if="evidence">{{ tr("选择") }}</th><th>{{ tr("域名 / 模式") }}</th><th>{{ tr("关系") }}</th><th>{{ tr("证据") }}</th><th>{{ tr("DNS 任务") }}</th></tr></thead><tbody><tr v-for="item in visible" :key="item.name"><td v-if="evidence"><input v-model="selected" type="checkbox" class="checkbox checkbox-sm" :value="item.name" :disabled="pageLoading || !canVerify(item, excluded, submitted) || (!selected.includes(item.name) && selected.length >= 500)" :aria-label="tr(&quot;选择 {0}&quot;, [item.name])" /></td><td class="font-mono"><button v-if="item.relation !== 'wildcard'" class="link link-hover text-left" @click="router.push(`/domains/${encodeURIComponent(item.name)}`)">{{ item.name }}</button><span v-else>{{ item.name }}</span><span v-if="evidence && excluded.includes(item.name) && item.relation !== 'wildcard'" class="badge badge-warning badge-xs ml-2">{{ tr("已排除") }}</span></td><td>{{ relationLabels[item.relation] }}</td><td>{{ item.certificate_ids?.length ?? '—' }} {{ tr("张证书") }}</td><td><template v-for="task in submitted.filter(t => t.domain === item.name)" :key="task.task_id"><router-link class="link" :to="`/task/${task.task_id}`">{{ tr("查看 DNS 任务") }}</router-link></template><span v-if="!submitted.some(t => t.domain === item.name)">{{ tr("未提交") }}</span></td></tr><tr v-if="!visible.length"><td colspan="5" class="text-center opacity-60">{{ tr("没有匹配结果") }}</td></tr></tbody></table></div>
+      <div class="flex items-center justify-between text-sm"><span>{{ matched }} {{ tr("个匹配项 · 第") }} {{ page + 1 }}/{{ pages }} {{ tr("页") }}</span><div class="join"><button class="btn btn-sm join-item" :disabled="pageLoading || page === 0" @click="changePage(page - 1)">{{ tr("上一页") }}</button><button class="btn btn-sm join-item" :disabled="pageLoading || page + 1 >= pages" @click="changePage(page + 1)">{{ tr("下一页") }}</button></div></div>
     </section>
-    <section v-if="certificates.length" class="card border border-base-300 p-4 space-y-3"><h2 class="font-semibold">{{ tr("证书证据（") }}{{ certificates.length }}）</h2><details v-for="cert in certificates" :key="cert.crtsh_id" class="rounded-lg border border-base-300 p-3"><summary class="cursor-pointer text-sm">crt.sh #{{ cert.crtsh_id }} · {{ cert.full_san ? tr("完整 SAN") : tr("仅查询匹配名称") }} {{ tr("· 有效期") }} {{ cert.not_before || tr("未知") }} {{ tr("至") }} {{ cert.not_after || tr("未知") }}</summary><div class="mt-3 space-y-2 text-xs"><a class="link" :href="`https://crt.sh/?id=${cert.crtsh_id}`" target="_blank" rel="noopener noreferrer">{{ tr("查看 crt.sh 原始记录") }}</a><p v-if="cert.fingerprint_sha256" class="break-all font-mono">SHA-256 {{ cert.fingerprint_sha256 }}</p><ul class="max-h-64 overflow-y-auto font-mono"><li v-for="name in cert.names" :key="name">{{ name }}</li></ul></div></details></section>
+    <section v-if="certificates.length" class="card border border-base-300 p-4 space-y-3">
+      <h2 class="font-semibold">{{ tr("证书证据（") }}{{ certificates.length }}）</h2>
+      <DomainDiscoveryCertificate v-for="cert in certificates" :key="`${activeId}:${cert.crtsh_id}`" :certificate="cert" :job-id="pagination ? activeId : ''" />
+    </section>
   </main>
 </template>
