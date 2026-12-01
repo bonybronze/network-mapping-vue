@@ -38,5 +38,6 @@ export function isDirectFrontend() {
 }
 
 export function apiUrl(path) {
-  return new URL(path, apiBaseOrigin()).href
+  const origin = apiOrigin || globalThis.window?.location.origin
+  return origin ? new URL(path, origin).href : path
 }

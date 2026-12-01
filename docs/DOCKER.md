@@ -27,7 +27,7 @@ pnpm 11.9.0，冻结锁文件安装，执行所有工具测试、目标校验、
 构建后将完整 `dist/` 部署到静态站点根目录。将 `/login` 和 `/asset` 分别映射到 `login.html` 和 `asset.html`，保留 `/search.html`。其余控制台路由回退到 `index.html`，`/assets/` 与 `/maps/` 直接提供文件。给 `/runtime-config.json` 设置 `Cache-Control: no-store`。
 
 - **前端服务器转发** 保留 `dist/runtime-config.json` 中的空 `api_origin`。前端服务器转发 `/api/`、`/logout` 和 `/mail/report-images/`，按需转发 `/open-api/v1/`。保留原始 Host、Cookie、状态码及流式响应。
-- **浏览器直连** 将 `api_origin` 设为规范化的 HTTPS origin，例如 `https://api.example.com`。静态前端可位于 `https://ui.example.com`，服务端必须允许此前端 origin。两个地址需属于同一站点。部署自定义 CSP 时允许访问后端 API 和邮件预览图片。
+- **浏览器直连** 将 `api_origin` 设为规范化的 HTTPS origin，例如 `https://api.example.com`。静态前端可位于 `https://ui.example.com`，服务端必须允许此前端 origin。两个地址需属于同一站点。部署自定义 CSP 时允许访问后端 API、资产图标和邮件预览图片。
 
 管理员可从「设置 → 前端部署」下载下次启动所需的 `runtime-config.json`。直接修改独立静态站点的文件即可修正 API 地址。服务端 Web、CLI、TOML 和环境变量的管理、启动及回滚示例见[前端部署指南](https://github.com/wshijiang/network-mapping/blob/main/docs/FRONTEND_DEPLOYMENT.md)。
 

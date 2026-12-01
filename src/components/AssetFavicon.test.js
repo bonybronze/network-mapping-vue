@@ -6,7 +6,7 @@ import vue from '@vitejs/plugin-vue'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
-test('AssetFavicon serves stored bytes through the relay and hides without a port', async () => {
+test('AssetFavicon uses the configured relay and hides without a port', async (t) => {
   const server = await createServer({
     configFile: false,
     root: fileURLToPath(new URL('../../', import.meta.url)),
@@ -40,6 +40,12 @@ test('AssetFavicon serves stored bytes through the relay and hides without a por
     const ipv6 = await render({ ip: '2001:db8::1', port: 443 })
     assert.match(ipv6, /ip=2001%3Adb8%3A%3A1/)
     assert.doesNotMatch(ipv6, /protocol=/)
+
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ api_origin: 'https://api.example.test:8443' }))
+    const { loadFrontendDeployment } = await server.ssrLoadModule('/src/utils/frontendDeployment.js')
+    await loadFrontendDeployment()
+    const direct = await render({ ip: '2001:db8::1', port: 443, protocol: 'tcp' })
+    assert.match(direct, /src="https:\/\/api\.example\.test:8443\/api\/assets\/favicon\?ip=2001%3Adb8%3A%3A1&amp;port=443&amp;protocol=tcp"/)
   } finally {
     await server.close()
   }
