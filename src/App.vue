@@ -24,6 +24,7 @@ const activeSettingsTab = ref('system')
 const reLoginModalRef = ref(null)
 const access = ref(null)
 const isAdmin = computed(() => access.value?.role === 1)
+const canManageBackups = computed(() => isAdmin.value && access.value?.backup_management !== false)
 const unrestricted = computed(() => isAdmin.value || access.value?.legacy_user)
 provide('isAdmin', readonly(isAdmin))
 const inboxUnreadCount = inboxNotifications.unreadCount
@@ -37,6 +38,7 @@ const canOpenPage = computed(() => {
   const permissions = access.value
   if (!permissions) return false
   const path = route.path
+  if (route.name === 'backup-management') return canManageBackups.value
   if (path.startsWith('/scanner') && !isAdmin.value) return false
   if (path === '/create_scan') return permissions.create_scan
   if (unrestricted.value) return true
@@ -264,7 +266,7 @@ async function handleLogout() {
 
       <router-view v-if="canOpenPage" />
       <div v-else-if="access" class="page-shell">
-        <p class="alert alert-info">{{ tr('当前账号未获授予此页面的权限。') }}</p>
+        <p class="alert alert-info">{{ isAdmin && route.name === 'backup-management' ? tr('当前部署不提供应用内备份管理。') : tr('当前账号未获授予此页面的权限。') }}</p>
       </div>
     </div>
 
@@ -471,7 +473,7 @@ async function handleLogout() {
             </router-link>
           </li>
 
-          <li v-if="isAdmin">
+          <li v-if="canManageBackups">
             <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr(&quot;数据备份&quot;)" to="/admin/backups">
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="my-1.5 inline-block size-4"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 12a9 3 0 0 0 5 2.69"/><path d="M21 9.3V5"/><path d="M3 5v14a9 3 0 0 0 6.47 2.88"/><path d="M12 12v4h4"/><path d="M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16"/></svg>
               <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr("数据备份") }}</span>
