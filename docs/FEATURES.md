@@ -69,6 +69,8 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 在图表右上角的菜单可下载 SVG、PNG 或 CSV。图片为当前图表，CSV 包含图表显示的分组和端点数。
 统计模式只读取已索引的资产数据。 [搜索统计 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#85-搜索统计)
 
+演示数据截图见 [搜索统计与图表导出](images/search-statistics.png)。
+
 ## 扫描分析
 
 在「数据分析 → 扫描分析」选择时间范围、扫描器、任务来源，再点击「应用筛选」。
@@ -78,6 +80,8 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 - **每日任务结果**横轴为日期，纵轴为任务数。按任务结束日显示成功、失败、部分完成和取消四种状态。同一任务在结果中只计一次。
 
 两张图使用系统时区。分布维度和 Top N 仅控制常见服务／端口分布图。
+
+演示数据截图见 [扫描分析图表](images/scan-analysis-charts.png)。
 
 ## 双栈扫描界面
 
