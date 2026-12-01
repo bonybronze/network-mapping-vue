@@ -5,25 +5,29 @@ import LanguageSelect from './components/LanguageSelect.vue'
 import { createApp } from 'vue'
 import AssetDetail from './views/AssetDetail.vue'
 import './style.css'
-import { getCookieValue } from './utils/csrf'
-import './utils/http'
+import { loadBrowserSession } from './utils/http'
 import { loadSystemPreferences, syncSystemPreferences } from './utils/systemPreferences'
-
-if (!getCookieValue('csrf_token')) {
-  window.location.replace('/login')
-}
 
 async function start() {
   const root = document.querySelector('#asset')
   try {
+    if (!await loadBrowserSession()) {
+      window.location.replace('/login')
+      return
+    }
     await loadSystemPreferences()
     createApp(AssetDetail).use(i18n).component('LanguageSelect', LanguageSelect).mount('#asset')
     syncSystemPreferences()
-  } catch {
+  } catch (error) {
+    if (error.response?.status === 401) {
+      window.location.replace('/login')
+      return
+    }
     const fallback = createApp(StartupFailure, { retry: () => { fallback.unmount(); start() } }).use(i18n)
     fallback.mount(root)
   }
 }
-if (getCookieValue('csrf_token')) start()
+window.addEventListener('session-expired', () => window.location.replace('/login'), { once: true })
+start()
 
 watch(locale, () => { document.title = tr('资产详情') + ' · Network Mapping' }, { immediate: true })

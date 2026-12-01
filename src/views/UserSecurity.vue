@@ -6,10 +6,9 @@ import VueQrcode from 'vue-qrcode'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
-import http from '@/utils/http'
+import http, { clearSessionToken } from '@/utils/http'
 import AccessVerification from '@/components/AccessVerification.vue'
 import { withAccountVerification } from '@/utils/accountVerification.js'
-import { expireCookie } from '@/utils/csrf'
 
 const verification = ref(null)
 const isAdmin = inject('isAdmin', ref(false))
@@ -108,7 +107,7 @@ async function changePassword() {
       currentPassword.value = ''
       newPassword.value = ''
       confirmPassword.value = ''
-      expireCookie('csrf_token')
+      clearSessionToken()
       pushAlert('success', tr("密码已修改"), tr("登录会话已失效，即将跳转至登录页。"), 3000)
       window.setTimeout(() => {
         window.location.href = '/login'
@@ -125,7 +124,7 @@ async function changePassword() {
 }
 
 function redirectToLoginAfterSessionInvalidation(message) {
-  expireCookie('csrf_token')
+  clearSessionToken()
   pushAlert('success', tr("登录已失效"), message, 3000)
   window.setTimeout(() => {
     window.location.href = '/login'

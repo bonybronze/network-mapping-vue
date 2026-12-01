@@ -7,8 +7,7 @@ import ThemeToggle from '@/components/ThemeToggle.vue'
 import HumanVerificationWidget from '@/components/HumanVerificationWidget.vue'
 import { useTheme } from '@/composables/useTheme'
 import { loginProof, parseHumanVerificationConfig, requiresHumanVerification } from './utils/humanVerification.js'
-import http from './utils/http'
-import { getCookieValue, expireCookie } from './utils/csrf'
+import http, { clearSessionToken } from './utils/http'
 
 const username = ref('')
 const password = ref('')
@@ -58,18 +57,11 @@ function openLoginError(message = tr("登录失败"), description = '') {
   showLoginError.value = true
 }
 
-function getCsrfHeaders() {
-  const token = getCookieValue('csrf_token')
-  return token ? { 'X-CSRF-Token': token } : {}
-}
-
 const usernameInputRef = ref(null)
 
 onMounted(() => {
+  clearSessionToken()
   loadVerificationConfig()
-  if (getCookieValue('csrf_token')) {
-    expireCookie('csrf_token')
-  }
   nextTick(() => {
     usernameInputRef.value?.focus()
   })
@@ -138,7 +130,6 @@ async function handleTotpVerify() {
         token: totpToken.value,
       },
       {
-        headers: getCsrfHeaders(),
         validateStatus: () => true,
       }
     )
@@ -152,7 +143,7 @@ async function handleTotpVerify() {
     if (response.status === 403 && response.data?.code === 'login_ip_not_allowlisted') {
       isTotpRequired.value = false
       totpToken.value = ''
-      expireCookie('csrf_token')
+      clearSessionToken()
     }
 
     openLoginError(response.data?.message || tr("验证码验证失败"), response.data?.description)
@@ -164,6 +155,7 @@ async function handleTotpVerify() {
 }
 
 function backToLogin() {
+  clearSessionToken()
   isTotpRequired.value = false
   totpToken.value = ''
   closeLoginError()

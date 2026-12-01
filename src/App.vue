@@ -4,8 +4,7 @@ import { tr } from './i18n/index.js'
 import { computed, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Bell, BookOpenText, Radar } from '@lucide/vue'
-import { expireCookie } from './utils/csrf'
-import http from './utils/http'
+import http, { clearSessionToken } from './utils/http'
 import ReLoginModal from './components/ReLoginModal.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
@@ -202,11 +201,11 @@ async function handleLogout() {
       validateStatus: () => true,
     })
 
-    if (response.status === 500) {
-      throw new Error('logout failed with status 500')
+    if (response.status !== 200 && response.status !== 401) {
+      throw new Error(`logout failed with status ${response.status}`)
     }
 
-    expireCookie('csrf_token')
+    clearSessionToken()
     window.location.href = '/login'
   } catch (error) {
     console.error('logout failed', error)
@@ -630,6 +629,11 @@ async function handleLogout() {
                 <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/maintenance">
                     <span class="whitespace-nowrap">{{ tr("系统维护") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/frontend-deployment">
+                    <span class="whitespace-nowrap">{{ tr("前端部署") }}</span>
                   </router-link>
                 </li>
                 <li v-if="isAdmin">

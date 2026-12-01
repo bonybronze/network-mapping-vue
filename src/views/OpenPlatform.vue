@@ -1,4 +1,5 @@
 <script setup>
+import { apiBaseOrigin } from '@/utils/frontendDeployment'
 import { tr } from '../i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
@@ -40,7 +41,7 @@ const activeCredentials = computed(() => (details.value?.credentials || []).filt
 const endpoint = computed(() => catalog.value.endpoints[endpointIndex.value] || null)
 const parameters = computed(() => endpoint.value?.path.match(/\{([^}]+)\}/g)?.map(v => v.slice(1, -1)) || [])
 const invocationPath = computed(() => endpointPath(endpoint.value?.path || '', parameterValues.value))
-const codeExample = computed(() => { try { return curlExample(window.location.origin, endpoint.value?.method || 'GET', endpointPath(endpoint.value?.path || '', parameterValues.value, true), JSON.parse(payloadText.value)) } catch { return tr("请求参数必须为有效 JSON。") } })
+const codeExample = computed(() => { try { return curlExample(apiBaseOrigin(), endpoint.value?.method || 'GET', endpointPath(endpoint.value?.path || '', parameterValues.value, true), JSON.parse(payloadText.value)) } catch { return tr("请求参数必须为有效 JSON。") } })
 const canInvoke = computed(() => details.value?.application?.status === 'active' && activeCredentials.value.length && !isAuditor.value)
 const scopeSet = computed(() => new Set(details.value?.application?.policy?.scopes || []))
 const policyChanges = computed(() => {

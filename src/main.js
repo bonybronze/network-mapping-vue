@@ -5,29 +5,30 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import './style.css'
-import { getCookieValue } from './utils/csrf'
-import './utils/http'
+import { loadBrowserSession } from './utils/http'
 import SystemDateTimeInput from './components/SystemDateTimeInput.vue'
 import { loadSystemPreferences, syncSystemPreferences } from './utils/systemPreferences'
 
-const csrfToken = getCookieValue('csrf_token')
-
-if (!csrfToken) {
-  window.location.replace('/login')
-} else {
-  async function start() {
-    const root = document.querySelector('#app')
-    try {
-      await loadSystemPreferences()
-      const app = createApp(App).use(i18n).component('LanguageSelect', LanguageSelect)
-      app.component('SystemDateTimeInput', SystemDateTimeInput)
-      app.use(router)
-      app.mount('#app')
-      syncSystemPreferences()
-    } catch {
-      const fallback = createApp(StartupFailure, { retry: () => { fallback.unmount(); start() } }).use(i18n)
-      fallback.mount(root)
+async function start() {
+  const root = document.querySelector('#app')
+  try {
+    if (!await loadBrowserSession()) {
+      window.location.replace('/login')
+      return
     }
+    await loadSystemPreferences()
+    const app = createApp(App).use(i18n).component('LanguageSelect', LanguageSelect)
+    app.component('SystemDateTimeInput', SystemDateTimeInput)
+    app.use(router)
+    app.mount('#app')
+    syncSystemPreferences()
+  } catch (error) {
+    if (error.response?.status === 401) {
+      window.location.replace('/login')
+      return
+    }
+    const fallback = createApp(StartupFailure, { retry: () => { fallback.unmount(); start() } }).use(i18n)
+    fallback.mount(root)
   }
-  start()
 }
+start()

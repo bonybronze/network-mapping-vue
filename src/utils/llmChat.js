@@ -1,10 +1,10 @@
-import { getCookieValue } from './csrf'
-import { handleUnauthorized } from './http'
+import { apiUrl } from './frontendDeployment'
+import { handleUnauthorized, sessionToken } from './http'
 import { readEvents } from './llm'
 
 export async function chatRequest(payload, signal, onEvent) {
-  const response = await fetch('/api/llm/debug/chat', { method: 'POST', credentials: 'same-origin', signal,
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCookieValue('csrf_token') || '' }, body: JSON.stringify(payload) })
+  const response = await fetch(apiUrl('/api/llm/debug/chat'), { method: 'POST', credentials: 'include', redirect: 'error', signal,
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': sessionToken() || '' }, body: JSON.stringify(payload) })
   if (response.status === 401) handleUnauthorized()
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
