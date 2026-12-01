@@ -30,3 +30,5 @@ pnpm 11.9.0，冻结锁文件安装，执行所有工具测试、目标校验、
 - **浏览器直连** 将 `api_origin` 设为规范化的 HTTPS origin，例如 `https://api.example.com`。静态前端可位于 `https://ui.example.com`，服务端必须允许此前端 origin。两个地址需属于同一站点。部署自定义 CSP 时允许访问后端 API 和邮件预览图片。
 
 管理员可从「设置 → 前端部署」下载下次启动所需的 `runtime-config.json`。直接修改独立静态站点的文件即可修正 API 地址。服务端 Web、CLI、TOML 和环境变量的管理、启动及回滚示例见[前端部署指南](https://github.com/wshijiang/network-mapping/blob/main/docs/FRONTEND_DEPLOYMENT.md)。
+
+![前端部署设置中的当前模式、下次启动配置和下载入口](images/frontend-deployment.png)
