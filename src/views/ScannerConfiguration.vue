@@ -29,6 +29,8 @@ const alerts = ref([])
 const savedDocument = ref(null)
 const dnsRecordTypes = ['A', 'AAAA', 'CNAME', 'NS', 'MX', 'PTR', 'SRV', 'TXT', 'CAA', 'SOA', 'SVCB', 'HTTPS']
 
+const defaultJarm = { enabled: true, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 }
+
 const form = reactive({
   masscan: { rate: 10000 },
   service_detection: {
@@ -41,7 +43,7 @@ const form = reactive({
     connect_timeout_seconds: 5,
     target_timeout_seconds: 15,
     max_result_bytes: 65536,
-    jarm: { enabled: false, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 },
+    jarm: { ...defaultJarm },
     web_content: {
       enabled: true,
       concurrency: 16,
@@ -83,11 +85,11 @@ const isDirty = computed(() => savedDocument.value && JSON.stringify(documentVal
 
 function applyData(data) {
   Object.assign(form.masscan, data.document.masscan)
-  // 嵌套配置单独合并；旧文档缺省 JARM 时始终回到关闭的默认值。
+  // 嵌套配置单独合并；旧文档缺省 JARM 时恢复默认值。
   const { web_content: webContent, jarm, ...serviceRest } = data.document.service_detection
   Object.assign(form.service_detection, serviceRest)
   if (webContent) Object.assign(form.service_detection.web_content, webContent)
-  Object.assign(form.service_detection.jarm, { enabled: false, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 }, jarm || {})
+  Object.assign(form.service_detection.jarm, defaultJarm, jarm || {})
   Object.assign(form.dns, data.document.dns)
   Object.assign(form.nuclei, data.document.nuclei)
   revision.value = data.revision
@@ -247,7 +249,7 @@ onMounted(loadConfiguration)
 
       <section class="card bg-base-100 card-border border-base-300 p-4">
         <div class="flex items-start justify-between gap-3">
-          <div><h3 class="font-semibold">{{ tr('JARM 主动采集') }}</h3><p class="mt-1 text-xs opacity-60">{{ tr('默认关闭。仅对已有 TLS 握手证据的 TCP 端点额外建立 10 次连接；同时需要节点本地允许 JARM，且受单目标连接速率和任务预算约束。') }}</p></div>
+          <div><h3 class="font-semibold">{{ tr('JARM 主动采集') }}</h3><p class="mt-1 text-xs opacity-60">{{ tr('默认启用。仅对已有 TLS 握手证据的 TCP 端点最多额外建立 10 次连接，受单目标连接速率和任务预算约束。节点本地或此处均可关闭。') }}</p></div>
           <input v-model="form.service_detection.jarm.enabled" type="checkbox" class="toggle" :aria-label="tr('JARM 主动采集')" />
         </div>
         <div class="mt-4 grid gap-4 lg:grid-cols-3">

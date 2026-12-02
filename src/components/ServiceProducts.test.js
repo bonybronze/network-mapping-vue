@@ -56,6 +56,14 @@ test('service products preserve protocol labels and render candidates with scope
     const jarmLabel = await renderToString(createSSRApp(service, { service: 'tls', identification: measured }))
     assert.match(jarmLabel, /JARM/)
     assert.match(jarmLabel, /tls/i)
+    const reference = { id: 'mythic_macc2_shared_tls', name: 'Mythic / MacC2', overlap: 14, source_url: 'https://research.example/sample' }
+    const referenceHtml = await renderToString(createSSRApp(component, {
+      identification: { ...measured, jarm: { ...jarm, reference_sample: reference } },
+    }))
+    assert.match(referenceHtml, /JARM 参考样本/)
+    assert.match(referenceHtml, /Mythic \/ MacC2/)
+    assert.match(referenceHtml, /另有 14 个站点/)
+    assert.match(referenceHtml, /href="https:\/\/research\.example\/sample"/)
     const partial = await renderToString(createSSRApp(component, { identification: { ...measured, jarm: { ...jarm, fingerprint: null, status: 'partial', completed_probes: 9 } } }))
     assert.match(partial, /JARM 采集不完整/)
     assert.ok(!partial.includes(fingerprint))

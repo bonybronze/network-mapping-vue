@@ -53,13 +53,13 @@ test('web configuration publishes every JARM field with revision control and pre
   assert.equal(calls[1].payload.document.service_detection.jarm.enabled, false)
 })
 
-test('loading an older document cannot retain a previously enabled JARM switch', () => {
+test('loading an older document restores the enabled JARM defaults', () => {
   const view = page()
   const document = copy(view.form)
-  Object.assign(view.form.service_detection.jarm, { enabled: true, concurrency: 24 })
+  Object.assign(view.form.service_detection.jarm, { enabled: false, concurrency: 24 })
   delete document.service_detection.jarm
   view.applyData({ document, revision: 2 })
-  assert.deepEqual(copy(view.form.service_detection.jarm), { enabled: false, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 })
+  assert.deepEqual(copy(view.form.service_detection.jarm), { enabled: true, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 })
   assert.equal(view.isDirty.value, false)
   document.service_detection.jarm = { enabled: true }
   view.applyData({ document, revision: 3 })
@@ -74,11 +74,11 @@ test('revision conflicts reload the published JARM configuration without retryin
   })
   const document = copy(view.form)
   view.applyData({ document, revision: 7 })
-  view.form.service_detection.jarm.enabled = true
+  view.form.service_detection.jarm.enabled = false
   assert.equal(await view.saveConfiguration(), false)
   assert.equal(writes, 1)
   assert.equal(view.revision.value, 8)
-  assert.equal(view.form.service_detection.jarm.enabled, false)
+  assert.equal(view.form.service_detection.jarm.enabled, true)
   assert.equal(view.isDirty.value, false)
   assert.equal(view.saving.value, false)
   assert.equal(view.alerts.value[0].type, 'warning')

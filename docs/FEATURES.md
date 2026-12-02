@@ -187,7 +187,7 @@ IP/CIDR 的“服务识别”与“全部”可选 DNS TCP、DoT、DoH、VNC、M
 
 ### Sliver 与 QakBot
 
-配套服务端从产品规则 v2 起支持 `sliver` 和 `qakbot`，当前规则修订见服务端文档。Sliver 显示「Sliver · Multiplayer · 疑似」，表示默认多人管理端的证书候选，不代表已确认植入体通信监听器。
+配套服务端从产品规则 v2 起支持 `sliver` 和 `qakbot`，当前规则修订见服务端文档。Sliver 可显示「Multiplayer」默认证书候选或「mTLS listener」组合候选，详情提供各自的命中规则和证据。
 
 QakBot 在完整详情中额外显示 daisyUI「历史证书启发式」徽标和复核说明，紧凑徽标的提示也说明该限制；不能将其视为已确认家族或当前恶意活动。来源和原始证据继续在现有折叠详情内显示，沿用明暗主题。
 
@@ -201,16 +201,16 @@ QakBot 在完整详情中额外显示 daisyUI「历史证书启发式」徽标�
 
 端口「产品识别」增加 daisyUI 检测方式表，分别说明 JARM、TLS Certificate、HTTP Fingerprint、Protocol Fingerprint 的主动采集、额外连接、采集情况和基本原理。每条产品证据标明实际采用的方式；方式清单不代表已经存在对应的 C2 产品规则。
 
-实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。JARM 可与产品候选并列查看，但不会单独生成家族或恶意结论。
+实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。详情显示观察时间、命中的公开参考样本、来源及已知重合数。高级搜索支持 `jarm` 完整指纹和 `EXISTS(jarm)`，并可与同端点的 `product` 组合。产品候选依赖服务端规则的证据条件。[搜索语法](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#jarm-指纹)
 
-在「扫描器 → 配置 → JARM 主动采集」设置开关、并发端点（1–32）、单次握手超时（1–30 秒）和块级预算（1–3600 秒）。默认关闭；还需扫描节点本地 `[service_detection.jarm].enabled=true` 及配套新版 worker。对已有 TLS 证据的端点额外最多建立 10 次连接，并受每 IP 限速和任务预算约束。JARM 每槽发送 ClientHello 并读取 ServerHello 或拒绝结果，不要求完成 10 次 TLS 会话。配置在下次任务生效。完整配置、采集边界、API 与旧数据说明见[服务端使用文档](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#检测方式与-jarm-主动采集)。
+在「扫描器 → 配置 → JARM 主动采集」设置开关、并发端点（1–32）、单次握手超时（1–30 秒）和块级预算（1–3600 秒）。默认启用；本地和服务端均可显式关闭，需配套新版 worker。对已有 TLS 证据的端点额外最多建立 10 次连接，并受每 IP 限速和任务预算约束。JARM 每槽发送 ClientHello 并读取 ServerHello 或拒绝结果，不要求完成 10 次 TLS 会话。配置在下次任务生效。完整配置、采集边界、API 与旧数据说明见[服务端使用文档](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#检测方式与-jarm-主动采集)。
 
 
 JARM 配置页与服务器 CLI 共用配置文档、修订和审计。CLI 可用 `network_mapping_server scanner-config show <ID>` 查看配置，使用 `scanner-config set-jarm <ID> --enabled true --concurrency 4 --probe-timeout-seconds 3 --max-stage-seconds 60` 修改；`--enabled false` 可暂停额外握手。只给出需要修改的字段即可，Web 发布时保留其他配置；修订冲突会重新加载最新文档。完整命令和参数边界见[服务端 Web/CLI 使用说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#通过-web-或服务器-cli-管理-jarm)。
 
 历史记录即使只保留产品元数据、没有 Banner 或原始数据，也可点击「查看」展开对应产品证据和采集状态。
 
-重新加载缺少 `jarm` 配置段的旧服务端文档时，Web 表单恢复关闭的默认值，避免沿用此前编辑的开关。扫描节点面对旧服务端未下发该配置段时则保留本地配置；两者分别描述表单展示与节点执行逻辑。
+重新加载缺少 `jarm` 配置段的旧服务端文档时，Web 表单恢复启用的默认值，避免沿用此前编辑的开关。扫描节点面对旧服务端未下发该配置段时则保留本地配置；两者分别描述表单展示与节点执行逻辑。
 ## 发现与证据上限
 
 管理员打开「运行策略 → 扫描与解析 → 发现与证据上限」，可编辑每次发现名称数、证书 SAN 名称总数，以及每条系统线索或 Web 技术栈证据摘录的字节数。保存后应用于启动的新发现作业和后续处理的证据。配置历史可载入草稿恢复旧值，也可先载入默认值再保存。
