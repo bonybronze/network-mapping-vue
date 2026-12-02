@@ -5,7 +5,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
 import http from '@/utils/http'
-import { cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
+import { publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
 
 const endpoint = '/api/product-rules'
 const status = ref(null)
@@ -33,6 +33,9 @@ const query = ref('')
 const tab = ref('all')
 const section = ref('rules')
 const reason = ref('')
+const publishMode = ref('new_only')
+const pageSize = ref(512)
+const delayMs = ref(100)
 const fileInput = ref(null)
 const replayInput = ref(null)
 const replayReport = ref(null)
@@ -117,13 +120,32 @@ async function validate(fixtures = null) {
 }
 async function publish() {
   if (busy.value || dirty.value || conflict.value || !pending.value) return
-  if (!await confirmDialog.value.ask({ title: tr('发布识别规则'), message: tr('新增 {0} 条、修改 {1} 条、移除 {2} 条。发布后新识别立即生效，存量搜索结果在后台更新。', [changes.value.added, changes.value.changed, changes.value.removed]), confirmText: tr('发布规则') })) return
+  if (!await confirmDialog.value.ask({ title: tr('发布识别规则'), message: tr('新增 {0} 条、修改 {1} 条、移除 {2} 条。应用方式：{3}。', [changes.value.added, changes.value.changed, changes.value.removed, tr(publicationModes.find(mode => mode.value === publishMode.value).label)]), confirmText: tr('发布规则') })) return
   busy.value = true
   try {
-    const value = data(await http.post(`${endpoint}/publish`, { generation: generation.value, reason: reason.value }, { signal: requests.signal }))
-    if (!disposed) { apply(value); notify('success', '规则已发布，存量结果正在更新') }
+    const value = data(await http.post(`${endpoint}/publish`, { generation: generation.value, reason: reason.value, mode: publishMode.value, page_size: Number(pageSize.value), delay_ms: Number(delayMs.value) }, { signal: requests.signal }))
+    if (!disposed) { apply(value); publishMode.value = 'new_only'; notify('success', '规则已发布，应用范围已按所选方式安排') }
   } catch (error) { fail(error) }
   finally { busy.value = false }
+}
+async function startBackfill() {
+  if (busy.value || conflict.value || publishMode.value === 'new_only') return
+  if (!await confirmDialog.value.ask({ title: tr('启动存量更新'), message: tr('按已发布版本 v{0} 执行：{1}。已有草稿不会参与本次更新。', [status.value.revision, tr(publicationModes.find(mode => mode.value === publishMode.value).label)]), confirmText: tr('启动更新') })) return
+  busy.value = true
+  try {
+    const value = data(await http.post(`${endpoint}/backfill`, { revision: status.value.revision, mode: publishMode.value, page_size: Number(pageSize.value), delay_ms: Number(delayMs.value) }, { signal: requests.signal }))
+    if (!disposed) { status.value = value; notify('success', '存量更新任务已创建') }
+  } catch (error) { fail(error) } finally { busy.value = false }
+}
+async function controlBackfill(action) {
+  const job = status.value?.backfill
+  if (!job || busy.value) return
+  if (action === 'cancel' && !await confirmDialog.value.ask({ message: tr('取消更新会保留已完成的结果，当前批次可能仍会完成。'), confirmText: tr('取消更新'), danger: true })) return
+  busy.value = true
+  try {
+    const value = data(await http.post(`${endpoint}/backfill/${action}`, { revision: status.value.revision, run_id: job.run_id }, { signal: requests.signal }))
+    if (!disposed) status.value = value
+  } catch (error) { fail(error) } finally { busy.value = false }
 }
 async function restore(version) {
   if (busy.value || conflict.value) return
@@ -238,12 +260,33 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); requests.abort() }
       <div class="grid gap-4 md:grid-cols-3">
         <div class="card border border-base-300 bg-base-100 p-4"><p class="text-sm opacity-65">{{ tr('已发布版本') }}</p><div class="mt-2 flex items-center gap-2"><span class="text-2xl font-semibold">v{{ status.revision }}</span><span class="badge badge-sm" :class="loaded ? 'badge-success' : 'badge-warning'">{{ loaded ? tr('当前实例已加载') : tr('等待实例加载') }}</span></div><p class="mt-2 truncate font-mono text-xs opacity-55" :title="status.sha256">{{ status.sha256 }}</p></div>
         <div class="card border border-base-300 bg-base-100 p-4"><p class="text-sm opacity-65">{{ tr('草稿规则') }}</p><div class="mt-2 flex items-center gap-2"><span class="text-2xl font-semibold">{{ ruleRows(document).length }}</span><span class="badge badge-ghost badge-sm">{{ tr('启用 {0} 条', [enabledCount]) }}</span></div><p class="mt-2 text-xs opacity-65">{{ dirty ? tr('有未保存的修改') : pending ? tr('草稿已保存，等待发布') : tr('与已发布版本一致') }}</p></div>
-        <div class="card border border-base-300 bg-base-100 p-4"><p class="text-sm opacity-65">{{ tr('存量搜索结果') }}</p><p class="mt-2 font-semibold">{{ status.backfill?.last_error ? tr('更新失败，自动重试中') : status.backfill?.completed ? tr('更新完成') : tr('后台更新中') }}</p><p class="mt-2 text-xs opacity-65">{{ tr('已处理 {0} 条观测', [status.backfill?.processed || 0]) }}</p><p v-if="status.backfill?.skipped" class="mt-1 text-xs opacity-65">{{ tr('缺少证据或任务，跳过 {0} 条', [status.backfill.skipped]) }}</p><p v-if="status.backfill?.last_error" class="mt-2 break-words text-xs text-error">{{ status.backfill.last_error }}</p></div>
+        <div class="card border border-base-300 bg-base-100 p-4"><p class="text-sm opacity-65">{{ tr('存量搜索结果') }}</p><p class="mt-2 font-semibold">{{ status.backfill?.last_error && ['queued', 'running'].includes(status.backfill?.status) ? tr('更新失败，自动重试中') : tr(backfillLabel(status.backfill)) }}</p><p class="mt-2 text-xs opacity-65">{{ tr('已检查 {0} 条投影，更新 {1} 条', [status.backfill?.processed || 0, status.backfill?.updated || 0]) }}</p><p v-if="status.backfill?.skipped" class="mt-1 text-xs opacity-65">{{ tr('证据缺失、存在歧义或超限，跳过 {0} 条', [status.backfill.skipped]) }}</p><p v-if="status.backfill?.last_error" class="mt-2 break-words text-xs text-error">{{ status.backfill.last_error }}</p>
+          <div v-if="status.backfill" class="mt-3 flex flex-wrap gap-2">
+            <button v-if="['queued', 'running'].includes(status.backfill.status)" class="btn btn-outline btn-xs" :disabled="busy" @click="controlBackfill('pause')">{{ tr('暂停更新') }}</button>
+            <button v-if="status.backfill.status === 'paused'" class="btn btn-outline btn-xs" :disabled="busy" @click="controlBackfill('resume')">{{ tr('继续更新') }}</button>
+            <button v-if="['queued', 'running', 'paused'].includes(status.backfill.status)" class="btn btn-ghost btn-xs text-error" :disabled="busy" @click="controlBackfill('cancel')">{{ tr('取消更新') }}</button>
+          </div>
+        </div>
       </div>
       <div role="tablist" class="tabs tabs-border"><button type="button" role="tab" class="tab" :class="{ 'tab-active': section === 'rules' }" :aria-selected="section === 'rules'" @click="section = 'rules'">{{ tr('规则库') }}</button><button type="button" role="tab" class="tab" :class="{ 'tab-active': section === 'history' }" :aria-selected="section === 'history'" @click="section = 'history'">{{ tr('版本历史') }}</button></div>
       <template v-if="section === 'rules'">
         <div class="card border border-base-300 bg-base-100 p-4 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr('规则草稿') }}</h2><p class="mt-1 text-sm opacity-65">{{ tr('新增 {0} 条、修改 {1} 条、移除 {2} 条', [changes.added, changes.changed, changes.removed]) }}</p></div><div class="flex flex-wrap gap-2"><button class="btn btn-outline btn-sm" :disabled="busy" @click="validate()">{{ tr('校验规则') }}</button><button class="btn btn-outline btn-sm" :disabled="busy" @click="replayInput.click()">{{ tr('样本回放') }}</button><button class="btn btn-outline btn-sm" :disabled="busy || conflict || !dirty" @click="saveDraft">{{ tr('保存草稿') }}</button><button class="btn btn-neutral btn-sm" :disabled="busy || dirty || conflict || !pending" @click="publish">{{ tr('发布规则') }}</button></div></div>
+          <fieldset class="fieldset rounded-box border border-base-300 p-3">
+            <legend class="fieldset-legend">{{ tr('发布应用范围') }}</legend>
+            <div class="grid gap-3 lg:grid-cols-3">
+              <label v-for="mode in publicationModes" :key="mode.value" class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-3" :class="{ 'bg-base-200': publishMode === mode.value }">
+                <input v-model="publishMode" type="radio" name="product-rule-publication-mode" class="radio radio-sm radio-neutral mt-0.5 shrink-0" :value="mode.value" :disabled="busy" />
+                <span><span class="block text-sm font-medium">{{ tr(mode.label) }}</span><span class="mt-1 block text-xs opacity-65">{{ tr(mode.description) }}</span></span>
+              </label>
+            </div>
+            <p class="mt-1 text-xs opacity-65">{{ tr('默认只影响最新。查看旧详情不会自动重算；存量更新只读取实际保存结果的投影及对应证据。') }}</p>
+            <div v-if="publishMode !== 'new_only'" class="mt-3 flex flex-wrap items-end gap-3">
+              <label><span class="label">{{ tr('每页投影数') }}</span><input v-model.number="pageSize" type="number" min="64" max="2000" class="input input-sm w-28" /></label>
+              <label><span class="label">{{ tr('批次间隔（毫秒）') }}</span><input v-model.number="delayMs" type="number" min="0" max="10000" class="input input-sm w-32" /></label>
+              <button type="button" class="btn btn-outline btn-sm" :disabled="busy || conflict || ['queued', 'running', 'paused'].includes(status.backfill?.status)" @click="startBackfill">{{ tr('按已发布版本更新存量') }}</button>
+            </div>
+          </fieldset>
           <label class="form-control block"><span class="label text-sm">{{ tr('变更说明') }}</span><input v-model="reason" class="input input-bordered w-full" maxlength="1000" :disabled="busy || conflict" :placeholder="tr('记录此次修改的原因')" /></label>
           <div class="flex flex-wrap gap-2"><button class="btn btn-ghost btn-sm" :disabled="busy || conflict" @click="fileInput.click()">{{ tr('导入规则') }}</button><button class="btn btn-ghost btn-sm" @click="downloadVersion(status.revision)">{{ tr('下载已发布规则') }}</button><button class="btn btn-ghost btn-sm" @click="download(document, 'product-rules-draft.json')">{{ tr('下载当前草稿') }}</button><button class="btn btn-ghost btn-sm" :disabled="busy || conflict" @click="openPackage">{{ tr('编辑完整 JSON') }}</button></div>
           <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="readFile($event)" />

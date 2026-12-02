@@ -35,3 +35,12 @@ test('malformed, oversized and structurally invalid imports leave the existing l
   const legacy = { schema_version: 1, ruleset_revision: 6, rules: [] }
   assert.deepEqual(parseRules(rulesText(legacy)), legacy)
 })
+
+test('publication scopes and task labels distinguish new-only from persisted replay', async () => {
+  const { publicationModes, backfillLabel } = await import('./productRules.js')
+  assert.deepEqual(publicationModes.map(mode => mode.value), ['new_only', 'existing', 'all'])
+  assert.equal(backfillLabel(null), '未安排存量更新')
+  assert.equal(backfillLabel({ status: 'paused' }), '已暂停')
+  assert.equal(backfillLabel({ status: 'superseded' }), '已由新版本替代')
+  assert.equal(backfillLabel({ status: 'completed' }), '更新完成')
+})

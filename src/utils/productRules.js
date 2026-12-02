@@ -56,3 +56,13 @@ export function importRules(document, text) {
   if (ruleGroups.includes(fragment?.group) && fragment.rule) return upsertRule(document, fragment.group, fragment.rule)
   return parseRules(text)
 }
+
+export const publicationModes = [
+  { value: 'new_only', label: '只影响最新', description: '仅新进入识别流程的数据使用新规则，不扫描或重算已有结果。' },
+  { value: 'existing', label: '更新已有识别结果', description: '同时更新当前资产的识别结果，保留历史任务结果。' },
+  { value: 'all', label: '手动更新所有', description: '同时更新当前资产及历史任务投影，大数据量时请在低峰执行。' },
+]
+export function backfillLabel(job) {
+  if (!job) return '未安排存量更新'
+  return { queued: '等待更新', running: '后台更新中', paused: '已暂停', cancelled: '已取消', superseded: '已由新版本替代', completed: '更新完成' }[job.status] || '未安排存量更新'
+}
