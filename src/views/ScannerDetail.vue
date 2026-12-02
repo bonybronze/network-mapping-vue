@@ -10,6 +10,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import VersionUpdateBadge from '@/components/VersionUpdateBadge.vue'
 import ScannerLatencyChart from '@/components/ScannerLatencyChart.vue'
 import ScannerDiagnostics from '@/components/ScannerDiagnostics.vue'
+import DeploymentBadges from '@/components/DeploymentBadges.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
@@ -239,6 +240,10 @@ onBeforeUnmount(() => window.clearInterval(refreshTimer))
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("注册时间：") }}</span>{{ formatDate(scannerDetail.register_time) }}</div>
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("更新时间：") }}</span>{{ formatDate(scannerDetail.update_time) }}</div>
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("最后心跳：") }}</span>{{ formatDate(scannerDetail.last_seen_at) }}</div>
+          <div class="rounded-lg bg-base-200/60 p-3">
+            <p class="mb-1 opacity-70">{{ tr('部署方式') }}</p>
+            <DeploymentBadges :deployment="scannerDetail.deployment" />
+          </div>
           <div class="rounded-lg bg-base-200/60 p-3">
             <span class="opacity-70">{{ tr("当前任务：") }}</span>
             <router-link v-if="scannerDetail.current_task_id" class="link link-neutral" :to="`/task/${scannerDetail.current_task_id}`">

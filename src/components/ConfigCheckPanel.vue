@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useConfigCheck } from '@/composables/useConfigCheck'
 import { formatDateTime } from '../i18n/time.js'
 import { deploymentConfigItems } from '@/utils/configCheck'
+import DeploymentBadges from './DeploymentBadges.vue'
 
 const props = defineProps({
   endpoint: { type: String, default: '' },
@@ -33,7 +34,7 @@ onMounted(() => load())
     <div class="mb-3 flex items-start justify-between gap-3">
       <div>
         <h3 class="font-semibold">{{ title }}</h3>
-        <p class="mt-1 text-xs opacity-60">{{ tr("仅检查部署配置文件中的参数；由 Web 管理并存储在数据库中的参数不列入提示。修改文件后需重启对应进程。") }}</p>
+        <p class="mt-1 text-xs opacity-60">{{ tr('检查启动时使用的 TOML 或环境变量。修改启动配置后需重启对应进程。') }}</p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <button v-if="endpoint" class="btn btn-ghost btn-sm" :disabled="loading" @click="load(true)">{{ tr("重新读取") }}</button>
@@ -46,6 +47,7 @@ onMounted(() => load())
       <span>{{ error }}</span><button class="btn btn-sm" @click="load(true)">{{ tr("重试") }}</button>
     </div>
     <template v-else-if="report">
+      <div class="mb-3"><DeploymentBadges :deployment="report.deployment" /></div>
       <div v-if="required.length" role="alert" class="alert alert-warning">
         <span>{{ required.length }} {{ tr("个必需参数缺失，请根据下面的字段说明补齐。") }}</span>
       </div>

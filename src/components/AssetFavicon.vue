@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { tr } from '../i18n/index.js'
 import AutoTooltip from '@/components/AutoTooltip.vue'
+import { apiUrl } from '@/utils/frontendDeployment.js'
 
 // Favicon of a scanned endpoint, served from stored bytes through the backend
 // relay (/api/assets/favicon) — the browser never hotlinks the target. Renders
@@ -20,7 +21,7 @@ const src = computed(() => {
   if (props.port == null || props.port === '') return ''
   const params = new URLSearchParams({ ip: props.ip, port: String(props.port) })
   if (props.protocol) params.set('protocol', props.protocol)
-  return `/api/assets/favicon?${params.toString()}`
+  return apiUrl(`/api/assets/favicon?${params.toString()}`)
 })
 const sizeClass = computed(() => ({ 14: 'size-3.5', 16: 'size-4', 18: 'size-[18px]', 24: 'size-6' }[props.size] || 'size-4'))
 const tooltip = computed(() => props.iconMd5 ? `Favicon MD5: ${props.iconMd5}` : tr("网站图标"))

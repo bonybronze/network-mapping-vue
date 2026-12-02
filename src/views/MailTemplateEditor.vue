@@ -1,4 +1,5 @@
 <script setup>
+import { apiUrl } from '@/utils/frontendDeployment'
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
@@ -397,7 +398,7 @@ function safePreviewDocument(htmlBody) {
   documentValue.querySelectorAll('link, base').forEach((element) => element.remove())
   documentValue.querySelectorAll('[src]').forEach((element) => {
     const value = element.getAttribute('src') || ''
-    const sampleUrl = new URL('/mail/report-images/sample/trend.png', window.location.origin).href
+    const sampleUrl = apiUrl('/mail/report-images/sample/trend.png')
     if (value === '/mail/report-images/sample/trend.png' || value === sampleUrl) element.setAttribute('src', sampleUrl)
     else if (!value.startsWith('data:image/')) element.removeAttribute('src')
     element.removeAttribute('srcset')
@@ -405,7 +406,7 @@ function safePreviewDocument(htmlBody) {
   documentValue.querySelectorAll('a').forEach((element) => element.removeAttribute('href'))
   const policy = documentValue.createElement('meta')
   policy.setAttribute('http-equiv', 'Content-Security-Policy')
-  policy.setAttribute('content', `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${window.location.origin}/mail/report-images/sample/trend.png`)
+  policy.setAttribute('content', `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${apiUrl('/mail/report-images/sample/trend.png')}`)
   documentValue.head.prepend(policy)
   return `<!DOCTYPE html>${documentValue.documentElement.outerHTML}`
 }

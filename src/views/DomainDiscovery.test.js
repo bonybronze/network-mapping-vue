@@ -12,7 +12,7 @@ const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 function page(get, post = async () => ({ data: { data: { task_ids: ['task'] } } })) {
   let mounted, dispose; const timers = new Map(); let count = 0
-  const p = localizedVm(`${source}\n;({jobs,activeId,activeJob,evidence,loading,error,selected,openJob,create,verify,cancel,poll})`, {
+  const p = localizedVm(`${source}\n;({jobs,activeId,activeJob,evidence,loading,error,selected,openJob,create,verify,cancel,poll,changePage})`, {
     computed, ref, watch, AbortController, discoveryReason, canVerify, selectPage,
     useRoute: () => reactive({ params: {}, query: {} }), useRouter: () => ({ push: () => {} }),
     http: { get, post }, document: { visibilityState: 'visible' },
@@ -32,6 +32,23 @@ test('late discovery results cannot replace a newly selected pending job', async
   result.resolve({ data: { data: { evidence: { candidates: [] }, excluded: [], dns_tasks: [] } } })
   await pending
   assert.equal(p.activeId.value, 'b'); assert.equal(p.evidence.value, null)
+  p.dispose()
+})
+
+test('server paging requests only the selected page and preserves selected names', async () => {
+  const pages = []
+  const p = page(async (url, options) => {
+    if (!url.endsWith('/results')) return { data: { data: { id: 'job', status: 'succeeded' } } }
+    const requested = options.params.page
+    pages.push(requested)
+    return { data: { data: { evidence: { candidates: [{ name: `p${requested}.example.com` }] }, pagination: { page: requested, page_size: 100, matched: 250, total: 250 } } } }
+  })
+  await p.openJob('job')
+  p.selected.value = ['p0.example.com']
+  await p.changePage(1)
+  assert.deepEqual(pages, [0, 1])
+  assert.equal(p.evidence.value.candidates[0].name, 'p1.example.com')
+  assert.equal(p.selected.value[0], 'p0.example.com')
   p.dispose()
 })
 test('unmount aborts requests and prevents late jobs or polling', async () => {

@@ -1,5 +1,5 @@
 import { tr } from '../i18n/index.js'
-export const relationLabels = { get seed() { return tr("种子域") }, get subdomain() { return tr("子域名") }, get certificate_related() { return tr("同证书关联") }, get wildcard() { return tr("证书通配模式") } }
+export const relationLabels = { get seed() { return tr("种子域") }, get subdomain() { return tr("子域名") }, get certificate_related() { return tr("同证书关联") }, get wildcard() { return tr("证书通配模式") }, get inventory() { return tr('资产库存') } }
 export const discoveryStatuses = { get pending() { return tr("排队中") }, get running() { return tr("发现中") }, get succeeded() { return tr("已完成") }, get partial() { return tr("部分结果") }, get failed() { return tr("失败") }, get cancelled() { return tr("已取消") } }
 export const discoveryErrors = {
   get invalid_seed() { return tr("请输入完整域名，不含协议、端口或通配符。") }, get discovery_unavailable() { return tr("发现服务暂不可用，请检查 Elasticsearch 和服务状态。") },
@@ -25,6 +25,14 @@ export const discoveryErrors = {
   get select_1_to_500_domains() { return tr("每次请选择 1–500 个域名。") }, get domain_not_in_discovery() { return tr("选中域名不属于本次发现结果。") },
 }
 export function discoveryReason(code) { return discoveryErrors[code] || tr("操作失败，请稍后重试。") }
+export function truncationLabel(code) {
+  return {
+    discovery_names: tr('已达到发现名称上限。'),
+    certificate_names: tr('已达到证书 SAN 名称上限。'),
+    certificates: tr('已达到证书记录上限。'),
+    source_rows: tr('已达到来源记录处理上限。'),
+  }[code]
+}
 export function canVerify(candidate, excluded = [], submitted = []) {
   return candidate.relation !== 'wildcard' && !excluded.includes(candidate.name) && !submitted.some(item => item.domain === candidate.name)
 }

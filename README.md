@@ -52,7 +52,7 @@ pnpm build
 
 GitHub 自动构建及服务端 Docker 镜像集成见 [Docker 集成指南](docs/DOCKER.md)。
 
-构建产物位于 `dist/`，由 Network Mapping 服务端托管。服务端配置示例：
+构建产物位于 `dist/`，默认由 Network Mapping 服务端托管。独立托管可使用前端服务器转发或浏览器直连。见[独立托管前端](docs/DOCKER.md#独立托管前端)。服务端配置示例：
 
 ```toml
 [frontend]
