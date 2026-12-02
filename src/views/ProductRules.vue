@@ -5,7 +5,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
 import http from '@/utils/http'
-import { publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
+import { mergeRuleProgress, publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
 
 const endpoint = '/api/product-rules'
 const status = ref(null)
@@ -45,6 +45,7 @@ const packageError = ref('')
 const editorInitial = ref('')
 let timer
 let disposed = false
+let statusEpoch = 0
 const requests = new AbortController()
 const dirty = computed(() => document.value !== null && (rulesText(document.value) !== saved.value || reason.value !== savedReason.value))
 const editorDirty = computed(() => form.value && editorState() !== editorInitial.value && editorOpen.value)
@@ -69,6 +70,7 @@ function data(response) {
   return response.data.data
 }
 function apply(value) {
+  statusEpoch++
   status.value = value
   document.value = cloneRules(value.draft)
   saved.value = rulesText(document.value)
@@ -89,9 +91,10 @@ async function load() {
 async function poll() {
   try {
     if (!busy.value && !loading.value && status.value && window.document.visibilityState !== 'hidden') {
-      const value = data(await http.get(endpoint, { signal: requests.signal }))
-      if (!disposed) {
-        status.value = value
+      const expectedEpoch = statusEpoch
+      const value = data(await http.get(`${endpoint}/status`, { signal: requests.signal }))
+      if (!disposed && !busy.value && statusEpoch === expectedEpoch) {
+        status.value = mergeRuleProgress(status.value, value)
         if (generation.value !== value.generation) conflict.value = true
       }
     }
@@ -134,7 +137,7 @@ async function startBackfill() {
   busy.value = true
   try {
     const value = data(await http.post(`${endpoint}/backfill`, { revision: status.value.revision, mode: publishMode.value, page_size: Number(pageSize.value), delay_ms: Number(delayMs.value) }, { signal: requests.signal }))
-    if (!disposed) { status.value = value; notify('success', '存量更新任务已创建') }
+    if (!disposed) { statusEpoch++; status.value = value; notify('success', '存量更新任务已创建') }
   } catch (error) { fail(error) } finally { busy.value = false }
 }
 async function controlBackfill(action) {
@@ -144,7 +147,7 @@ async function controlBackfill(action) {
   busy.value = true
   try {
     const value = data(await http.post(`${endpoint}/backfill/${action}`, { revision: status.value.revision, run_id: job.run_id }, { signal: requests.signal }))
-    if (!disposed) status.value = value
+    if (!disposed) { statusEpoch++; status.value = value }
   } catch (error) { fail(error) } finally { busy.value = false }
 }
 async function restore(version) {

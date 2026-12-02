@@ -44,3 +44,18 @@ test('publication scopes and task labels distinguish new-only from persisted rep
   assert.equal(backfillLabel({ status: 'superseded' }), '已由新版本替代')
   assert.equal(backfillLabel({ status: 'completed' }), '更新完成')
 })
+
+test('progress polling preserves editor objects and ignores unexpected document payloads', async () => {
+  const { mergeRuleProgress } = await import('./productRules.js')
+  const document = packageOf()
+  const draft = { ...packageOf(), rules: [{ id: 'unsaved' }] }
+  const versions = [{ revision: 11 }]
+  const initial = { revision: 11, document, draft, versions }
+  const next = mergeRuleProgress(initial, { revision: 12, backfill: { status: 'paused' }, document: {}, draft: {} })
+  assert.equal(next.revision, 12)
+  assert.equal(next.backfill.status, 'paused')
+  assert.equal(next.document, document)
+  assert.equal(next.draft, draft)
+  assert.equal(next.versions, versions)
+  assert.equal(initial.revision, 11)
+})

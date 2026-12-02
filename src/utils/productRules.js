@@ -66,3 +66,12 @@ export function backfillLabel(job) {
   if (!job) return '未安排存量更新'
   return { queued: '等待更新', running: '后台更新中', paused: '已暂停', cancelled: '已取消', superseded: '已由新版本替代', completed: '更新完成' }[job.status] || '未安排存量更新'
 }
+
+// Preserve large editor objects while replacing only lightweight polling fields.
+export function mergeRuleProgress(status, progress) {
+  const next = { ...status }
+  for (const field of ['revision', 'generation', 'sha256', 'mode', 'loaded', 'backfill']) {
+    if (Object.hasOwn(progress, field)) next[field] = progress[field]
+  }
+  return next
+}
