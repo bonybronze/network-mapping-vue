@@ -84,7 +84,13 @@ async function load() {
   if (busy.value || loading.value) return
   if (dirty.value && !await confirmDialog.value.ask({ message: tr('重新加载会放弃未保存的修改，是否继续？'), confirmText: tr('放弃修改') })) return
   loading.value = true
-  try { const value = data(await http.get(endpoint, { signal: requests.signal })); if (!disposed) apply(value) }
+  statusEpoch++
+  const draftAtStart = rulesText(document.value)
+  const reasonAtStart = reason.value
+  try {
+    const value = data(await http.get(endpoint, { signal: requests.signal }))
+    if (!disposed && rulesText(document.value) === draftAtStart && reason.value === reasonAtStart) apply(value)
+  }
   catch (error) { fail(error) }
   finally { loading.value = false }
 }

@@ -3,6 +3,15 @@ export const maxRuleBytes = 512 * 1024
 export const cloneRules = value => JSON.parse(JSON.stringify(value))
 export const rulesText = value => JSON.stringify(value, null, 2)
 
+function validateRuleEntry(rule) {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule) || typeof rule.id !== 'string') throw new Error('规则包格式无效')
+  if (rule.name != null && typeof rule.name !== 'string') throw new Error('规则包格式无效')
+  if (rule.product != null && (typeof rule.product !== 'object' || Array.isArray(rule.product))) throw new Error('规则包格式无效')
+  for (const field of ['references', 'fingerprints', 'corroborates']) {
+    if (rule[field] != null && (!Array.isArray(rule[field]) || rule[field].some(value => typeof value !== 'string'))) throw new Error('规则包格式无效')
+  }
+}
+
 export function parseRules(text) {
   if (new TextEncoder().encode(text).length > maxRuleBytes) throw new Error('规则包超过 512 KiB')
   const value = JSON.parse(text)
@@ -10,6 +19,7 @@ export function parseRules(text) {
   if (![1, 2].includes(value.schema_version) || !Array.isArray(value.rules)) throw new Error('规则包格式无效')
   for (const group of ruleGroups) {
     if (value[group] !== undefined && !Array.isArray(value[group])) throw new Error('规则列表必须是数组')
+    for (const rule of value[group] || []) validateRuleEntry(rule)
   }
   return value
 }
@@ -39,6 +49,7 @@ export function newRule(group) {
 
 export function upsertRule(document, group, rule, originalId = null) {
   if (!ruleGroups.includes(group)) throw new Error('规则类型无效')
+  validateRuleEntry(rule)
   if (!/^[a-z][a-z0-9_-]{0,79}$/.test(rule.id || '')) throw new Error('规则 ID 格式无效')
   const next = cloneRules(document)
   const duplicate = ruleRows(next).some(row => row.rule.id === rule.id && !(row.group === group && row.rule.id === originalId))

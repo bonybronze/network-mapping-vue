@@ -36,6 +36,21 @@ test('malformed, oversized and structurally invalid imports leave the existing l
   assert.deepEqual(parseRules(rulesText(legacy)), legacy)
 })
 
+test('invalid entries in every rule group and single-rule imports preserve the local draft', () => {
+  let draft = upsertRule(packageOf(), 'rules', { ...newRule('rules'), id: 'local_edit' })
+  const before = rulesText(draft)
+  const invalid = [null, [], true, 1, 'rule', {}, { id: null }, { id: [] }, { id: 'bad', references: 'url' }, { id: 'bad', fingerprints: [null] }, { id: 'bad', corroborates: {} }, { id: 'bad', product: [] }]
+  for (const group of ['rules', 'jarm_rules', 'native_rules']) {
+    for (const entry of invalid) {
+      const value = { ...packageOf(), [group]: [entry] }
+      assert.throws(() => { draft = importRules(draft, rulesText(value)) })
+      assert.equal(rulesText(draft), before)
+      assert.doesNotThrow(() => ruleChanges(packageOf(), draft))
+      assert.throws(() => importRules(draft, rulesText({ group, rule: entry })))
+    }
+  }
+})
+
 test('publication scopes and task labels distinguish new-only from persisted replay', async () => {
   const { publicationModes, backfillLabel } = await import('./productRules.js')
   assert.deepEqual(publicationModes.map(mode => mode.value), ['new_only', 'existing', 'all'])
