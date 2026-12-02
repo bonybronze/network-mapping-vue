@@ -15,6 +15,7 @@ const descriptions = new Map([
   ['protocol', '协议'],
   ['service', '服务'],
   ['product', '服务产品'],
+  ['jarm', 'JARM 指纹'],
   ['banner', '服务响应'],
   ['os.family', '操作系统家族'],
   ['os.distribution', '操作系统发行版'],
