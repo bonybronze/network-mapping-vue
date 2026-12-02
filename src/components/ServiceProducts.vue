@@ -108,11 +108,12 @@ const xmrigAttempt = computed(() => {
       <p v-if="identification.jarm.sni" class="break-all font-mono">SNI: {{ identification.jarm.sni }}</p>
       <p v-if="identification.observed_at > 0" class="opacity-60">{{ formatDateTime(identification.observed_at) }}</p>
       <div v-if="identification.jarm.reference_sample" class="flex flex-wrap items-center gap-2">
-        <span class="badge badge-ghost badge-xs">{{ tr('JARM 参考样本') }}</span>
+        <span class="badge badge-ghost badge-xs">{{ identification.jarm.reference_sample.custom ? tr('自定义 JARM 线索') : tr('JARM 参考样本') }}</span>
         <span class="break-all">{{ identification.jarm.reference_sample.name }}</span>
         <span v-if="Number.isInteger(identification.jarm.reference_sample.overlap)" class="opacity-60">{{ tr('公开样本中另有 {0} 个站点使用相同指纹', [identification.jarm.reference_sample.overlap]) }}</span>
         <a v-if="safeReference(identification.jarm.reference_sample.source_url)" class="link" :href="safeReference(identification.jarm.reference_sample.source_url)" target="_blank" rel="noopener noreferrer">{{ tr('研究来源') }}</a>
       </div>
+      <p v-else-if="identification.jarm.fingerprint" class="opacity-70">{{ tr('未匹配 JARM 参考线索') }}</p>
     </div>
     <div v-if="xmrigAttempt" class="flex flex-wrap items-center gap-2">
       <span class="font-semibold">{{ tr('XMRig 摘要') }}</span>

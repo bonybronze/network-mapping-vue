@@ -5143,6 +5143,8 @@
   "基本原理": "Principle",
   "JARM 指纹": "JARM fingerprint",
   "JARM 参考样本": "JARM reference sample",
+  "自定义 JARM 线索": "Custom JARM reference",
+  "未匹配 JARM 参考线索": "No JARM reference matched",
   "公开样本中另有 {0} 个站点使用相同指纹": "{0} other sites in the published sample shared this fingerprint",
   "额外握手": "Additional handshakes",
   "复用已有采集": "Reuse existing observations",

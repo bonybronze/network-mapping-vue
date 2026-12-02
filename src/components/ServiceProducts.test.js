@@ -52,6 +52,7 @@ test('service products preserve protocol labels and render candidates with scope
     assert.match(jarmHtml, /复用已有采集/)
     assert.match(jarmHtml, /不能单独确认 C2 家族/)
     assert.ok(jarmHtml.includes(fingerprint))
+    assert.match(jarmHtml, /未匹配 JARM 参考线索/)
     assert.doesNotMatch(jarmHtml, /<img|Cobalt Strike|QakBot/)
     const jarmLabel = await renderToString(createSSRApp(service, { service: 'tls', identification: measured }))
     assert.match(jarmLabel, /JARM/)
@@ -64,9 +65,16 @@ test('service products preserve protocol labels and render candidates with scope
     assert.match(referenceHtml, /Mythic \/ MacC2/)
     assert.match(referenceHtml, /另有 14 个站点/)
     assert.match(referenceHtml, /href="https:\/\/research\.example\/sample"/)
+    const customHtml = await renderToString(createSSRApp(component, {
+      identification: { ...measured, jarm: { ...jarm, reference_sample: { id: 'lab_tls', name: 'Lab TLS', custom: true } } },
+    }))
+    assert.match(customHtml, /自定义 JARM 线索/)
+    assert.match(customHtml, /Lab TLS/)
+    assert.doesNotMatch(customHtml, /未匹配 JARM 参考线索|研究来源|疑似/)
     const partial = await renderToString(createSSRApp(component, { identification: { ...measured, jarm: { ...jarm, fingerprint: null, status: 'partial', completed_probes: 9 } } }))
     assert.match(partial, /JARM 采集不完整/)
     assert.ok(!partial.includes(fingerprint))
+    assert.doesNotMatch(partial, /未匹配 JARM 参考线索/)
     const rejected = await renderToString(createSSRApp(component, { identification: { ...measured, jarm: { ...jarm, fingerprint: null, status: 'no_response' } } }))
     assert.match(rejected, /未返回可用的 TLS ServerHello/)
     i18n.global.locale.value = 'en'

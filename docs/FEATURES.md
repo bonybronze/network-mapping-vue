@@ -201,7 +201,7 @@ QakBot 在完整详情中额外显示 daisyUI「历史证书启发式」徽标�
 
 端口「产品识别」增加 daisyUI 检测方式表，分别说明 JARM、TLS Certificate、HTTP Fingerprint、Protocol Fingerprint 的主动采集、额外连接、采集情况和基本原理。每条产品证据标明实际采用的方式；方式清单不代表已经存在对应的 C2 产品规则。
 
-实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。详情显示观察时间、命中的公开参考样本、来源及已知重合数。高级搜索支持 `jarm` 完整指纹和 `EXISTS(jarm)`，并可与同端点的 `product` 组合。产品候选依赖服务端规则的证据条件。[搜索语法](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#jarm-指纹)
+实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。详情显示观察时间、命中的公开参考样本、来源及已知重合数。 服务端加载自定义 JARM 规则后，详情会标明「自定义 JARM 线索」。完整采集但未匹配时会明确显示该状态，证书与管理页候选按各自结果展示。高级搜索支持 `jarm` 完整指纹和 `EXISTS(jarm)`，并可与同端点的 `product` 组合。产品候选依赖服务端规则的证据条件。[搜索语法](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#jarm-指纹)
 
 在「扫描器 → 配置 → JARM 主动采集」设置开关、并发端点（1–32）、单次握手超时（1–30 秒）和块级预算（1–3600 秒）。默认启用；本地和服务端均可显式关闭，需配套新版 worker。对已有 TLS 证据的端点额外最多建立 10 次连接，并受每 IP 限速和任务预算约束。JARM 每槽发送 ClientHello 并读取 ServerHello 或拒绝结果，不要求完成 10 次 TLS 会话。配置在下次任务生效。完整配置、采集边界、API 与旧数据说明见[服务端使用文档](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#检测方式与-jarm-主动采集)。
 
