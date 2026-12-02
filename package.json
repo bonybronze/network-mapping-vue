@@ -23,6 +23,7 @@
     "test:target-monitor": "node --test src/utils/targetMonitor.test.js src/views/TargetMonitor.test.js",
     "test:health": "node --test src/utils/healthAlerts.test.js src/views/Health.test.js",
     "test:theme": "node --test src/utils/theme.test.js",
+    "test:product-rules": "node --test src/utils/productRules.test.js",
     "test:versions": "node --test src/utils/versionUpdates.test.js",
     "preview": "vite preview",
     "test:routing": "node --test src/utils/scanRouting.test.js",
