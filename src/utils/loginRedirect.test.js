@@ -13,10 +13,24 @@ const locationFor = target => new URL(`/login?redirect=${encodeURIComponent(targ
 
 test('all login entry points retain the full page address, query and fragment', () => {
   for (const path of ['/task?page=2&status=done#results', '/search.html?q=service%3Ahttps',
-    '/search.html?q=hello%20world#top', '/asset.html?ip=192.0.2.1#ports']) {
+    '/search.html?q=hello%20world#top', '/asset.html?ip=192.0.2.1#ports',
+    '/asset?ip=192.0.2.1#ports']) {
     const address = new URL(path, 'https://ui.example.com')
     assert.equal(new URLSearchParams(loginUrl(address).split('?')[1]).get('redirect'), path)
     assert.equal(loginDestination(reader, locationFor(path)), path)
+  }
+})
+
+test('both asset entry points require the current read-results grant', () => {
+  for (const path of ['/asset', '/asset.html']) {
+    for (const access of [reader, legacy]) {
+      assert.equal(canAccessPage(access, path), true)
+      assert.equal(loginDestination(access, locationFor(`${path}?ip=192.0.2.1#ports`)), `${path}?ip=192.0.2.1#ports`)
+    }
+    for (const access of [auditor, scanner, personal]) {
+      assert.equal(canAccessPage(access, path), false)
+      assert.equal(loginDestination(access, locationFor(`${path}?ip=192.0.2.1#ports`)), defaultPage(access))
+    }
   }
 })
 

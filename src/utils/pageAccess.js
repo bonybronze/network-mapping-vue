@@ -18,7 +18,7 @@ export function canAccessPage(access, path) {
   if (path === '/audit') return Boolean(access.read_audit)
   if (path === '/' || path === '/task' || path.startsWith('/task/')
     || path === '/analysis' || path.startsWith('/analysis/')
-    || path === '/search.html' || path === '/asset.html') return Boolean(access.read_results)
+    || path === '/search.html' || path === '/asset' || path === '/asset.html') return Boolean(access.read_results)
   return Boolean(access.legacy_user) && (['/domain-discovery', '/monitor', '/open-platform',
     '/developer/open-api', '/reports', '/open-source', '/notifications'].includes(path)
     || path.startsWith('/domains/') || path.startsWith('/reports/') || path.startsWith('/open-platform/'))
