@@ -184,7 +184,7 @@ const dashboardData = ref(null)
 const systemDataErrorVisible = ref(false)
 const isFirstLoad = ref(true)
 const percentFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
-let disposed = false
+let disposed = false, systemVersion = 0, dashboardVersion = 0
 
 function pushAlert(type, title, description = '', timeout = 7000) {
   alerts.value.unshift({
@@ -216,15 +216,17 @@ function formatPercent(value) {
 }
 
 async function fetchSystemData() {
-  if (!isAdmin?.value) return
+  if (disposed || !isAdmin?.value) return
+  const version = ++systemVersion
   try {
     const response = await http.get('/api/data/system-data')
-    if (!disposed && isAdmin?.value && response.data) {
+    if (!disposed && version === systemVersion && isAdmin?.value && response.data) {
       systemData.value = response.data
       systemDataErrorVisible.value = false
       isFirstLoad.value = false
     }
   } catch (error) {
+    if (disposed || version !== systemVersion) return
     console.error('fetch system data failed', error)
     if (!systemDataErrorVisible.value) {
       systemDataErrorVisible.value = true
@@ -234,9 +236,11 @@ async function fetchSystemData() {
 }
 
 async function fetchDashboardData() {
+  if (disposed) return
+  const version = ++dashboardVersion
   try {
     const response = await http.get('/api/dashboard/overview')
-    if (!disposed && response.data?.success === true) {
+    if (!disposed && version === dashboardVersion && response.data?.success === true) {
       dashboardData.value = response.data.data
       if (!isAdmin?.value) isFirstLoad.value = false
     }
@@ -493,6 +497,7 @@ watch(() => timeSettings.timezone, fetchDashboardData)
 useResourceEvents(() => isAdmin?.value ? '/api/data/system-data/events' : null, fetchSystemData, {
   snapshot(value) {
     if (disposed || !isAdmin?.value) return
+    systemVersion++
     systemData.value = value
     systemDataErrorVisible.value = false
     isFirstLoad.value = false
