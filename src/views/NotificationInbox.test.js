@@ -43,7 +43,7 @@ function createPage() {
   }
   const sandbox = {
     tr, ref, watch,
-    onMounted: callback => { mount = callback },
+    useResourceEvents: () => {}, onMounted: callback => { mount = callback },
     onBeforeUnmount: callback => { dispose = callback },
     useId: () => 'inbox-test-field',
     useRouter: () => ({ push: path => pushes.push(path) }),

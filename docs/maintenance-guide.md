@@ -150,3 +150,12 @@ Nuclei 结果只展示结构化字段；引用链接使用 `rel="noopener norefe
 ## 多语言与构建
 
 当前语言规则、英文首批覆盖与完整中英构建命令见[语言切换与多语言文档](LOCALIZATION.md)。使用 `python scripts/build-docs.py` 依次严格构建中文和英文；只构建中文会清理英文产物。
+
+
+## 资源事件观察
+
+页面通过 `useResourceEvents(urlOrGetter, refresh)` 观察资源级 SSE。URL getter 返回 `null` 暂停观察；路由或所选执行改变时旧连接自动释放。`refresh` 必须返回实际查询 Promise，客户端会合并密集事件并保留查询期间的再次刷新请求。同一 URL 按引用计数复用连接，最后一个订阅者退出即关闭。
+
+底层 `utils/resourceEvents.js` 统一处理流解析、凭据部署地址、心跳超时、重连、可见性和降级；不要在页面同时保留周期轮询。查询函数仍需保留卸载检查、请求取消或版本号保护，防止路由变化后的旧响应覆盖新数据。任务详情使用 `settleDelays` 做事件后有限次数的索引补查，其他资源默认无需补查定时器。现有 daisyUI 组件承担加载、错误与权限展示。
+
+验证：`npm run test:resource-events`、`npm run test:reports`、`npm run test:web`、`npm run test:inbox` 和 `npm run build`。

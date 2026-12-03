@@ -8,6 +8,7 @@ import { inboxNotifications } from '@/composables/useInboxNotifications'
 import { inboxCategories, inboxCategoryLabel, inboxSeverityClass } from '@/utils/inbox'
 import { formatDateTime, formatRelativeTime } from '../i18n/time.js'
 import http from '@/utils/http'
+import { useResourceEvents } from '@/composables/useResourceEvents.js'
 
 const formFieldId = useId()
 const router = useRouter()
@@ -16,6 +17,7 @@ const items = ref([]), nextBefore = ref(null), alerts = ref([])
 const loading = ref(false), failed = ref(false), busy = ref(false)
 const category = ref(''), unreadOnly = ref(false)
 const prefsDialog = ref(null), prefsDraft = ref({ ...prefs.value }), prefsSaving = ref(false)
+let browsingHistory = false
 let sequence = 0, controller = null, disposed = false
 
 function notify(type, title, description = '') {
@@ -25,6 +27,7 @@ function errorText(error) { return error.response?.data?.message || tr("操作�
 
 async function loadList(append = false) {
   if (disposed) return
+  browsingHistory = append
   controller?.abort()
   controller = new AbortController()
   const request = ++sequence
@@ -48,6 +51,10 @@ async function loadList(append = false) {
     if (!disposed && request === sequence) loading.value = false
   }
 }
+
+useResourceEvents('/api/inbox/events', () => {
+  if (!busy.value && !browsingHistory) return loadList()
+})
 
 watch([category, unreadOnly], () => loadList())
 
