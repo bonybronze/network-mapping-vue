@@ -1,4 +1,5 @@
 <script setup>
+import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 
 import { useChartTheme } from '@/composables/useChartTheme'
@@ -66,7 +67,6 @@ const lastUpdatedAt = ref(null)
 const { maintenanceAnnotations, maintenanceChartRef, maintenanceTooltip, showMaintenanceTooltip, hideMaintenanceTooltip, applyMaintenanceAnnotations } = useSystemMaintenanceAnnotations()
 
 let requestController = null
-let refreshTimer = null
 let requestVersion = 0
 
 function selectedRangeMilliseconds() {
@@ -331,15 +331,18 @@ const statusLabel = computed(() => {
 
 onMounted(() => {
   loadHistory()
-  refreshTimer = window.setInterval(() => {
-    if (range.value !== 'custom') loadHistory({ silent: true })
-  }, 60_000)
 })
 
 onBeforeUnmount(() => {
   requestVersion += 1
   requestController?.abort()
-  if (refreshTimer) window.clearInterval(refreshTimer)
+})
+let lastLiveBucket = -1
+useResourceEvents(() => range.value !== 'custom' ? '/api/data/system-resource-history/events' : null, () => {
+  const bucket = Math.floor(Date.now() / 60000)
+  if (bucket === lastLiveBucket) return
+  lastLiveBucket = bucket
+  return loadHistory({ silent: true })
 })
 </script>
 

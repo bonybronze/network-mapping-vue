@@ -1,4 +1,5 @@
 import http from './http'
+import { observeResource } from './resourceEvents'
 import { applyTimeSettings } from './systemTime'
 
 let pending
@@ -18,6 +19,6 @@ export function syncSystemPreferences() {
   }
   window.addEventListener('focus', refresh)
   document.addEventListener('visibilitychange', refresh)
-  const timer = window.setInterval(refresh, 30_000)
-  window.addEventListener('pagehide', () => window.clearInterval(timer), { once: true })
+  const stop = observeResource('/api/system/preferences/events', refresh)
+  window.addEventListener('pagehide', stop, { once: true })
 }

@@ -4,7 +4,7 @@ import { handleUnauthorized } from './http.js'
 // Resource observation is shared only for exactly the same resource URL.
 const observers = new Map()
 
-export async function readResourceEvents(body, onEvent, onActivity = () => {}) {
+export async function readResourceEvents(body, onEvent, onActivity = () => {}, maxEventBytes = 65536) {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = '', event = '', data = [], pendingCR = false, eventSize = 0
@@ -15,7 +15,7 @@ export async function readResourceEvents(body, onEvent, onActivity = () => {}) {
       return
     }
     eventSize += value.length
-    if (eventSize > 65536) throw new Error('resource_event_too_large')
+    if (eventSize > maxEventBytes) throw new Error('resource_event_too_large')
     if (value.startsWith(':')) return
     const colon = value.indexOf(':')
     const field = colon < 0 ? value : value.slice(0, colon)
@@ -37,7 +37,7 @@ export async function readResourceEvents(body, onEvent, onActivity = () => {}) {
       while ((index = buffer.indexOf('\n')) >= 0) {
         line(buffer.slice(0, index)); buffer = buffer.slice(index + 1)
       }
-      if (buffer.length + data.reduce((size, item) => size + item.length, 0) > 65536) throw new Error('resource_event_too_large')
+      if (buffer.length + data.reduce((size, item) => size + item.length, 0) > maxEventBytes) throw new Error('resource_event_too_large')
     }
   } finally {
     await reader.cancel().catch(() => {})
@@ -49,24 +49,25 @@ export async function readResourceEvents(body, onEvent, onActivity = () => {}) {
 export function createResourceObserver(path, {
   fetcher = globalThis.fetch, resolveUrl = apiUrl, prepare = loadFrontendDeployment,
   unauthorized = handleUnauthorized, timers = globalThis,
-  visibility = globalThis.document, random = Math.random, fallbackMs = 30000, settleDelays = [],
+  visibility = globalThis.document, random = Math.random, fallbackMs = 30000, settleDelays = [], maxEventBytes = 1048576,
 } = {}) {
   const subscribers = new Set()
   let controller, reconnectTimer, fallbackTimer, watchdog, batchTimer
   let stopped = false, failures = 0, connected = false, terminal = false
-  let generation = 0, settleTimers = []
+  let generation = 0, settleTimers = [], lastSnapshot, skipSnapshotRefresh = false
 
-  function dispatch() {
+  function dispatch(skipSnapshots = false) {
     if (stopped || terminal || visibility?.hidden) return
-    for (const subscriber of subscribers) subscriber.invalidate()
+    for (const subscriber of subscribers) if (!skipSnapshots || !subscriber.snapshot) subscriber.invalidate()
   }
   function settle() {
     for (const timer of settleTimers) timers.clearTimeout(timer)
     settleTimers = settleDelays.map(delay => timers.setTimeout(dispatch, delay))
   }
-  function invalidate() {
+  function invalidate(skipSnapshots = false) {
+    skipSnapshotRefresh = batchTimer == null ? skipSnapshots : skipSnapshotRefresh && skipSnapshots
     if (batchTimer != null) return
-    batchTimer = timers.setTimeout(() => { batchTimer = null; dispatch() }, 300)
+    batchTimer = timers.setTimeout(() => { batchTimer = null; dispatch(skipSnapshotRefresh) }, 300)
   }
   function stopFallback() { timers.clearTimeout(fallbackTimer); fallbackTimer = null }
   function fallback() {
@@ -84,12 +85,17 @@ export function createResourceObserver(path, {
     for (const timer of settleTimers) timers.clearTimeout(timer)
     controller?.abort()
   }
-  function onEvent(name) {
+  function onEvent(name, data) {
     if (name === 'unauthorized') { terminate(); unauthorized(); return }
     if (name === 'forbidden') { terminate(); dispatchForbidden(); return }
     if (name === 'unavailable') throw new Error('resource_events_unavailable')
+    if (name === 'snapshot') {
+      lastSnapshot = JSON.parse(data)
+      for (const subscriber of subscribers) subscriber.snapshot?.(lastSnapshot)
+      return
+    }
     if (name === 'ready') {
-      connected = true; failures = 0; stopFallback(); invalidate(); settle()
+      connected = true; failures = 0; stopFallback(); invalidate(true); settle()
     } else if (name === 'changed' || name === 'resync_required') { invalidate(); settle() }
   }
   function dispatchForbidden() {
@@ -127,9 +133,9 @@ export function createResourceObserver(path, {
         throw new Error('resource_events_unavailable')
       }
       activity()
-      await readResourceEvents(response.body, name => {
-        if (!stopped && current === generation) onEvent(name)
-      }, activity)
+      await readResourceEvents(response.body, (name, data) => {
+        if (!stopped && current === generation) onEvent(name, data)
+      }, activity, maxEventBytes)
       if (!stopped && !terminal) throw new Error('resource_events_disconnected')
     } catch {
       if (stopped || terminal || visibility?.hidden || current !== generation) return
@@ -152,9 +158,9 @@ export function createResourceObserver(path, {
   visibility?.addEventListener('visibilitychange', onVisibility)
   void connect()
   return {
-    subscribe(refresh) {
+    subscribe(refresh, snapshot) {
       let active = true, running = false, dirty = false
-      const subscriber = { async invalidate() {
+      const subscriber = { snapshot, async invalidate() {
         dirty = true
         if (running) return
         running = true
@@ -166,7 +172,10 @@ export function createResourceObserver(path, {
         } finally { running = false }
       } }
       subscribers.add(subscriber)
-      if (connected) subscriber.invalidate()
+      if (connected) {
+        if (snapshot && lastSnapshot !== undefined) snapshot(lastSnapshot)
+        else if (!snapshot) subscriber.invalidate()
+      }
       return () => { active = false; subscribers.delete(subscriber) }
     },
     stop() {
@@ -186,7 +195,7 @@ export function observeResource(path, refresh, options) {
     observers.set(path, entry)
   }
   entry.count += 1
-  const unsubscribe = entry.observer.subscribe(refresh)
+  const unsubscribe = entry.observer.subscribe(refresh, options?.snapshot)
   let stopped = false
   return () => {
     if (stopped) return

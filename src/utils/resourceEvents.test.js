@@ -35,7 +35,7 @@ function transport() {
       } })
       return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
     },
-    send(name) { writer.enqueue(new TextEncoder().encode(`event: ${name}\ndata: {}\n\n`)) },
+    send(name, data = {}) { writer.enqueue(new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)) },
     close() { writer.close() },
   }
 }
@@ -167,4 +167,28 @@ test('index visibility repair is bounded and reset by a new event', async () => 
   network.send('heartbeat'); await flush(); await timers.advance(10000)
   assert.equal(calls, 4)
   observer.stop(); assert.equal(timers.tasks.size, 0)
+})
+
+
+test('snapshot subscribers consume data directly and use GET only on transport fallback', async () => {
+  const { options, network, timers } = setup()
+  const observer = createResourceObserver('/api/data/system-data/events', options)
+  let queries = 0
+  const values = []
+  observer.subscribe(() => { queries++ }, value => values.push(value))
+  await flush(); network.send('ready'); network.send('snapshot', { total_c: 1, status_item: [{ create_at: 10 }], cpu_details: 'x'.repeat(100000) })
+  await flush(); await timers.advance(300)
+  assert.equal(queries, 0)
+  assert.equal(values[0].status_item[0].create_at, 10)
+  assert.equal(values[0].cpu_details.length, 100000)
+  let replay
+  observer.subscribe(() => {}, value => { replay = value })
+  assert.equal(replay.status_item[0].create_at, 10)
+  network.send('snapshot', { total_c: 1, status_item: [{ create_at: 11 }] })
+  await flush()
+  assert.equal(values.at(-1).status_item[0].create_at, 11)
+  network.close(); await flush(); await timers.advance(30000)
+  assert.ok(queries > 0)
+  observer.stop()
+  assert.equal(timers.tasks.size, 0)
 })
