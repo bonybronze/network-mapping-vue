@@ -38,6 +38,7 @@ const canOpenPage = computed(() => {
   if (!permissions) return false
   const path = route.path
   if (route.name === 'backup-management') return canManageBackups.value
+  if (path === '/setting/product-rules' && !isAdmin.value) return false
   if (path.startsWith('/scanner') && !isAdmin.value) return false
   if (path === '/create_scan') return permissions.create_scan
   if (unrestricted.value) return true
@@ -634,6 +635,11 @@ async function handleLogout() {
                 <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/frontend-deployment">
                     <span class="whitespace-nowrap">{{ tr("前端部署") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/product-rules">
+                    <span class="whitespace-nowrap">{{ tr("识别规则") }}</span>
                   </router-link>
                 </li>
                 <li v-if="isAdmin">

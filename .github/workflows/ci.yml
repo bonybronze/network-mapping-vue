@@ -32,6 +32,7 @@ jobs:
           pnpm test:targets
           pnpm test:os
           pnpm test:web
+          pnpm test:product-rules
           pnpm build
           test -f dist/index.html && test -f dist/login.html && test -f dist/search.html && test -f dist/asset.html && test -d dist/assets
       - name: Save frontend build
