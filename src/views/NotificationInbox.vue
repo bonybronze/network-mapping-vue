@@ -18,6 +18,7 @@ const loading = ref(false), failed = ref(false), busy = ref(false)
 const category = ref(''), unreadOnly = ref(false)
 const prefsDialog = ref(null), prefsDraft = ref({ ...prefs.value }), prefsSaving = ref(false)
 let browsingHistory = false
+let pendingRefresh = false
 let sequence = 0, controller = null, disposed = false
 
 function notify(type, title, description = '') {
@@ -52,8 +53,17 @@ async function loadList(append = false) {
   }
 }
 
+async function flushPendingRefresh() {
+  if (disposed || browsingHistory) { pendingRefresh = false; return }
+  if (busy.value || !pendingRefresh) return
+  pendingRefresh = false
+  await loadList()
+}
+
 useResourceEvents('/api/inbox/events', () => {
-  if (!busy.value && !browsingHistory) return loadList()
+  if (disposed || browsingHistory) return
+  pendingRefresh = true
+  return flushPendingRefresh()
 })
 
 watch([category, unreadOnly], () => loadList())
@@ -70,7 +80,7 @@ async function openItem(item) {
     }
     if (item.link) router.push(item.link)
   } catch (error) { notify('error', tr("标记已读失败"), errorText(error)) }
-  finally { busy.value = false }
+  finally { busy.value = false; await flushPendingRefresh() }
 }
 
 async function removeItem(item) {
@@ -80,7 +90,7 @@ async function removeItem(item) {
     await dismiss(item.id)
     items.value = items.value.filter(value => value.id !== item.id)
   } catch (error) { notify('error', tr("删除失败"), errorText(error)) }
-  finally { busy.value = false }
+  finally { busy.value = false; await flushPendingRefresh() }
 }
 
 async function readAll() {
@@ -95,7 +105,7 @@ async function readAll() {
     if (unreadOnly.value) await loadList()
     notify('success', tr("已全部标记为已读"))
   } catch (error) { notify('error', tr("标记已读失败"), errorText(error)) }
-  finally { busy.value = false }
+  finally { busy.value = false; await flushPendingRefresh() }
 }
 
 function openPrefs() {
@@ -119,6 +129,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  pendingRefresh = false
   ++sequence
   controller?.abort()
 })
