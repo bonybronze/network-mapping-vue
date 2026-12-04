@@ -16,7 +16,7 @@ const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration
 function page(access = null) {
   const requests = []
   const state = localizedVm(`${source}\n;({scanProfile, targetInput, port, scanSettingsLoading,
-    targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices,
+    targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices,
     serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled})`, {
     ...services, ...targets, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
@@ -48,7 +48,7 @@ test('TCP preview and creation retain automatic identification with advanced par
   }
 })
 
-test('UDP preview and creation select the full transport protocol set automatically', async () => {
+test('UDP preview and creation keep the default protocol set', async () => {
   const p = page()
   p.scanProfile.value = 'udp_inventory'
   await nextTick()
@@ -60,6 +60,27 @@ test('UDP preview and creation select the full transport protocol set automatica
     assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet'])
     assert.deepEqual(payload.service_probe_options, {})
   }
+})
+
+test('UDP preview and creation send the chosen protocols and reject an empty selection', async () => {
+  const p = page()
+  p.scanProfile.value = 'udp_inventory'
+  await nextTick()
+  p.port.value = '123,3478'
+  p.selectedUdpServices.value = []
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), false)
+  assert.equal(p.requests.length, 0)
+
+  p.selectedUdpServices.value = ['ntp', 'stun']
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests.length, 2)
+  for (const {payload} of p.requests) {
+    assert.deepEqual(payload.required_services, ['ntp', 'stun'])
+    assert.equal(payload.port, '123,3478')
+  }
+  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet'])
 })
 
 test('a scoped form starts clean and clears its dirty flag after a successful submission', async () => {

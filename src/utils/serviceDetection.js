@@ -11,9 +11,11 @@ export const nativeServices = [
   { value: 'mqtts', label: 'MQTTS' }
 ]
 export const udpServices = [
-  { value: 'dns_udp', label: 'DNS UDP' },
-  { value: 'enip_udp', label: 'EtherNet/IP UDP' },
-  { value: 'bacnet', label: 'BACnet/IP' }
+  { value: 'dns_udp', label: 'DNS UDP', port: 53 },
+  { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818 },
+  { value: 'bacnet', label: 'BACnet/IP', port: 47808 },
+  { value: 'ntp', label: 'NTP', port: 123, optIn: true },
+  { value: 'stun', label: 'STUN', port: 3478, optIn: true }
 ]
 // Retired passive-UDP protocols; kept only so historical results and old
 // scanner capabilities still render a friendly label.
@@ -23,7 +25,7 @@ const retiredPassiveServices = [
 ]
 const protocols = [...nativeServices, ...udpServices, ...retiredPassiveServices]
 export function automaticServiceRequirements(profile) {
-  if (profile === 'udp_inventory') return udpServices.map(service => service.value)
+  if (profile === 'udp_inventory') return udpServices.filter(service => !service.optIn).map(service => service.value)
   return []
 }
 

@@ -8,7 +8,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import { DEFAULT_SCAN_PORTS } from '@/utils/scanDefaults'
 import { parseScanTargets, targetTypeLabel } from '@/utils/scanTargets'
-import { automaticServiceRequirements, automaticProbeOptions, supportsRequiredServices } from '@/utils/serviceDetection'
+import { automaticServiceRequirements, automaticProbeOptions, supportsRequiredServices, udpServices } from '@/utils/serviceDetection'
 import { routingLocation, routingReason } from '@/utils/scanRouting'
 
 const access = inject('access')
@@ -59,7 +59,9 @@ const scannersLoading = ref(false)
 const placement = ref(null)
 const placementLoading = ref(false)
 let placementRequest = 0
-const requiredServices = computed(() => automaticServiceRequirements(scanProfile.value))
+const defaultUdpServices = automaticServiceRequirements('udp_inventory')
+const selectedUdpServices = ref([...defaultUdpServices])
+const requiredServices = computed(() => scanProfile.value === 'udp_inventory' ? selectedUdpServices.value : [])
 const probeServerName=ref('')
 const dohPath=ref('/dns-query')
 const probeCaPem=ref('')
@@ -190,6 +192,10 @@ const hasUnsavedChanges = computed(() => (
   || dispatchMode.value !== defaultDispatch.value
   || scannerIds.value.length > 0
   || Object.keys(serviceProbeOptions.value).length > 0
+  || (scanProfile.value === 'udp_inventory' && (
+    selectedUdpServices.value.length !== defaultUdpServices.length
+    || defaultUdpServices.some(service => !selectedUdpServices.value.includes(service))
+  ))
   || scanProfile.value !== effectiveDefaultProfile.value
   || webContentOverride.value === false
   || dnsResolverMode.value !== 'system'
@@ -221,6 +227,7 @@ function resetForm() {
   modbusUnitId.value=1
   s7Tsap.value=258
   mqttVersion.value=4
+  selectedUdpServices.value = [...defaultUdpServices]
   scanProfile.value = effectiveDefaultProfile.value
   webContentEnabled.value = true
   dnsResolverMode.value = 'system'
@@ -297,6 +304,10 @@ function showAlert(type, title, description = '', timeout = 5000) {
 watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions], () => { placement.value = null; placementRequest++ })
 async function previewPlacement() {
   if(scanProfile.value==='udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写 UDP 端口"));return}
+  if (scanProfile.value === 'udp_inventory' && requiredServices.value.length === 0) {
+    showAlert('warning', tr("请至少选择一种 UDP 协议"))
+    return
+  }
   const targets = targetValidation.value
   if (!targets.valid || targets.targets.length > 100) { showAlert('warning', tr("请先填写有效目标"), tr("分配预览支持最多 100 个明确目标。")); return }
   const request = ++placementRequest
@@ -325,6 +336,10 @@ async function submitTask() {
     return false
   }
   if (scanProfile.value === 'udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写端口"));return false}
+  if (scanProfile.value === 'udp_inventory' && requiredServices.value.length === 0) {
+    showAlert('warning', tr("请至少选择一种 UDP 协议"))
+    return false
+  }
   if (scanRequiresPort.value && port.value && !portInputRef.value?.reportValidity()) return false
   if (dispatchMode.value === 'selected' && scannerIds.value.length === 0) {
     showAlert('warning', tr("请选择扫描器"), tr("指定扫描器模式至少需要选择一台扫描器。"))
@@ -510,8 +525,16 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                 </p>
               </fieldset>
               <fieldset v-if="['service_inventory', 'vulnerability_scan', 'udp_inventory'].includes(scanProfile)" class="fieldset mt-3 rounded-lg bg-base-200/50 p-3">
-                <legend class="fieldset-legend">{{ tr("自动服务识别") }}</legend>
-                <p v-if="scanProfile === 'udp_inventory'" class="text-xs opacity-60">{{ tr("自动尝试 DNS、EtherNet/IP 和 BACnet/IP（仅 IPv4），无需选择协议。请填写最多 32 个明确的 UDP 端口；仅确认匹配响应，超时不标记端口开放或关闭。") }}</p>
+                <legend class="fieldset-legend">{{ scanProfile === 'udp_inventory' ? tr("UDP 协议") : tr("自动服务识别") }}</legend>
+                <template v-if="scanProfile === 'udp_inventory'">
+                  <div class="flex flex-wrap gap-x-4 gap-y-2">
+                    <label v-for="service in udpServices" :key="service.value" class="label cursor-pointer justify-start gap-2">
+                      <input v-model="selectedUdpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
+                      <span class="text-sm">{{ service.label }} · {{ service.port }}</span>
+                    </label>
+                  </div>
+                  <p class="text-xs opacity-60">{{ tr("所选协议会尝试每个填写的 UDP 端口。BACnet/IP 仅用于 IPv4。超时不标记端口状态。") }}</p>
+                </template>
                 <template v-else>
                   <p class="text-xs opacity-60">{{ tr("自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。") }}</p>
                   <label class="label mt-2 cursor-pointer justify-start gap-2">

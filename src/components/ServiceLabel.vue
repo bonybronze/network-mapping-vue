@@ -23,6 +23,13 @@ const evidence = computed(() => nativeEvidence(props.data))
         <p v-else-if="item.module === 'dns_udp'">{{ tr("DNS UDP 响应码：") }}{{ item.result.response_code }}{{ tr("；事务及来源已校验。") }}</p>
         <p v-else-if="item.module === 'enip_udp'">EtherNet/IP UDP · Vendor {{ item.result.vendor_id }} · {{ item.result.product_name }}</p>
         <p v-else-if="item.module === 'bacnet'">BACnet/IP · Device {{ item.result.device_instance }} · Vendor {{ item.result.vendor_id }}{{ tr("；按来源及接收窗口关联。") }}</p>
+        <p v-else-if="item.module === 'ntp'">
+          NTP v{{ item.result.version }} · {{ tr("层级") }} {{ item.result.stratum }}
+          <span v-if="item.result.kiss_of_death"> · Kiss-o’-Death</span>
+        </p>
+        <p v-else-if="item.module === 'stun'">
+          STUN Binding · {{ item.result.class === 'success' ? tr("成功") : tr("响应码：") + item.result.error_code }}
+        </p>
         <p v-else-if="item.module === 'dns'">{{ tr("DNS TCP 响应码：") }}{{ item.result.response_code }}{{ tr("；响应已通过请求关联校验。") }}</p>
         <p v-else-if="item.module === 'dot'">{{ tr("DNS over TLS 响应码：") }}{{ item.result.response_code }}{{ tr("；已验证证书及 DNS 响应。") }}</p>
         <p v-else-if="item.module === 'doh'">DNS over HTTPS · {{ item.result.path }}{{ tr("；响应码：") }}{{ item.result.dns?.response_code }}{{ tr("；已验证证书及 DNS 响应。") }}</p>
@@ -35,7 +42,7 @@ const evidence = computed(() => nativeEvidence(props.data))
       </template>
     </div>
   </details>
-  <span v-else-if="['dns', 'vnc', 'dot', 'doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
+  <span v-else-if="['dns', 'vnc', 'dot', 'doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
   <span v-else>{{ serviceLabel(service) }}</span>
   <ServiceProducts
     v-if="products.length || identification?.jarm?.fingerprint"
