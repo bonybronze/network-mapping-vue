@@ -192,3 +192,31 @@ test('snapshot subscribers consume data directly and use GET only on transport f
   observer.stop()
   assert.equal(timers.tasks.size, 0)
 })
+
+test('multipart snapshots stop fallback only after the complete window arrives', async () => {
+  const { options, network, timers } = setup({ fallbackMs: 5000 })
+  const observer = createResourceObserver('/api/data/system-resource-history/events?range=30m', {
+    ...options, snapshotReady: frame => frame.complete, refreshOnDisconnect: true,
+  })
+  let queries = 0
+  observer.subscribe(() => { queries++ }, () => {})
+  await flush()
+  network.send('ready')
+  network.send('snapshot', { complete: false })
+  await flush()
+  assert.equal(queries, 0)
+  network.close()
+  await flush()
+  assert.equal(queries, 1)
+  await timers.advance(1000)
+  network.send('ready')
+  network.send('snapshot', { complete: false })
+  await flush()
+  await timers.advance(4000)
+  assert.equal(queries, 2)
+  network.send('snapshot', { complete: true })
+  await flush()
+  await timers.advance(15000)
+  assert.equal(queries, 2)
+  observer.stop()
+})

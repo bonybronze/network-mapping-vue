@@ -158,6 +158,8 @@ Nuclei 结果只展示结构化字段；引用链接使用 `rel="noopener norefe
 
 对带操作/前台读取的页面，传入 `{ busy: () => busy.value || loading.value }`；忙碌时暂存一次失效，状态恢复后补查，切换资源和卸载会取消待刷新。它不修改编辑草稿。仪表盘通过 `{ snapshot: value => ... }` 直接应用系统资源快照，普通 `refresh` 仅用于断线降级或重新同步。已有采样器决定系统快照频率，页面无需另设周期请求。
 
+资源和数据库容量趋势通过 `useRollingHistory` 订阅已应用的滚动范围和粒度，收齐快照或增量分帧后更新图表。切换已应用条件会释放旧连接并取消旧请求。固定自定义范围执行一次 GET。流不可用时以相同条件降级查询，收到新窗口后恢复推送。数据库趋势根据当前窗口更新可选表和索引，并保留仍有效的选择。
+
 底层 `utils/resourceEvents.js` 统一处理流解析、凭据部署地址、心跳超时、重连、可见性和降级；不要在页面同时保留周期轮询。查询函数仍需保留卸载检查、请求取消或版本号保护，防止路由变化后的旧响应覆盖新数据。任务详情使用 `settleDelays` 做事件后有限次数的索引补查，其他资源默认无需补查定时器。现有 daisyUI 组件承担加载、错误与权限展示。
 
 验证：`npm run test:resource-events`、`npm run test:reports`、`npm run test:web`、`npm run test:inbox` 和 `npm run build`。

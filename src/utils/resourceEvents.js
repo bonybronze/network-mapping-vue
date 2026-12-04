@@ -50,6 +50,7 @@ export function createResourceObserver(path, {
   fetcher = globalThis.fetch, resolveUrl = apiUrl, prepare = loadFrontendDeployment,
   unauthorized = handleUnauthorized, timers = globalThis,
   visibility = globalThis.document, random = Math.random, fallbackMs = 30000, settleDelays = [], maxEventBytes = 1048576,
+  snapshotReady, refreshOnDisconnect = false,
 } = {}) {
   const subscribers = new Set()
   let controller, reconnectTimer, fallbackTimer, watchdog, batchTimer
@@ -92,9 +93,14 @@ export function createResourceObserver(path, {
     if (name === 'snapshot') {
       lastSnapshot = JSON.parse(data)
       for (const subscriber of subscribers) subscriber.snapshot?.(lastSnapshot)
+      if (snapshotReady?.(lastSnapshot)) {
+        connected = true
+        failures = 0
+        stopFallback()
+      }
       return
     }
-    if (name === 'ready') {
+    if (name === 'ready' && !snapshotReady) {
       connected = true; failures = 0; stopFallback(); invalidate(true); settle()
     } else if (name === 'changed' || name === 'resync_required') { invalidate(); settle() }
   }
@@ -140,6 +146,7 @@ export function createResourceObserver(path, {
     } catch {
       if (stopped || terminal || visibility?.hidden || current !== generation) return
       connected = false; failures += 1
+      if (refreshOnDisconnect && failures === 1) dispatch()
       fallback()
       reconnectTimer = timers.setTimeout(connect, Math.max(retryAfter, Math.min(30000, 1000 * 2 ** Math.min(failures - 1, 5)) * (0.75 + random() * 0.5)))
     } finally { if (current === generation) timers.clearTimeout(watchdog) }
