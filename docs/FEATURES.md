@@ -153,11 +153,15 @@ CSV 导出同步包含系统字段、状态、置信度、判断对象、证据�
 
 ## 扩展服务协议识别
 
-IP/CIDR 的“服务识别”与“全部”可选 DNS TCP、DoT、DoH、VNC、Modbus TCP、EtherNet/IP、经典 S7comm、OPC UA、MQTT/MQTTS。按协议展示 TLS 服务名/DoH 路径/公开 CA、Unit ID、TSAP 或 MQTT 版本；沿用现有 daisyUI 控件和样式。
+IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH、VNC、Modbus TCP、EtherNet/IP、经典 S7comm、OPC UA、MQTT/MQTTS。按协议展示 TLS 服务名、DoH 路径、公开 CA、Unit ID、TSAP 或 MQTT 版本。
+
+在「服务识别 → 指定 TCP 协议」可勾选 LDAP、LDAPS、AMQP 或 AMQPS。勾选后仅识别所选协议，填写明确的端口，例如 LDAPS 的 `636` 或 AMQPS 的 `5671`。TLS 协议可在高级识别参数中填写服务名和公开 CA。选择合适的扫描节点后，可先预览分配再创建任务。
 
 在创建页选择「UDP 服务识别」。默认勾选 DNS、EtherNet/IP 和 BACnet/IP（仅 IPv4）。要只识别 NTP 或 STUN，可改为仅勾选该协议并填写常用端口 `123` 或 `3478`。自定义端口可直接填写，每个所选协议都会尝试每个指定的端口。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
 
 节点筛选、预览和服务端领取同时校验协议及 `max_service_probes`。搜索、任务和资产共享 daisyUI 服务徽标及证据详情。NTP 显示协议版本和层级，STUN 显示 Binding 响应结果，资产历史请求带传输协议，表格键区分 TCP 与 UDP。
+
+Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = opensearch` 搜索。
 
 配套升级要求 IPC 3 Worker 和新的服务端协议端点投影；旧部署须停服重建。准确协议子集、任务 JSON、限制和回滚步骤见[服务协议识别与部署](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md)。当前未完成真实设备或线上发布验收。
 

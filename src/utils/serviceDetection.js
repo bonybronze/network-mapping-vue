@@ -1,3 +1,10 @@
+export const tcpInventoryServices = [
+  { value: 'ldap', label: 'LDAP', port: 389 },
+  { value: 'ldaps', label: 'LDAPS', port: 636, tls: true },
+  { value: 'amqp', label: 'AMQP', port: 5672 },
+  { value: 'amqps', label: 'AMQPS', port: 5671, tls: true }
+]
+
 export const nativeServices = [
   { value: 'dns', label: 'DNS TCP' },
   { value: 'vnc', label: 'VNC' },
@@ -8,7 +15,8 @@ export const nativeServices = [
   { value: 's7', label: 'S7' },
   { value: 'opcua', label: 'OPC UA TCP' },
   { value: 'mqtt', label: 'MQTT' },
-  { value: 'mqtts', label: 'MQTTS' }
+  { value: 'mqtts', label: 'MQTTS' },
+  ...tcpInventoryServices
 ]
 export const udpServices = [
   { value: 'dns_udp', label: 'DNS UDP', port: 53 },

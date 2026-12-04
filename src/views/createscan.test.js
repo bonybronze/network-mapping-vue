@@ -16,7 +16,7 @@ const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration
 function page(access = null) {
   const requests = []
   const state = localizedVm(`${source}\n;({scanProfile, targetInput, port, scanSettingsLoading,
-    targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices,
+    targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices, selectedTcpServices,
     serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled})`, {
     ...services, ...targets, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
@@ -46,6 +46,29 @@ test('TCP preview and creation retain automatic identification with advanced par
     assert.deepEqual(payload.required_services, [])
     assert.deepEqual(payload.service_probe_options, {server_name: 'probe.internal', modbus_unit_id: 7})
   }
+})
+
+test('explicit TCP inventory requires ports and sends only applicable options', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  await nextTick()
+  p.selectedTcpServices.value = ['ldaps', 'amqp']
+  p.probeServerName.value = 'probe.internal'
+  p.modbusUnitId.value = 7
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), false)
+  assert.equal(p.requests.length, 0)
+  p.port.value = '636,5672'
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), true)
+  for (const { payload } of p.requests) {
+    assert.equal(payload.scan_profile, 'service_inventory')
+    assert.equal(payload.port, '636,5672')
+    assert.deepEqual(payload.required_services, ['ldaps', 'amqp'])
+    assert.deepEqual(payload.service_probe_options, { server_name: 'probe.internal' })
+  }
+  assert.equal(p.requests.length, 2)
+  assert.equal(p.selectedTcpServices.value.length, 0)
 })
 
 test('UDP preview and creation keep the default protocol set', async () => {

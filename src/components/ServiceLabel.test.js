@@ -23,6 +23,8 @@ test('native service labels keep protocol evidence escaped and do not infer logi
       ['enip','enip_udp',{vendor_id:1,product_name:'<script>alert(1)</script>'},/EtherNet\/IP UDP/],
       ['ntp','ntp',{version:4,stratum:0,kiss_of_death:true},/Kiss-o’-Death/],
       ['stun','stun',{class:'error',error_code:401},/STUN Binding.*401/],
+      ['ldaps','ldaps',{result_code:50},/Root DSE.*50/],
+      ['amqp','amqp',{protocol_version:'0-9-1'},/AMQP 0-9-1.*Connection\.Start/],
       ['opcua_pubsub','opcua_pubsub',{confirmation:'uadp_variant_keyframe'},/不代表源端口开放/]
     ]) {const rendered=await renderToString(createSSRApp(component,{service,data:{schema_version:2,evidence:[{module,result}]}}));assert.match(rendered,pattern);assert.equal(rendered.includes('<script>'),false)}
     for (const [payload, escaped] of [

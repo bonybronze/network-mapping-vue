@@ -8,7 +8,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import { DEFAULT_SCAN_PORTS } from '@/utils/scanDefaults'
 import { parseScanTargets, targetTypeLabel } from '@/utils/scanTargets'
-import { automaticServiceRequirements, automaticProbeOptions, supportsRequiredServices, udpServices } from '@/utils/serviceDetection'
+import { automaticServiceRequirements, automaticProbeOptions, supportsRequiredServices, tcpInventoryServices, udpServices } from '@/utils/serviceDetection'
 import { routingLocation, routingReason } from '@/utils/scanRouting'
 
 const access = inject('access')
@@ -61,17 +61,32 @@ const placementLoading = ref(false)
 let placementRequest = 0
 const defaultUdpServices = automaticServiceRequirements('udp_inventory')
 const selectedUdpServices = ref([...defaultUdpServices])
-const requiredServices = computed(() => scanProfile.value === 'udp_inventory' ? selectedUdpServices.value : [])
+const selectedTcpServices = ref([])
+const explicitTcpInventory = computed(() => scanProfile.value === 'service_inventory'
+  && !isDnsTask.value && selectedTcpServices.value.length > 0)
+const explicitTcpTls = computed(() => tcpInventoryServices.some(item => item.tls
+  && selectedTcpServices.value.includes(item.value)))
+const requiredServices = computed(() => {
+  if (scanProfile.value === 'udp_inventory') return selectedUdpServices.value
+  return explicitTcpInventory.value ? selectedTcpServices.value : []
+})
 const probeServerName=ref('')
 const dohPath=ref('/dns-query')
 const probeCaPem=ref('')
 const modbusUnitId=ref(1)
 const s7Tsap=ref(258)
 const mqttVersion=ref(4)
-const serviceProbeOptions = computed(() => isDnsTask.value ? {} : automaticProbeOptions(scanProfile.value, {
-  serverName: probeServerName.value, caPem: probeCaPem.value, dohPath: dohPath.value,
-  modbusUnitId: modbusUnitId.value, s7Tsap: s7Tsap.value, mqttVersion: mqttVersion.value
-}))
+const serviceProbeOptions = computed(() => {
+  if (isDnsTask.value) return {}
+  const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
+  if (explicitTcpInventory.value) {
+    return explicitTcpTls.value ? automaticProbeOptions(scanProfile.value, tls) : {}
+  }
+  return automaticProbeOptions(scanProfile.value, {
+    ...tls, dohPath: dohPath.value, modbusUnitId: modbusUnitId.value,
+    s7Tsap: s7Tsap.value, mqttVersion: mqttVersion.value
+  })
+})
 const scanProfile = ref('vulnerability_scan')
 const webContentEnabled = ref(true)
 const dnsResolverMode = ref('system')
@@ -117,7 +132,9 @@ const selectedScanProfileDescription = computed(() => (
 ))
 const scanRequiresPort = computed(() => scanProfile.value !== 'dns_records')
 const webContentOverride = computed(() => (
-  ['service_inventory', 'vulnerability_scan'].includes(scanProfile.value) ? webContentEnabled.value : undefined
+  !explicitTcpInventory.value && ['service_inventory', 'vulnerability_scan'].includes(scanProfile.value)
+    ? webContentEnabled.value
+    : undefined
 ))
 const selectedDnsResolvers = computed(() => {
   if (dnsResolverMode.value === 'preset') {
@@ -192,6 +209,7 @@ const hasUnsavedChanges = computed(() => (
   || dispatchMode.value !== defaultDispatch.value
   || scannerIds.value.length > 0
   || Object.keys(serviceProbeOptions.value).length > 0
+  || explicitTcpInventory.value
   || (scanProfile.value === 'udp_inventory' && (
     selectedUdpServices.value.length !== defaultUdpServices.length
     || defaultUdpServices.some(service => !selectedUdpServices.value.includes(service))
@@ -228,6 +246,7 @@ function resetForm() {
   s7Tsap.value=258
   mqttVersion.value=4
   selectedUdpServices.value = [...defaultUdpServices]
+  selectedTcpServices.value = []
   scanProfile.value = effectiveDefaultProfile.value
   webContentEnabled.value = true
   dnsResolverMode.value = 'system'
@@ -304,6 +323,10 @@ function showAlert(type, title, description = '', timeout = 5000) {
 watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions], () => { placement.value = null; placementRequest++ })
 async function previewPlacement() {
   if(scanProfile.value==='udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写 UDP 端口"));return}
+  if (explicitTcpInventory.value && !port.value.trim()) {
+    showAlert('warning', tr("请填写明确的 TCP 端口"))
+    return
+  }
   if (scanProfile.value === 'udp_inventory' && requiredServices.value.length === 0) {
     showAlert('warning', tr("请至少选择一种 UDP 协议"))
     return
@@ -336,6 +359,10 @@ async function submitTask() {
     return false
   }
   if (scanProfile.value === 'udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写端口"));return false}
+  if (explicitTcpInventory.value && !port.value.trim()) {
+    showAlert('warning', tr("请填写明确的 TCP 端口"))
+    return false
+  }
   if (scanProfile.value === 'udp_inventory' && requiredServices.value.length === 0) {
     showAlert('warning', tr("请至少选择一种 UDP 协议"))
     return false
@@ -525,7 +552,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                 </p>
               </fieldset>
               <fieldset v-if="['service_inventory', 'vulnerability_scan', 'udp_inventory'].includes(scanProfile)" class="fieldset mt-3 rounded-lg bg-base-200/50 p-3">
-                <legend class="fieldset-legend">{{ scanProfile === 'udp_inventory' ? tr("UDP 协议") : tr("自动服务识别") }}</legend>
+                <legend class="fieldset-legend">{{ scanProfile === 'udp_inventory' ? tr("UDP 协议") : tr("TCP 服务识别") }}</legend>
                 <template v-if="scanProfile === 'udp_inventory'">
                   <div class="flex flex-wrap gap-x-4 gap-y-2">
                     <label v-for="service in udpServices" :key="service.value" class="label cursor-pointer justify-start gap-2">
@@ -536,26 +563,38 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                   <p class="text-xs opacity-60">{{ tr("所选协议会尝试每个填写的 UDP 端口。BACnet/IP 仅用于 IPv4。超时不标记端口状态。") }}</p>
                 </template>
                 <template v-else>
-                  <p class="text-xs opacity-60">{{ tr("自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。") }}</p>
-                  <label class="label mt-2 cursor-pointer justify-start gap-2">
+                  <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("未指定协议时按节点策略自动识别。非标准端口的覆盖受探测预算限制。") }}</p>
+                  <details v-if="scanProfile === 'service_inventory' && !isDnsTask" class="collapse collapse-arrow rounded-lg bg-base-100">
+                    <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 TCP 协议（可选）") }}</summary>
+                    <div class="collapse-content">
+                      <div class="flex flex-wrap gap-x-4 gap-y-2">
+                        <label v-for="service in tcpInventoryServices" :key="service.value" class="label cursor-pointer justify-start gap-2">
+                          <input v-model="selectedTcpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
+                          <span class="text-sm">{{ service.label }} · {{ service.port }}</span>
+                        </label>
+                      </div>
+                      <p class="mt-2 text-xs opacity-60">{{ tr("勾选后仅识别所选协议，请填写最多 32 个明确的 TCP 端口。") }}</p>
+                    </div>
+                  </details>
+                  <label v-if="!explicitTcpInventory" class="label mt-2 cursor-pointer justify-start gap-2">
                     <input v-model="webContentEnabled" type="checkbox" class="checkbox checkbox-sm" />
                     <span class="text-sm">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
                   </label>
-                  <p class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
-                  <details class="collapse collapse-arrow rounded-lg bg-base-100">
+                  <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
+                  <details v-if="!explicitTcpInventory || explicitTcpTls" class="collapse collapse-arrow rounded-lg bg-base-100">
                     <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
                     <div class="collapse-content">
                       <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于 DoT、DoH 和 MQTTS 的证书校验；连接仍固定到目标 IP。") }}</span></label>
-                        <label class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
+                        <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
+                        <label v-if="!explicitTcpInventory" class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
                         <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
                       </div>
-                      <div class="grid gap-3 sm:grid-cols-3">
+                      <div v-if="!explicitTcpInventory" class="grid gap-3 sm:grid-cols-3">
                         <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
                         <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
                         <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
                       </div>
-                      <p class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
+                      <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
                     </div>
                   </details>
                 </template>
