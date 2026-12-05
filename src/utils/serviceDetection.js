@@ -29,7 +29,8 @@ export const udpServices = [
   { value: 'snmp', label: 'SNMPv3', port: 161 },
   { value: 'coap', label: 'CoAP', port: 5683 },
   { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111 },
-  { value: 'sql_browser', label: 'SQL Browser', port: 1434 }
+  { value: 'sql_browser', label: 'SQL Browser', port: 1434 },
+  { value: 'http3', label: 'HTTP/3', port: 443 }
 ]
 // Retired passive-UDP protocols; kept only so historical results and old
 // scanner capabilities still render a friendly label.
@@ -44,10 +45,11 @@ export function automaticServiceRequirements(profile) {
 }
 
 export function automaticProbeOptions(profile, values = {}) {
-  if (!['service_inventory', 'vulnerability_scan'].includes(profile)) return {}
+  if (!['service_inventory', 'vulnerability_scan', 'udp_inventory'].includes(profile)) return {}
   const options = {}
   if (values.serverName?.trim()) options.server_name = values.serverName.trim()
   if (values.caPem?.trim()) options.tls_ca_pem = values.caPem.trim()
+  if (profile === 'udp_inventory') return options
   if (values.dohPath?.trim() && values.dohPath.trim() !== '/dns-query') options.doh_path = values.dohPath.trim()
   if (Number(values.modbusUnitId ?? 1) !== 1) options.modbus_unit_id = Number(values.modbusUnitId)
   if (Number(values.s7Tsap ?? 258) !== 258) options.s7_tsap = Number(values.s7Tsap)

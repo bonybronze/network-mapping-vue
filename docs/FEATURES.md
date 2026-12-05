@@ -159,7 +159,9 @@ IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH�
 
 TCP 默认自动识别 TDS、RPCbind、LDAP 和 AMQP 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 37，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
 
-在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP 和 SQL Browser 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
+在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP、SQL Browser 和 HTTP/3 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
+
+HTTP/3 证书签给域名时，在「高级识别参数」填写 TLS 服务名。内部 CA 签发的证书可追加公开 CA。支持在任意任务 UDP 端口上验证 QUIC 握手及 `h3` 协商。
 
 节点筛选、预览和服务端领取同时校验协议及 `max_service_probes`。搜索、任务和资产共享 daisyUI 服务徽标及证据详情，例如 CoAP 的响应码、TDS 的加密模式和 SQL Browser 的实例数。资产历史请求带传输协议，表格键区分 TCP 与 UDP。
 

@@ -29,6 +29,7 @@ test('native service labels keep protocol evidence escaped and do not infer logi
       ['rpcbind','rpcbind',{rpcbind_version:4},/RPCbind v4.*NULL/],
       ['rpcbind','rpcbind_udp',{rpcbind_version:4},/RPCbind v4.*NULL/],
       ['sql_browser','sql_browser',{instance_count:2},/SQL Browser.*2/],
+      ['http3','http3',{alpn:'h3',certificate_verified:true},/HTTP\/3 · QUIC · ALPN h3/],
       ['ldaps','ldaps',{result_code:50},/Root DSE.*50/],
       ['amqp','amqp',{protocol_version:'0-9-1'},/AMQP 0-9-1.*Connection\.Start/],
       ['opcua_pubsub','opcua_pubsub',{confirmation:'uadp_variant_keyframe'},/不代表源端口开放/]

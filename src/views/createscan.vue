@@ -66,6 +66,7 @@ const explicitTcpInventory = computed(() => scanProfile.value === 'service_inven
   && !isDnsTask.value && selectedTcpServices.value.length > 0)
 const explicitTcpTls = computed(() => tcpInventoryServices.some(item => item.tls
   && selectedTcpServices.value.includes(item.value)))
+const udpHttp3 = computed(() => scanProfile.value === 'udp_inventory' && selectedUdpServices.value.includes('http3'))
 const requiredServices = computed(() => {
   if (scanProfile.value === 'udp_inventory') {
     return udpServices.filter(service => selectedUdpServices.value.includes(service.value))
@@ -82,6 +83,7 @@ const mqttVersion=ref(4)
 const serviceProbeOptions = computed(() => {
   if (isDnsTask.value) return {}
   const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
+  if (scanProfile.value === 'udp_inventory') return udpHttp3.value ? automaticProbeOptions(scanProfile.value, tls) : {}
   if (explicitTcpInventory.value) {
     return explicitTcpTls.value ? automaticProbeOptions(scanProfile.value, tls) : {}
   }
@@ -584,23 +586,24 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                     <span class="text-sm">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
                   </label>
                   <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
-                  <details v-if="!explicitTcpInventory || explicitTcpTls" class="collapse collapse-arrow rounded-lg bg-base-100">
-                    <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
-                    <div class="collapse-content">
-                      <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
-                        <label v-if="!explicitTcpInventory" class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
-                        <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
-                      </div>
-                      <div v-if="!explicitTcpInventory" class="grid gap-3 sm:grid-cols-3">
-                        <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
-                        <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
-                        <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
-                      </div>
-                      <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
-                    </div>
-                  </details>
                 </template>
+                <details v-if="udpHttp3 || (scanProfile !== 'udp_inventory' && (!explicitTcpInventory || explicitTcpTls))" class="collapse collapse-arrow rounded-lg bg-base-100">
+                  <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
+                  <div class="collapse-content">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
+                      <label v-if="scanProfile !== 'udp_inventory' && !explicitTcpInventory" class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
+                      <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
+                    </div>
+                    <div v-if="scanProfile !== 'udp_inventory' && !explicitTcpInventory" class="grid gap-3 sm:grid-cols-3">
+                      <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
+                      <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
+                      <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
+                    </div>
+                    <p v-if="udpHttp3" class="text-xs opacity-60">{{ tr("HTTP/3 仅确认 QUIC 握手和 h3 协商。证书签发给域名时请填写 TLS 服务名。") }}</p>
+                    <p v-else-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
+                  </div>
+                </details>
               </fieldset>
               <div v-if="isDnsTask" class="mt-3 rounded-lg bg-base-200/50 p-3 text-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">

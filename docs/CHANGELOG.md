@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- **HTTP/3 服务识别** UDP 任务默认包含 HTTP/3，现有 daisyUI 高级面板可填写 TLS 服务名和公开 CA。结果展示 QUIC 握手证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
 - **逐轮识别与默认配置** 控制台支持 37 探针的默认识别预算和 10 秒的默认探测超时，端点证据显示「识别未完成」。[使用说明](FEATURES.md#扩展服务协议识别)
 
 - **服务协议与证据** 在现有 daisyUI 选择区同步新增 UDP 默认候选 SNMPv3、CoAP、RPCbind、SQL Browser，以及 TCP 的 TDS 和 RPCbind，并在任务、搜索和资产中显示协议证据。[使用说明](FEATURES.md#扩展服务协议识别)
