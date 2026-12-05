@@ -454,6 +454,7 @@ onMounted(() => loadUsers({ page: 1 }))
     <form class="modal-box w-[calc(100vw-2rem)] max-w-lg" @submit.prevent="createUser">
       <h3 class="text-lg font-semibold">{{ tr("创建用户") }}</h3>
       <p class="mt-1 text-xs opacity-60">{{ tr("用户名删除后不能复用；密码只在创建时提交，不会返回前端。") }}</p>
+      <p class="mt-1 text-xs opacity-60">{{ tr('新用户默认获得所选角色的全部可授予权限。') }}</p>
       <div class="mt-5 grid gap-4">
         <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("用户名") }}</label></legend><input :id="`${formFieldId}-1`" v-model="createForm.username" class="input input-bordered w-full" maxlength="64" autocomplete="off" required /></fieldset>
         <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("邮箱") }}</label></legend><input :id="`${formFieldId}-2`" v-model="createForm.email" type="email" class="input input-bordered w-full" maxlength="320" :placeholder="tr(&quot;可选&quot;)" /></fieldset>

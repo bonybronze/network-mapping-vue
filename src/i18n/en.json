@@ -5352,5 +5352,9 @@
   "按已发布版本 v{0} 执行：{1}。已有草稿不会参与本次更新。": "Run with published version v{0}: {1}. Draft changes are excluded.",
   "新增 {0} 条、修改 {1} 条、移除 {2} 条。应用方式：{3}。": "{0} added, {1} changed, {2} removed. Scope: {3}.",
   "规则已发布，应用范围已按所选方式安排": "Rules published with the selected scope",
-  "存量更新任务已创建": "Existing-result update scheduled"
+  "存量更新任务已创建": "Existing-result update scheduled",
+  "未选择扫描器时，可使用所有有权访问的扫描器。": "When no scanners are selected, all accessible scanners are available.",
+  "CIDR 和域名均留空时不限目标。扫描模式和端口范围留空、配额填 0 时，对应项目不限。": "Leave both CIDRs and domains blank for unrestricted targets. Leave scan modes or port ranges blank or set a quota to 0 to remove the corresponding limit.",
+  "留空时允许所有审计类别。": "Leave blank to allow all audit categories.",
+  "新用户默认获得所选角色的全部可授予权限。": "New users receive all permissions available to the selected role by default."
 }

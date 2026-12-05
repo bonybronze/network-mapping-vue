@@ -50,6 +50,7 @@ async function open(target) {
     if (user.value !== target || !dialog.value.open) return
     const { role, version, policy } = access.data.data
     scanners.value = nodes.data.data || []
+    const canCreateScan = policy?.permissions.includes('create_scan')
     form.value = {
       role, version, legacy: policy === null, reason: '',
       permissions: [...(policy?.permissions || [])],
@@ -58,12 +59,12 @@ async function open(target) {
       domains: (policy?.domains || []).join('\n'),
       profiles: (policy?.profiles || []).join('\n'),
       auditCategories: (policy?.audit_categories || []).join('\n'),
-      maxPriority: policy?.max_priority ?? 0,
-      maxTargets: policy?.max_targets || 256,
-      maxPorts: policy?.max_ports || 100,
+      maxPriority: canCreateScan ? policy.max_priority : 4,
+      maxTargets: policy?.max_targets ?? 0,
+      maxPorts: policy?.max_ports ?? 0,
       portRanges: (policy?.port_ranges || []).join(", "),
-      maxActive: policy?.max_active_tasks || 5,
-      tasksPerDay: policy?.tasks_per_day || 25,
+      maxActive: policy?.max_active_tasks ?? 0,
+      tasksPerDay: policy?.tasks_per_day ?? 0,
       expiresAt: policy?.expires_at || '',
     }
   } catch (failure) {
@@ -144,6 +145,7 @@ defineExpose({ open })
         </fieldset>
         <fieldset v-if="form.role !== 4" class="fieldset">
           <legend class="fieldset-legend">{{ tr('授权扫描器') }}</legend>
+          <p v-if="withScan" class="text-xs opacity-60">{{ tr('未选择扫描器时，可使用所有有权访问的扫描器。') }}</p>
           <div class="grid max-h-36 gap-2 overflow-auto sm:grid-cols-2">
             <label v-for="node in scanners" :key="node.scanner_id" class="label min-w-0">
               <input v-model="form.scanners" type="checkbox" class="checkbox checkbox-sm" :value="node.scanner_id" />
@@ -152,17 +154,18 @@ defineExpose({ open })
           </div>
         </fieldset>
         <div v-if="withScan" class="grid gap-2 sm:grid-cols-2">
+          <p class="text-xs opacity-60 sm:col-span-2">{{ tr('CIDR 和域名均留空时不限目标。扫描模式和端口范围留空、配额填 0 时，对应项目不限。') }}</p>
           <label class="fieldset"><span class="fieldset-legend">{{ tr('授权 CIDR') }}</span><textarea v-model="form.targetCidrs" class="textarea textarea-bordered w-full font-mono" placeholder="192.0.2.0/24"></textarea></label>
           <label class="fieldset"><span class="fieldset-legend">{{ tr('授权域名') }}</span><textarea v-model="form.domains" class="textarea textarea-bordered w-full font-mono" placeholder="example.org"></textarea></label>
-          <label class="fieldset sm:col-span-2"><span class="fieldset-legend">{{ tr('授权扫描模式') }}</span><input v-model="form.profiles" class="input input-bordered w-full font-mono" placeholder="port_only, dns_records" required /></label>
+          <label class="fieldset sm:col-span-2"><span class="fieldset-legend">{{ tr('授权扫描模式') }}</span><input v-model="form.profiles" class="input input-bordered w-full font-mono" placeholder="port_only, dns_records" /></label>
           <label class="fieldset"><span class="fieldset-legend">{{ tr('最高优先级') }}</span><input v-model.number="form.maxPriority" class="input input-bordered w-full" type="number" min="0" max="4" required /></label>
-          <label class="fieldset"><span class="fieldset-legend">{{ tr('每任务最多目标数') }}</span><input v-model.number="form.maxTargets" class="input input-bordered w-full" type="number" min="1" max="65536" required /></label>
-          <label class="fieldset sm:col-span-2"><span class="fieldset-legend">{{ tr('授权端口范围') }}</span><input v-model="form.portRanges" class="input input-bordered w-full font-mono" placeholder="53, 80, 443, 8000-8010" required /></label>
-          <label class="fieldset"><span class="fieldset-legend">{{ tr('每任务最多端口数') }}</span><input v-model.number="form.maxPorts" class="input input-bordered w-full" type="number" min="1" max="65535" required /></label>
-          <label class="fieldset"><span class="fieldset-legend">{{ tr('最多未完成任务数') }}</span><input v-model.number="form.maxActive" class="input input-bordered w-full" type="number" min="1" max="100" required /></label>
-          <label class="fieldset"><span class="fieldset-legend">{{ tr('每 24 小时最多任务数') }}</span><input v-model.number="form.tasksPerDay" class="input input-bordered w-full" type="number" min="1" max="10000" required /></label>
+          <label class="fieldset"><span class="fieldset-legend">{{ tr('每任务最多目标数') }}</span><input v-model.number="form.maxTargets" class="input input-bordered w-full" type="number" min="0" max="65536" required /></label>
+          <label class="fieldset sm:col-span-2"><span class="fieldset-legend">{{ tr('授权端口范围') }}</span><input v-model="form.portRanges" class="input input-bordered w-full font-mono" placeholder="53, 80, 443, 8000-8010" /></label>
+          <label class="fieldset"><span class="fieldset-legend">{{ tr('每任务最多端口数') }}</span><input v-model.number="form.maxPorts" class="input input-bordered w-full" type="number" min="0" max="65535" required /></label>
+          <label class="fieldset"><span class="fieldset-legend">{{ tr('最多未完成任务数') }}</span><input v-model.number="form.maxActive" class="input input-bordered w-full" type="number" min="0" max="100" required /></label>
+          <label class="fieldset"><span class="fieldset-legend">{{ tr('每 24 小时最多任务数') }}</span><input v-model.number="form.tasksPerDay" class="input input-bordered w-full" type="number" min="0" max="10000" required /></label>
         </div>
-        <label v-if="withAudit" class="fieldset"><span class="fieldset-legend">{{ tr('授权审计类别') }}</span><input v-model="form.auditCategories" class="input input-bordered w-full font-mono" placeholder="authorization, user_security, task" /></label>
+        <label v-if="withAudit" class="fieldset"><span class="fieldset-legend">{{ tr('授权审计类别') }}</span><input v-model="form.auditCategories" class="input input-bordered w-full font-mono" placeholder="authorization, user_security, task" /><span class="text-xs opacity-60">{{ tr('留空时允许所有审计类别。') }}</span></label>
         <label class="fieldset"><span class="fieldset-legend">{{ tr('到期时间（RFC3339，可留空）') }}</span><input v-model="form.expiresAt" class="input input-bordered w-full" placeholder="2027-01-01T00:00:00+08:00" /></label>
         <label class="fieldset"><span class="fieldset-legend">{{ tr('变更原因') }}</span><textarea v-model="form.reason" class="textarea textarea-bordered w-full" maxlength="500" required></textarea></label>
       </template>
