@@ -44,5 +44,7 @@ test('native service labels keep protocol evidence escaped and do not infer logi
     }
     const unknown = await renderToString(createSSRApp(component, {service:'ssh'}))
     assert.match(unknown, /ssh/)
+    const incomplete = await renderToString(createSSRApp(component, {data: {service_detection_status: 'incomplete'}}))
+    assert.match(incomplete, /badge-warning.*识别未完成/)
   } finally { await server.close() }
 })

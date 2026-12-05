@@ -157,7 +157,7 @@ IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH�
 
 在「服务识别 → 指定 TCP 协议」可勾选 LDAP、LDAPS、AMQP、AMQPS、SQL Server (TDS) 或 RPCbind。勾选后仅识别所选协议，填写明确的端口，例如 TDS 的 `1433` 或 RPCbind 的 `111`。LDAPS 和 AMQPS 可在高级识别参数中填写服务名和公开 CA。选择合适的扫描节点后，可先预览分配再创建任务。
 
-TCP 默认自动识别 TDS 和 RPCbind。默认 adaptive 策略会在非标准端口执行预算内回退。
+TCP 默认自动识别 TDS、RPCbind、LDAP 和 AMQP 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 37，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
 
 在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP 和 SQL Browser 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
 

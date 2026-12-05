@@ -12,6 +12,7 @@ const props = defineProps({
   productOverflowTooltip: Boolean,
 })
 const evidence = computed(() => nativeEvidence(props.data))
+const incomplete = computed(() => props.data?.service_detection_status === 'incomplete')
 </script>
 
 <template>
@@ -54,7 +55,8 @@ const evidence = computed(() => nativeEvidence(props.data))
     </div>
   </details>
   <span v-else-if="['dns','vnc','dot','doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','snmp','coap','rpcbind','mssql','sql_browser','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
-  <span v-else>{{ serviceLabel(service) }}</span>
+  <span v-else-if="service || !incomplete">{{ serviceLabel(service) }}</span>
+  <span v-if="incomplete" class="badge badge-warning badge-outline badge-sm">{{ tr("识别未完成") }}</span>
   <ServiceProducts
     v-if="products.length || identification?.jarm?.fingerprint"
     class="mt-1"
