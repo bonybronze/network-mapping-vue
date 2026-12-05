@@ -5,7 +5,7 @@ export const userRoles = [
 ]
 const permissions = [
   { id: 'read_results', label: '读取本人任务与结果', roles: [2, 3] },
-  { id: 'search_all_data', label: '搜索所有用户的数据', roles: [2, 3] },
+  { id: 'search_all_data', label: '访问所有测绘数据', roles: [2, 3] },
   { id: 'create_scan', label: '创建扫描', roles: [2] },
   { id: 'cancel_scan', label: '取消本人扫描', roles: [2] },
   { id: 'retry_scan', label: '重试本人扫描', roles: [2] },
