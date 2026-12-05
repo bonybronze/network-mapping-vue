@@ -19,7 +19,7 @@ function page(access = null, scanSettings = {}) {
   const state = localizedVm(`${source}\n;({scanProfile, targetInput, port, scanSettingsLoading,
     targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices, selectedTcpServices,
     serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled,
-    udpEnabled, tcpEnabled, skipOpenTcp, loadScanSettings})`, {
+    udpEnabled, tcpEnabled, skipOpenTcp, independentUdpPorts, udpPort, loadScanSettings})`, {
     ...services, ...targets, DEFAULT_SCAN_PORTS, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
     crypto: { randomUUID: () => 'test-id' },
@@ -102,10 +102,46 @@ test('TCP selection limits the automatic strategy without requiring explicit por
   assert.equal(p.selectedTcpServices.value.length, services.tcpServiceChoices.length)
 })
 
-test('mixed inventory uses suggested UDP ports and skips ports open over TCP by default', async () => {
+test('mixed inventory shares target ports by default and can enable an independent override', async () => {
+  const p = page(null, { defaultScanProfile: 'service_inventory', defaultScanPorts: '53,443' })
+  await p.loadScanSettings()
+  p.udpEnabled.value = true
+  await nextTick()
+  await p.previewPlacement()
+  assert.equal(p.requests[0].payload.port, '53,443')
+  assert.equal(p.requests[0].payload.inventory.udp.ports, '53,443')
+
+  p.port.value = '80-81'
+  p.udpPort.value = '5353'
+  await p.previewPlacement()
+  assert.equal(p.requests[1].payload.inventory.udp.ports, '80-81')
+
+  p.independentUdpPorts.value = true
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[2].payload.port, '80-81')
+  assert.equal(p.requests[2].payload.inventory.udp.ports, '5353')
+  assert.equal(p.independentUdpPorts.value, false)
+})
+
+test('UDP accepts up to 32 distinct shared ports and rejects a larger range', async () => {
   const p = page()
   p.scanProfile.value = 'service_inventory'
   p.udpEnabled.value = true
+  p.port.value = '1-32,7'
+  await nextTick()
+  await p.previewPlacement()
+  assert.equal(p.requests.length, 1)
+  p.port.value = '1-32,33'
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), false)
+  assert.equal(p.requests.length, 1)
+})
+
+test('blank independent UDP ports use suggested ports and skip open TCP ports by default', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  p.udpEnabled.value = true
+  p.independentUdpPorts.value = true
   p.selectedUdpServices.value = ['dns_udp', 'quic']
   await nextTick()
   await p.previewPlacement()

@@ -75,6 +75,7 @@ const selectedTcpServices = ref([...defaultTcpServices])
 const tcpEnabled = ref(true)
 const udpEnabled = ref(false)
 const skipOpenTcp = ref(true)
+const independentUdpPorts = ref(false)
 const udpPort = ref('')
 const udpPortInputRef = ref(null)
 const supportsTransportChoice = computed(() => scanProfile.value === 'service_inventory' && !isDnsTask.value)
@@ -84,11 +85,16 @@ const hasUdp = computed(() => scanProfile.value === 'udp_inventory'
 const hasTcp = computed(() => scanProfile.value !== 'udp_inventory'
   && (!supportsTransportChoice.value || tcpEnabled.value))
 const udpOnly = computed(() => hasUdp.value && !hasTcp.value)
+const mixedTransports = computed(() => hasTcp.value && hasUdp.value)
+const targetPorts = computed(() => port.value.trim() || defaultScanPorts.value)
 const effectiveScanProfile = computed(() => udpOnly.value ? 'udp_inventory' : scanProfile.value)
 const udpSelections = computed(() => udpServices.filter(service => selectedUdpServices.value.includes(service.value)))
 const suggestedUdpPorts = computed(() => [...new Set(udpSelections.value.map(service => service.port))].join(','))
-const effectiveUdpPorts = computed(() => (scanProfile.value === 'udp_inventory'
-  ? port.value.trim() : udpPort.value.trim()) || suggestedUdpPorts.value)
+const effectiveUdpPorts = computed(() => {
+  if (udpOnly.value) return port.value.trim() || suggestedUdpPorts.value
+  if (independentUdpPorts.value) return udpPort.value.trim() || suggestedUdpPorts.value
+  return targetPorts.value || DEFAULT_SCAN_PORTS
+})
 const requiredServices = computed(() => hasUdp.value ? udpSelections.value.map(service => service.value) : [])
 const limitedTcpServices = computed(() => supportsTransportChoice.value && hasTcp.value
   && selectedTcpServices.value.length !== defaultTcpServices.length)
@@ -99,7 +105,7 @@ const inventory = computed(() => {
     udp: hasUdp.value ? { ports: effectiveUdpPorts.value, services: requiredServices.value, skip_open_tcp: skipOpenTcp.value } : null
   }
 })
-const effectivePort = computed(() => udpOnly.value ? effectiveUdpPorts.value : (port.value.trim() || defaultScanPorts.value))
+const effectivePort = computed(() => udpOnly.value ? effectiveUdpPorts.value : targetPorts.value)
 const udpTls = computed(() => hasUdp.value && udpSelections.value.some(service => service.tls))
 const probeServerName=ref('')
 const dohPath=ref('/dns-query')
@@ -239,7 +245,7 @@ const hasUnsavedChanges = computed(() => (
   || scannerIds.value.length > 0
   || Object.keys(serviceProbeOptions.value).length > 0
   || (supportsTransportChoice.value && (!tcpEnabled.value || udpEnabled.value || limitedTcpServices.value))
-  || udpPort.value.trim() !== ''
+  || (mixedTransports.value && independentUdpPorts.value)
   || !skipOpenTcp.value
   || (hasUdp.value && (
     selectedUdpServices.value.length !== defaultUdpServices.length
@@ -282,6 +288,7 @@ function resetForm() {
   tcpEnabled.value = true
   udpEnabled.value = false
   skipOpenTcp.value = true
+  independentUdpPorts.value = false
   udpPort.value = ''
   scanProfile.value = effectiveDefaultProfile.value
   webContentEnabled.value = true
@@ -355,6 +362,23 @@ function showAlert(type, title, description = '', timeout = 5000) {
   })
 }
 
+const udpPortError = computed(() => {
+  if (!hasUdp.value || requiredServices.value.length === 0) return ''
+  const expression = effectiveUdpPorts.value
+  if (!new RegExp(portPattern).test(expression)) return 'format'
+
+  const maxPorts = 32
+  const ports = new Set()
+  for (const range of expression.split(',')) {
+    const [first, last = first] = range.split('-').map(Number)
+    if (last < first) return 'format'
+    if (last - first >= maxPorts) return 'limit'
+    for (let current = first; current <= last; current++) ports.add(current)
+    if (ports.size > maxPorts) return 'limit'
+  }
+  return ''
+})
+
 watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => { placement.value = null; placementRequest++ })
 function validateInventory() {
   if (!hasTcp.value && !hasUdp.value) {
@@ -373,8 +397,19 @@ function validateInventory() {
     showAlert('warning', tr("请至少选择一种 UDP 协议"))
     return false
   }
-  return !(hasUdp.value && scanProfile.value !== 'udp_inventory' && udpPort.value
-    && !udpPortInputRef.value?.reportValidity())
+  if (udpPortError.value === 'format') {
+    const input = mixedTransports.value && independentUdpPorts.value ? udpPortInputRef : portInputRef
+    input.value?.reportValidity()
+    showAlert('warning', tr("请输入正确的端口"))
+    return false
+  }
+  if (udpPortError.value === 'limit') {
+    showAlert('warning', tr("UDP 最多支持 32 个端口"), mixedTransports.value && !independentUdpPorts.value
+      ? tr("请缩小目标端口范围，或启用独立 UDP 端口。")
+      : '')
+    return false
+  }
+  return true
 }
 
 async function previewPlacement() {
@@ -412,8 +447,7 @@ async function submitTask() {
     return false
   }
   if (!validateInventory()) return false
-  if ((hasTcp.value || scanProfile.value === 'udp_inventory') && scanRequiresPort.value
-      && port.value && !portInputRef.value?.reportValidity()) return false
+  if (scanRequiresPort.value && port.value && !portInputRef.value?.reportValidity()) return false
   if (dispatchMode.value === 'selected' && scannerIds.value.length === 0) {
     openAdvancedOptions()
     showAlert('warning', tr("请选择扫描器"), tr("指定扫描器模式至少需要选择一台扫描器。"))
@@ -584,7 +618,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
           </div>
         </fieldset>
 
-        <fieldset v-if="scanRequiresPort && (hasTcp || scanProfile === 'udp_inventory')" class="fieldset min-w-0 w-full">
+        <fieldset v-if="scanRequiresPort" class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label for="create_task_port">{{ isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口") }}</label></legend>
           <input
             id="create_task_port"
@@ -592,19 +626,27 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
             v-model="port"
             class="task_input_items peer w-full"
             type="text"
-            :placeholder="scanProfile === 'udp_inventory' ? suggestedUdpPorts : (defaultScanPorts || DEFAULT_SCAN_PORTS)"
+            :placeholder="udpOnly ? suggestedUdpPorts : (defaultScanPorts || DEFAULT_SCAN_PORTS)"
             :pattern="portPattern"
           />
-          <p v-if="scanProfile === 'udp_inventory'" class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。最多 32 个端口和 256 个目标地址。") }}</p>
+          <p v-if="udpOnly" class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。最多 32 个端口和 256 个目标地址。") }}</p>
           <p v-else-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
           <div class="max-h-0 overflow-hidden opacity-0 transition-all duration-200 ease-in-out peer-[&:not(:placeholder-shown):invalid]:mt-1 peer-[&:not(:placeholder-shown):invalid]:max-h-10 peer-[&:not(:placeholder-shown):invalid]:opacity-100 text-error text-xs"> {{ tr("请输入正确的端口") }} </div>
         </fieldset>
 
-        <fieldset v-if="supportsTransportChoice && hasUdp" class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="create_task_udp_port">{{ tr("UDP 端口") }}</label></legend>
-          <input id="create_task_udp_port" ref="udpPortInputRef" v-model="udpPort" class="input w-full" :placeholder="suggestedUdpPorts" :pattern="portPattern" />
-          <p class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。最多 32 个端口和 256 个目标地址。") }}</p>
-        </fieldset>
+        <div v-if="mixedTransports" class="space-y-2">
+          <label class="label cursor-pointer justify-start gap-2">
+            <input v-model="independentUdpPorts" type="checkbox" class="checkbox checkbox-sm" />
+            <span>{{ tr("使用独立 UDP 端口") }}</span>
+          </label>
+          <fieldset v-if="independentUdpPorts" class="fieldset min-w-0">
+            <legend class="fieldset-legend"><label for="create_task_udp_port">{{ tr("UDP 端口") }}</label></legend>
+            <input id="create_task_udp_port" ref="udpPortInputRef" v-model="udpPort" class="input w-full" :placeholder="suggestedUdpPorts" :pattern="portPattern" />
+            <p class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。最多 32 个端口和 256 个目标地址。") }}</p>
+          </fieldset>
+          <p v-else-if="udpPortError === 'limit'" class="text-xs text-error">{{ tr("UDP 最多支持 32 个端口。请缩小目标端口范围，或启用独立 UDP 端口。") }}</p>
+          <p v-else class="text-xs text-base-content/60">{{ tr("TCP 和 UDP 共用上方的目标端口。") }}</p>
+        </div>
 
         <details ref="advancedOptions" class="create-task-accordion collapse collapse-arrow rounded-lg bg-base-200/40">
           <summary class="collapse-title min-h-0 py-3 pr-12">
