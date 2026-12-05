@@ -3055,6 +3055,7 @@
   "证书已验证": "Certificate verified",
   "传输协议版本": "Transport protocol version",
   "自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。": "Automatically identifies all TCP protocols supported by the scanner. Probe selection uses ports and responses; nonstandard-port coverage is limited by node strategy and probe budget.",
+  "高级选项": "Advanced options",
   "高级识别参数（可选）": "Advanced detection parameters (optional)",
   "TLS 服务名 / SNI（可选）": "TLS server name / SNI (optional)",
   "用于 DoT、DoH 和 MQTTS 的证书校验；连接仍固定到目标 IP。": "Used for DoT, DoH and MQTTS certificate verification. Connections remain fixed to the target IP.",
