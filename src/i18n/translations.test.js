@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import messages from './en.json' with { type: 'json' }
 import { i18n, tr } from './index.js'
 import { notificationEvents } from '../utils/notifications.js'
+import { rolePermissions } from '../utils/userAccess.js'
 import { automaticServiceRequirements } from '../utils/serviceDetection.js'
 import { statisticsCsv, metrics, statisticsTypeLabel, statisticsFooter, imageCaption, chartRows } from '../utils/statistics.js'
 import { chartCsvData } from '../utils/chartCsv.js'
@@ -31,6 +32,12 @@ test('every literal translation call in application sources has a catalog entry'
       const text = raw.startsWith('"') ? JSON.parse(raw) : raw.slice(1, -1).replaceAll("\\'", "'")
       assert.ok(Object.hasOwn(messages, text), `${file}: ${text}`)
     }
+  }
+})
+
+test('all grantable permission labels have English translations', () => {
+  for (const role of [2, 3, 4]) {
+    for (const permission of rolePermissions(role)) assert.ok(Object.hasOwn(messages, permission.label), permission.label)
   }
 })
 

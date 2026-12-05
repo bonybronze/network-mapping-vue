@@ -51,7 +51,8 @@ const level = ref(initialPriority.value)
 const remark = ref('')
 const alerts = ref([])
 const submitting = ref(false)
-const defaultDispatch = computed(() => scoped.value ? 'selected' : 'automatic')
+const scannerSelectionRequired = computed(() => scoped.value && access.value.scanner_selection_required !== false)
+const defaultDispatch = computed(() => scannerSelectionRequired.value ? 'selected' : 'automatic')
 const dispatchMode = ref(defaultDispatch.value)
 const scannerIds = ref([])
 const scanners = ref([])
@@ -94,7 +95,7 @@ const targetSummary = computed(() => {
 })
 const availableProfiles = computed(() => scanProfiles.filter(profile => {
   if (!scoped.value) return !isDnsTask.value || !profile.ipOnly
-  return (access.value.profiles || []).includes(profile.value)
+  return (!access.value.profiles?.length || access.value.profiles.includes(profile.value))
     && (isDnsTask.value ? profile.value === 'dns_records' : !profile.domainOnly)
 }))
 const effectiveDefaultProfile = computed(() => scoped.value
@@ -580,7 +581,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                 <p v-if="isDnsTask" class="mb-2 text-xs text-base-content/60"> {{ tr("所选扫描器执行域名 DNS 阶段；解析地址生成的 IP 子任务继续按地址族和扫描能力调度。") }} </p>
                 <div class="grid gap-2 md:grid-cols-3">
                   <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
-                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="automatic" :disabled="scoped" />
+                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="automatic" :disabled="scannerSelectionRequired" />
                     <span><span class="block font-medium">{{ tr("自动分配") }}</span><span class="text-xs opacity-60">{{ tr("按地域、能力和历史反馈分配") }}</span></span>
                   </label>
                   <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
@@ -588,7 +589,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                     <span><span class="block font-medium">{{ tr("指定扫描器") }}</span><span class="text-xs opacity-60">{{ tr("选择一台或多台分别执行") }}</span></span>
                   </label>
                   <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
-                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="all" :disabled="scoped" />
+                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="all" :disabled="scannerSelectionRequired" />
                     <span><span class="block font-medium">{{ tr("全部扫描器") }}</span><span class="text-xs opacity-60">{{ tr("所有已启用扫描器各执行一次，离线设备上线后执行") }}</span></span>
                   </label>
                 </div>

@@ -80,6 +80,7 @@ const exportNotice = ref(null)
 const errorMessage = ref('')
 const errorSpan = ref(null)
 const searchResult = ref(null)
+const currentAccess = ref(null)
 const searchMode = ref(loadSearchMode())
 const statisticsGroup = ref('service')
 const statisticsResult = ref(null)
@@ -427,6 +428,7 @@ function onDocumentClick(event) {
 onMounted(() => {
   loadHistory()
   loadTags()
+  http.get('/api/access').then(response => { currentAccess.value = response.data?.data || null }).catch(() => {})
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
   if (initialQuery) doSearch()
@@ -578,6 +580,8 @@ onBeforeUnmount(() => {
         :loading="loading"
         @update:group="changeStatisticsGroup"
       />
+
+      <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
       <section v-if="searchResult" class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
