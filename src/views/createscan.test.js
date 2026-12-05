@@ -14,16 +14,16 @@ const compiled = compileScript(descriptor, { id: 'automatic-service-test' })
 const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration').reverse()
   .reduce((text, n) => text.slice(0, n.start) + text.slice(n.end), descriptor.scriptSetup.content)
 
-function page(access = null) {
+function page(access = null, scanSettings = {}) {
   const requests = []
   const state = localizedVm(`${source}\n;({scanProfile, targetInput, port, scanSettingsLoading,
     targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices, selectedTcpServices,
     serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled,
-    udpEnabled, tcpEnabled, skipOpenTcp})`, {
+    udpEnabled, tcpEnabled, skipOpenTcp, loadScanSettings})`, {
     ...services, ...targets, DEFAULT_SCAN_PORTS, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
     crypto: { randomUUID: () => 'test-id' },
-    http: { post: async (url, payload) => {
+    http: { get: async () => ({ data: { data: scanSettings } }), post: async (url, payload) => {
       requests.push({url, payload: JSON.parse(JSON.stringify(payload))})
       return {status: 200, data: {data: {candidates: []}}}
     } }
@@ -33,6 +33,40 @@ function page(access = null) {
   state.targetInputRef.value = state.portInputRef.value = {reportValidity: () => true}
   return {...state, requests}
 }
+
+test('target ports use automatic task defaults for preview and creation unless overridden', async () => {
+  const p = page(null, { defaultScanProfile: 'port_only', defaultScanPorts: ' 443, 8443 ' })
+  await p.loadScanSettings()
+  await nextTick()
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[0].payload.port, '443,8443')
+  assert.equal(p.requests[1].payload.port, '443,8443')
+
+  p.targetInput.value = '192.0.2.1'
+  p.port.value = '80'
+  await p.previewPlacement()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[2].payload.port, '80')
+  assert.equal(p.requests[3].payload.port, '80')
+})
+
+test('domain follow-up uses automatic task defaults and DNS-only omits the port', async () => {
+  const p = page(null, { defaultScanProfile: 'port_only', defaultScanPorts: '443,8443' })
+  await p.loadScanSettings()
+  p.targetInput.value = 'example.org'
+  await nextTick()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[0].url, '/api/task/create-dns')
+  assert.equal(p.requests[0].payload.port, '443,8443')
+
+  p.targetInput.value = 'example.org'
+  await nextTick()
+  p.scanProfile.value = 'dns_records'
+  await nextTick()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[1].payload.port, null)
+})
 
 test('TCP preview and creation retain automatic identification with advanced parameters', async () => {
   const p = page()
@@ -98,7 +132,7 @@ test('UDP-only service identification uses its default service ports and existin
   assert.equal(p.requests[0].payload.inventory, undefined)
 })
 
-test('UDP preview and creation keep the default protocol set', async () => {
+test('UDP preview and creation select every service by default', async () => {
   const p = page()
   p.scanProfile.value = 'udp_inventory'
   await nextTick()
@@ -109,7 +143,7 @@ test('UDP preview and creation keep the default protocol set', async () => {
   assert.equal(await p.submitTask(), true)
   assert.equal(p.requests.length, 2)
   for (const {payload} of p.requests) {
-    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
+    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
     assert.equal(payload.port, '53,8443')
     assert.deepEqual(payload.service_probe_options, {server_name: 'web.example'})
   }
@@ -135,7 +169,7 @@ test('UDP preview and creation send the chosen protocols in display order and re
     assert.equal(payload.port, '123,3478')
     assert.deepEqual(payload.service_probe_options, {})
   }
-  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
+  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
 })
 
 test('a scoped form starts clean and clears its dirty flag after a successful submission', async () => {
