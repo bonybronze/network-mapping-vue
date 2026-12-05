@@ -1,4 +1,5 @@
 <script setup>
+import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from './i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
@@ -56,7 +57,6 @@ const analysisMenuOpen = ref(activeMenuGroup.value === 'analysis')
 const logsMenuOpen = ref(activeMenuGroup.value === 'logs')
 const llmMenuOpen = ref(activeMenuGroup.value === 'llm')
 const settingsMenuOpen = ref(activeMenuGroup.value === 'settings')
-let maintenanceRefreshTimer = null
 
 const maintenancePhaseLabel = computed(() => (
   maintenanceStatus.value?.phase === 'draining' ? tr("正在通知 Scanner 进入系统维护") : tr("系统维护中")
@@ -88,18 +88,25 @@ async function loadServerVersion() {
   }
 }
 
+let disposed = false, roleVersion = 0, maintenanceVersion = 0
+
 async function loadCurrentRole() {
+  if (disposed) return
+  const version = ++roleVersion
   try {
     const response = await http.get('/api/access')
+    if (disposed || version !== roleVersion) return
     access.value = response.data?.data || null
     if (isAdmin.value) {
       await loadMaintenanceStatus()
       if (!serverVersion.value) await loadServerVersion()
     }
     else maintenanceStatus.value = null
+    if (disposed || version !== roleVersion) return
     if (unrestricted.value) inboxNotifications.start()
     else inboxNotifications.stop()
   } catch (error) {
+    if (disposed || version !== roleVersion) return
     console.error('load current role failed', error)
     if (error?.response?.status === 401) {
       access.value = null
@@ -109,9 +116,11 @@ async function loadCurrentRole() {
 }
 
 async function loadMaintenanceStatus() {
-  if (!isAdmin.value) return
+  if (disposed || !isAdmin.value) return
+  const version = ++maintenanceVersion
   try {
     const response = await http.get('/api/admin/system-maintenance')
+    if (disposed || version !== maintenanceVersion || !isAdmin.value) return
     maintenanceStatus.value = response.data?.data?.enabled ? response.data.data : null
   } catch (error) {
     console.error('load maintenance status failed', error)
@@ -175,12 +184,11 @@ function toggleSettingsMenu() {
 onMounted(() => {
   window.addEventListener('session-expired', onSessionExpired)
   loadCurrentRole()
-  maintenanceRefreshTimer = window.setInterval(loadCurrentRole, 30000)
 })
 
 onBeforeUnmount(() => {
+  disposed = true; roleVersion++; maintenanceVersion++
   window.removeEventListener('session-expired', onSessionExpired)
-  if (maintenanceRefreshTimer) window.clearInterval(maintenanceRefreshTimer)
   inboxNotifications.dispose()
 })
 
@@ -204,6 +212,8 @@ async function handleLogout() {
     logoutLoading.value = false
   }
 }
+useResourceEvents('/api/access/events', loadCurrentRole)
+useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' : null, loadMaintenanceStatus)
 </script>
 
 <template>
