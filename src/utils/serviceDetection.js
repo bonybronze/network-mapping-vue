@@ -21,6 +21,14 @@ export const nativeServices = [
   { value: 'mqtts', label: 'MQTTS' },
   ...tcpInventoryServices
 ]
+export const tcpServiceChoices = [
+  ...nativeServices,
+  ...[
+    'banner', 'tls', 'http', 'https', 'ssh', 'ftp', 'telnet', 'smtp', 'pop3', 'imap',
+    'redis', 'mysql', 'postgres', 'mongodb', 'smb', 'rdp', 'memcached', 'smtps',
+    'ftps', 'pop3s', 'imaps'
+  ].map(value => ({ value, label: value.toUpperCase() }))
+]
 export const udpServices = [
   { value: 'dns_udp', label: 'DNS UDP', port: 53 },
   { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818 },

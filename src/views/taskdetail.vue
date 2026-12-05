@@ -151,6 +151,15 @@ const taskDetail = computed(() => ({
   starter: task.value?.task_initiator || '-',
   scanner: task.value?.scanner_name || task.value?.scanner_id || '-'
 }))
+const udpInventory = computed(() => task.value?.scan_plan?.udp_inventory)
+const skippedUdpRanges = computed(() => {
+  const udp = udpInventory.value
+  if (!udp?.skip_open_tcp || currentExecution.value?.status !== 'succeeded') return []
+  return udp.ports.split(',').map(range => {
+    const [first, last = first] = range.split('-').map(Number)
+    return [first, last]
+  })
+})
 const resultByIp = computed(() => (task.value?.results || []).map((item) => ({
   ip: item.ip,
   ports: item.ports,
@@ -522,7 +531,14 @@ onBeforeUnmount(() => {
           <h3 class="font-semibold mb-3">{{ tr("任务细节") }}</h3>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div class="min-w-0 rounded-lg bg-base-200/50 p-3"><div class="text-xs opacity-60">{{ taskDetail.targetLabel }}</div><ClampText class="mt-1" :text="taskDetail.target" /></div>
-            <div class="min-w-0 rounded-lg bg-base-200/50 p-3"><div class="text-xs opacity-60">{{ isDnsTask ? tr("查询类型") : 'Port' }}</div><ClampText class="mt-1" :text="taskDetail.port" /></div>
+            <div class="min-w-0 rounded-lg bg-base-200/50 p-3">
+              <div class="text-xs opacity-60">{{ isDnsTask ? tr("查询类型") : udpInventory ? 'TCP' : 'Port' }}</div>
+              <ClampText class="mt-1" :text="taskDetail.port" />
+              <template v-if="udpInventory">
+                <div class="mt-2 text-xs opacity-60">UDP</div>
+                <ClampText class="mt-1" :text="udpInventory.ports" />
+              </template>
+            </div>
             <div class="min-w-0 rounded-lg bg-base-200/50 p-3"><div class="text-xs opacity-60">{{ tr("地址协议") }}</div><div class="mt-1 break-words">{{ taskDetail.addressFamily }}</div></div>
             <div class="min-w-0 rounded-lg bg-base-200/50 p-3"><div class="text-xs opacity-60">{{ tr("扫描类型") }}</div><div class="mt-1 break-words">{{ taskDetail.scanType }}</div></div>
             <div class="min-w-0 rounded-lg bg-base-200/50 p-3"><div class="text-xs opacity-60">{{ tr("扫描发起人") }}</div><ClampText class="mt-1" :text="taskDetail.starter" /></div>
@@ -571,7 +587,13 @@ onBeforeUnmount(() => {
                   <tbody>
                     <tr v-for="port in sortedPorts(row)" :key="`${port.protocol || 'unknown'}:${port.port}`">
                       <td><span class="font-mono font-semibold">{{ port.port }}</span></td>
-                      <td>{{ port.protocol || '-' }}</td>
+                      <td>
+                        {{ port.protocol || '-' }}
+                        <span
+                          v-if="port.protocol === 'tcp' && (port.other?.state === 'open' || port.other?.observation_kind === 'service') && skippedUdpRanges.some(([first, last]) => port.port >= first && port.port <= last)"
+                          class="badge badge-ghost badge-sm ml-1"
+                        >{{ tr("UDP 已跳过") }}</span>
+                      </td>
                       <td><div class="flex items-center gap-1.5"><AssetFavicon v-if="port.favicon" :ip="row.ip" :port="port.port" :protocol="port.protocol" :icon-md5="port.icon_md5" :size="16" /><ServiceLabel :service="port.service" :data="port.data" /></div></td>
                       <td class="max-w-xs"><CellText :text="port.banner || '-'" /></td>
                       <td><OsFingerprint compact :value="port.os" /></td>

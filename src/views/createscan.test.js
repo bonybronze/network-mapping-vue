@@ -7,6 +7,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { parse, compileScript } from 'vue/compiler-sfc'
 import * as services from '../utils/serviceDetection.js'
 import * as targets from '../utils/scanTargets.js'
+import { DEFAULT_SCAN_PORTS } from '../utils/scanDefaults.js'
 
 const { descriptor } = parse(readFileSync(new URL('./createscan.vue', import.meta.url), 'utf8'))
 const compiled = compileScript(descriptor, { id: 'automatic-service-test' })
@@ -17,8 +18,9 @@ function page(access = null) {
   const requests = []
   const state = localizedVm(`${source}\n;({scanProfile, targetInput, port, scanSettingsLoading,
     targetInputRef, portInputRef, probeServerName, modbusUnitId, requiredServices, selectedUdpServices, selectedTcpServices,
-    serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled})`, {
-    ...services, ...targets, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
+    serviceProbeOptions, previewPlacement, submitTask, hasUnsavedChanges, scannerIds, webContentEnabled,
+    udpEnabled, tcpEnabled, skipOpenTcp})`, {
+    ...services, ...targets, DEFAULT_SCAN_PORTS, computed, ref, watch, inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
     crypto: { randomUUID: () => 'test-id' },
     http: { post: async (url, payload) => {
@@ -48,27 +50,52 @@ test('TCP preview and creation retain automatic identification with advanced par
   }
 })
 
-test('explicit TCP inventory requires ports and sends only applicable options', async () => {
+test('TCP selection limits the automatic strategy without requiring explicit ports', async () => {
   const p = page()
   p.scanProfile.value = 'service_inventory'
   await nextTick()
   p.selectedTcpServices.value = ['ldaps', 'amqp']
   p.probeServerName.value = 'probe.internal'
-  p.modbusUnitId.value = 7
-  await p.previewPlacement()
-  assert.equal(await p.submitTask(), false)
-  assert.equal(p.requests.length, 0)
-  p.port.value = '636,5672'
   await p.previewPlacement()
   assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests.length, 2)
   for (const { payload } of p.requests) {
     assert.equal(payload.scan_profile, 'service_inventory')
-    assert.equal(payload.port, '636,5672')
-    assert.deepEqual(payload.required_services, ['ldaps', 'amqp'])
+    assert.deepEqual(payload.required_services, [])
+    assert.deepEqual(payload.inventory, { tcp_services: ['ldaps', 'amqp'], udp: null })
     assert.deepEqual(payload.service_probe_options, { server_name: 'probe.internal' })
   }
-  assert.equal(p.requests.length, 2)
-  assert.equal(p.selectedTcpServices.value.length, 0)
+  assert.equal(p.selectedTcpServices.value.length, services.tcpServiceChoices.length)
+})
+
+test('mixed inventory uses suggested UDP ports and skips ports open over TCP by default', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  p.udpEnabled.value = true
+  p.selectedUdpServices.value = ['dns_udp', 'quic']
+  await nextTick()
+  await p.previewPlacement()
+  p.skipOpenTcp.value = false
+  assert.equal(await p.submitTask(), true)
+  const [preview, create] = p.requests.map(request => request.payload)
+  assert.deepEqual(preview.inventory, {
+    tcp_services: [],
+    udp: { ports: '53,853', services: ['dns_udp', 'quic'], skip_open_tcp: true }
+  })
+  assert.equal(create.inventory.udp.skip_open_tcp, false)
+})
+
+test('UDP-only service identification uses its default service ports and existing worker plan', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  p.tcpEnabled.value = false
+  p.udpEnabled.value = true
+  p.selectedUdpServices.value = ['dns_udp']
+  await nextTick()
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[0].payload.scan_profile, 'udp_inventory')
+  assert.equal(p.requests[0].payload.port, '53')
+  assert.equal(p.requests[0].payload.inventory, undefined)
 })
 
 test('UDP preview and creation keep the default protocol set', async () => {
