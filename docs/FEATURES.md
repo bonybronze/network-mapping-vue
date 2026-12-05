@@ -157,11 +157,11 @@ IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH�
 
 在「服务识别 → 指定 TCP 协议」可勾选 LDAP、LDAPS、AMQP、AMQPS、SQL Server (TDS) 或 RPCbind。勾选后仅识别所选协议，填写明确的端口，例如 TDS 的 `1433` 或 RPCbind 的 `111`。LDAPS 和 AMQPS 可在高级识别参数中填写服务名和公开 CA。选择合适的扫描节点后，可先预览分配再创建任务。
 
-TCP 默认自动识别 TDS、RPCbind、LDAP 和 AMQP 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 37，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
+TCP 默认自动识别 TDS、RPCbind、LDAP、AMQP 和 Elasticsearch 兼容 Transport 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 38，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
 
-在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP、SQL Browser 和 HTTP/3 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
+在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP、SQL Browser、HTTP/3、QUIC、DTLS 和 TFTP 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
 
-HTTP/3 证书签给域名时，在「高级识别参数」填写 TLS 服务名。内部 CA 签发的证书可追加公开 CA。支持在任意任务 UDP 端口上验证 QUIC 握手及 `h3` 协商。
+HTTP/3、QUIC、DTLS 或 Elasticsearch 兼容 Transport 的证书签给域名时，在「高级识别参数」填写 TLS 服务名。内部 CA 签发的证书可追加公开 CA。证据详情展示 QUIC 协商的 ALPN、DTLS 版本、TFTP 应答码或 Elasticsearch Transport 的线协议版本。
 
 节点筛选、预览和服务端领取同时校验协议及 `max_service_probes`。搜索、任务和资产共享 daisyUI 服务徽标及证据详情，例如 CoAP 的响应码、TDS 的加密模式和 SQL Browser 的实例数。资产历史请求带传输协议，表格键区分 TCP 与 UDP。
 

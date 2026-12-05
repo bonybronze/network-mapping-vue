@@ -37,6 +37,10 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
         <p v-else-if="item.module === 'mssql'">TDS PRELOGIN · {{ tr("加密模式") }} {{ item.result.encryption_mode }}</p>
         <p v-else-if="item.module === 'sql_browser'">SQL Browser · {{ tr("实例数") }} {{ item.result.instance_count }}</p>
         <p v-else-if="item.module === 'http3'">HTTP/3 · QUIC · ALPN {{ item.result.alpn }}</p>
+        <p v-else-if="item.module === 'quic'">QUIC · ALPN {{ item.result.alpn }}</p>
+        <p v-else-if="item.module === 'dtls'">DTLS {{ item.result.version }} · {{ tr("证书已验证") }}</p>
+        <p v-else-if="item.module === 'tftp'">TFTP · {{ tr("响应码：") }}{{ item.result.error_code }}</p>
+        <p v-else-if="item.module === 'elasticsearch_transport'">{{ tr("传输协议版本") }} {{ item.result.transport_version }} · {{ item.result.transport }}</p>
         <p v-else-if="['ldap','ldaps'].includes(item.module)">
           Root DSE · {{ tr("响应码：") }}{{ item.result.result_code }}
         </p>
@@ -55,7 +59,7 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
       </template>
     </div>
   </details>
-  <span v-else-if="['dns','vnc','dot','doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','snmp','coap','rpcbind','mssql','sql_browser','http3','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
+  <span v-else-if="['dns','vnc','dot','doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','snmp','coap','rpcbind','mssql','sql_browser','http3','quic','dtls','tftp','elasticsearch_transport','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
   <span v-else-if="service || !incomplete">{{ serviceLabel(service) }}</span>
   <span v-if="incomplete" class="badge badge-warning badge-outline badge-sm">{{ tr("识别未完成") }}</span>
   <ServiceProducts

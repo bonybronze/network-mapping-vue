@@ -82,7 +82,7 @@ test('UDP preview and creation keep the default protocol set', async () => {
   assert.equal(await p.submitTask(), true)
   assert.equal(p.requests.length, 2)
   for (const {payload} of p.requests) {
-    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3'])
+    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
     assert.equal(payload.port, '53,8443')
     assert.deepEqual(payload.service_probe_options, {server_name: 'web.example'})
   }
@@ -108,7 +108,7 @@ test('UDP preview and creation send the chosen protocols in display order and re
     assert.equal(payload.port, '123,3478')
     assert.deepEqual(payload.service_probe_options, {})
   }
-  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3'])
+  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
 })
 
 test('a scoped form starts clean and clears its dirty flag after a successful submission', async () => {

@@ -4,7 +4,8 @@ export const tcpInventoryServices = [
   { value: 'amqp', label: 'AMQP', port: 5672 },
   { value: 'amqps', label: 'AMQPS', port: 5671, tls: true },
   { value: 'mssql', label: 'SQL Server (TDS)', port: 1433 },
-  { value: 'rpcbind', label: 'RPCbind', port: 111 }
+  { value: 'rpcbind', label: 'RPCbind', port: 111 },
+  { value: 'elasticsearch_transport', label: 'Elasticsearch-compatible Transport', port: 9300, tls: true }
 ]
 
 export const nativeServices = [
@@ -30,7 +31,10 @@ export const udpServices = [
   { value: 'coap', label: 'CoAP', port: 5683 },
   { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111 },
   { value: 'sql_browser', label: 'SQL Browser', port: 1434 },
-  { value: 'http3', label: 'HTTP/3', port: 443 }
+  { value: 'http3', label: 'HTTP/3', port: 443, tls: true },
+  { value: 'quic', label: 'QUIC', port: 853, tls: true },
+  { value: 'dtls', label: 'DTLS', port: 5684, tls: true },
+  { value: 'tftp', label: 'TFTP', port: 69 }
 ]
 // Retired passive-UDP protocols; kept only so historical results and old
 // scanner capabilities still render a friendly label.

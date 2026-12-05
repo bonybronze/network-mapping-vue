@@ -66,7 +66,8 @@ const explicitTcpInventory = computed(() => scanProfile.value === 'service_inven
   && !isDnsTask.value && selectedTcpServices.value.length > 0)
 const explicitTcpTls = computed(() => tcpInventoryServices.some(item => item.tls
   && selectedTcpServices.value.includes(item.value)))
-const udpHttp3 = computed(() => scanProfile.value === 'udp_inventory' && selectedUdpServices.value.includes('http3'))
+const udpTls = computed(() => scanProfile.value === 'udp_inventory'
+  && udpServices.some(item => item.tls && selectedUdpServices.value.includes(item.value)))
 const requiredServices = computed(() => {
   if (scanProfile.value === 'udp_inventory') {
     return udpServices.filter(service => selectedUdpServices.value.includes(service.value))
@@ -83,7 +84,7 @@ const mqttVersion=ref(4)
 const serviceProbeOptions = computed(() => {
   if (isDnsTask.value) return {}
   const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
-  if (scanProfile.value === 'udp_inventory') return udpHttp3.value ? automaticProbeOptions(scanProfile.value, tls) : {}
+  if (scanProfile.value === 'udp_inventory') return udpTls.value ? automaticProbeOptions(scanProfile.value, tls) : {}
   if (explicitTcpInventory.value) {
     return explicitTcpTls.value ? automaticProbeOptions(scanProfile.value, tls) : {}
   }
@@ -587,7 +588,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                   </label>
                   <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
                 </template>
-                <details v-if="udpHttp3 || (scanProfile !== 'udp_inventory' && (!explicitTcpInventory || explicitTcpTls))" class="collapse collapse-arrow rounded-lg bg-base-100">
+                <details v-if="udpTls || (scanProfile !== 'udp_inventory' && (!explicitTcpInventory || explicitTcpTls))" class="collapse collapse-arrow rounded-lg bg-base-100">
                   <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
                   <div class="collapse-content">
                     <div class="grid gap-3 sm:grid-cols-2">
@@ -600,7 +601,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                       <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
                       <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
                     </div>
-                    <p v-if="udpHttp3" class="text-xs opacity-60">{{ tr("HTTP/3 仅确认 QUIC 握手和 h3 协商。证书签发给域名时请填写 TLS 服务名。") }}</p>
+                    <p v-if="udpTls" class="text-xs opacity-60">{{ tr("HTTP/3、QUIC 和 DTLS 通过握手确认服务。证书签发给域名时请填写 TLS 服务名。") }}</p>
                     <p v-else-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
                   </div>
                 </details>
