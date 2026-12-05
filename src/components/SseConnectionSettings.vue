@@ -8,7 +8,7 @@ const endpoint = '/api/config/runtime/sse'
 const maximumConnections = 4096
 const formFieldId = useId()
 const emit = defineEmits(['dirty'])
-const limits = ref({ per_user: '', per_instance: '' })
+const limits = ref({ per_session: '', per_instance: '' })
 const saved = ref(null)
 const revision = ref(0)
 const loading = ref(true)
@@ -18,14 +18,14 @@ const conflict = ref(false)
 const alert = ref(null)
 
 const dirty = computed(() => saved.value !== null && (
-  limits.value.per_user !== saved.value.per_user || limits.value.per_instance !== saved.value.per_instance
+  limits.value.per_session !== saved.value.per_session || limits.value.per_instance !== saved.value.per_instance
 ))
 const validationError = computed(() => {
-  const { per_user, per_instance } = limits.value
-  if (![per_user, per_instance].every(value => Number.isInteger(value) && value >= 1 && value <= maximumConnections)) {
+  const { per_session, per_instance } = limits.value
+  if (![per_session, per_instance].every(value => Number.isInteger(value) && value >= 1 && value <= maximumConnections)) {
     return tr("SSE 连接上限必须是 1 到 4096 之间的整数")
   }
-  if (per_user > per_instance) return tr("每账号连接上限不能超过每实例连接总上限")
+  if (per_session > per_instance) return tr("每会话连接上限不能超过每实例连接总上限")
   return ''
 })
 const canSave = computed(() => dirty.value && !loading.value && !saving.value && !loadFailed.value
@@ -37,10 +37,10 @@ function applyResponse(response) {
   const { data, success } = response.data || {}
   const value = data?.document
   if (!success || !Number.isInteger(data?.revision) || data.revision < 1
-      || !Number.isInteger(value?.per_user) || !Number.isInteger(value?.per_instance)) {
+      || !Number.isInteger(value?.per_session) || !Number.isInteger(value?.per_instance)) {
     throw new Error('invalid SSE settings response')
   }
-  const document = { per_user: value.per_user, per_instance: value.per_instance }
+  const document = { per_session: value.per_session, per_instance: value.per_instance }
   revision.value = data.revision
   saved.value = document
   limits.value = { ...document }
@@ -94,7 +94,7 @@ onMounted(load)
     <div class="mb-3 flex items-start justify-between gap-3">
       <div>
         <h4 :id="`${formFieldId}-heading`" class="text-sm font-semibold">{{ tr("SSE 连接限制") }}</h4>
-        <p class="mt-1 text-xs opacity-60">{{ tr("上限适用于新连接。调低限制时，已建立的连接会继续使用。") }}</p>
+        <p class="mt-1 text-xs opacity-60">{{ tr("同一次登录打开的标签页共用会话额度。上限适用于新连接。") }}</p>
       </div>
       <button
         v-if="loadFailed || conflict"
@@ -122,10 +122,10 @@ onMounted(load)
     </div>
     <fieldset v-else-if="saved" :disabled="saving || loadFailed || conflict" class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div class="fieldset min-w-0 w-full">
-        <label :for="`${formFieldId}-per-user`" class="fieldset-legend">{{ tr("每账号连接上限") }}</label>
+        <label :for="`${formFieldId}-per-session`" class="fieldset-legend">{{ tr("每会话连接上限") }}</label>
         <input
-          :id="`${formFieldId}-per-user`"
-          v-model.number="limits.per_user"
+          :id="`${formFieldId}-per-session`"
+          v-model.number="limits.per_session"
           type="number"
           min="1"
           :max="maximumConnections"

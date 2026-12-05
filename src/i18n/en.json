@@ -1,10 +1,10 @@
 {
   "SSE 连接限制": "SSE connection limits",
-  "每账号连接上限": "Connections per account",
+  "每会话连接上限": "Connections per session",
   "每实例连接总上限": "Total connections per instance",
-  "上限适用于新连接。调低限制时，已建立的连接会继续使用。": "Limits apply to new connections. Lowering them keeps existing connections open.",
+  "同一次登录打开的标签页共用会话额度。上限适用于新连接。": "Tabs in the same login share a session quota. Limits apply to new connections.",
   "SSE 连接上限必须是 1 到 4096 之间的整数": "SSE connection limits must be whole numbers from 1 to 4096.",
-  "每账号连接上限不能超过每实例连接总上限": "The per-account limit cannot exceed the instance limit.",
+  "每会话连接上限不能超过每实例连接总上限": "The per-session limit cannot exceed the instance limit.",
   "SSE 连接配置读取失败": "Could not load SSE connection settings",
   "SSE 连接配置保存失败": "Could not save SSE connection settings",
   "SSE 连接上限已保存": "SSE connection limits saved",
