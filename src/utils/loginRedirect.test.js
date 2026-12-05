@@ -53,7 +53,7 @@ test('server redirects preserve an inherited browser fragment', () => {
 
 test('each role lands on a page it can access without a return address', () => {
   const location = new URL('/login', 'https://ui.example.com')
-  for (const [access, page] of [[admin, '/'], [reader, '/'], [legacy, '/'],
+  for (const [access, page] of [[admin, '/'], [reader, '/task'], [legacy, '/task'],
     [auditor, '/audit'], [scanner, '/create_scan'], [personal, '/user/info']]) {
     assert.equal(defaultPage(access), page)
     assert.equal(loginDestination(access, location), page)
@@ -83,7 +83,7 @@ test('non-admins cannot restore or directly render system pages, including legac
 test('returning after a role switch or revoked grant uses current permissions', () => {
   for (const [access, target, expected] of [[auditor, '/task?page=2', '/audit'],
     [scanner, '/audit', '/create_scan'], [personal, '/task', '/user/info'],
-    [legacy, '/create_scan', '/'], [reader, '/notifications', '/'],
+    [legacy, '/create_scan', '/task'], [reader, '/notifications', '/task'],
     [reader, '/task?page=2', '/task?page=2'], [legacy, '/reports/123', '/reports/123']]) {
     assert.equal(loginDestination(access, locationFor(target)), expected)
   }

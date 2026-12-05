@@ -6,6 +6,7 @@ export const userRoles = [
 const permissions = [
   { id: 'read_results', label: '读取本人任务与结果', roles: [2, 3] },
   { id: 'search_all_data', label: '访问所有测绘数据', roles: [2, 3] },
+  { id: 'read_all_assets', label: '访问所有资产详情', roles: [2, 3] },
   { id: 'access_analysis', label: '访问平台数据分析', roles: [2, 3] },
   { id: 'create_scan', label: '创建扫描', roles: [2] },
   { id: 'cancel_scan', label: '取消本人扫描', roles: [2] },
@@ -23,7 +24,7 @@ export function accessForm(role, policy) {
   const canCreateScan = policy?.permissions?.includes('create_scan')
   return {
     role,
-    permissions: [...(policy ? (policy.permissions || []) : rolePermissions(role).filter(permission => !['search_all_data', 'access_analysis'].includes(permission.id)).map(permission => permission.id))],
+    permissions: [...(policy ? (policy.permissions || []) : rolePermissions(role).filter(permission => !['search_all_data', 'read_all_assets', 'access_analysis'].includes(permission.id)).map(permission => permission.id))],
     scanners: [...(policy?.scanners || [])],
     targetCidrs: (policy?.target_cidrs || []).join('\n'),
     domains: (policy?.domains || []).join('\n'),

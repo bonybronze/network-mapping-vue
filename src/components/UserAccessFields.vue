@@ -37,6 +37,7 @@ function toggleScanners() {
       {{ tr(permission.label) }}
     </label>
     </div>
+    <p class="text-xs opacity-60">{{ tr('全局搜索与访问所有资产详情分别授权；仅有全局搜索权限时，其他用户的资产详情和图标可能无法查看。') }}</p>
   </fieldset>
   <div v-if="form.role !== 4 && (!scanOnly || withScan)" class="divider my-2"></div>
   <fieldset v-if="form.role !== 4 && (!scanOnly || withScan)" class="fieldset">
