@@ -30,6 +30,11 @@ const evidence = computed(() => nativeEvidence(props.data))
         <p v-else-if="item.module === 'stun'">
           STUN Binding · {{ item.result.class === 'success' ? tr("成功") : tr("响应码：") + item.result.error_code }}
         </p>
+        <p v-else-if="item.module === 'snmp'">SNMPv{{ item.result.version }} · USM</p>
+        <p v-else-if="item.module === 'coap'">CoAP · {{ tr("响应码：") }}{{ item.result.response_code }}</p>
+        <p v-else-if="['rpcbind', 'rpcbind_udp'].includes(item.module)">RPCbind v{{ item.result.rpcbind_version }} · NULL</p>
+        <p v-else-if="item.module === 'mssql'">TDS PRELOGIN · {{ tr("加密模式") }} {{ item.result.encryption_mode }}</p>
+        <p v-else-if="item.module === 'sql_browser'">SQL Browser · {{ tr("实例数") }} {{ item.result.instance_count }}</p>
         <p v-else-if="['ldap','ldaps'].includes(item.module)">
           Root DSE · {{ tr("响应码：") }}{{ item.result.result_code }}
         </p>
@@ -48,7 +53,7 @@ const evidence = computed(() => nativeEvidence(props.data))
       </template>
     </div>
   </details>
-  <span v-else-if="['dns', 'vnc', 'dot', 'doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
+  <span v-else-if="['dns','vnc','dot','doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','snmp','coap','rpcbind','mssql','sql_browser','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
   <span v-else>{{ serviceLabel(service) }}</span>
   <ServiceProducts
     v-if="products.length || identification?.jarm?.fingerprint"

@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- **服务协议与证据** 在现有 daisyUI 选择区同步新增 UDP 默认候选 SNMPv3、CoAP、RPCbind、SQL Browser，以及 TCP 的 TDS 和 RPCbind，并在任务、搜索和资产中显示协议证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
 - **UDP 探测顺序** 创建和预览按协议选项的显示顺序提交，daisyUI 协议选择区说明配套扫描节点会在每个端点确认首个服务后停止探测。[使用说明](FEATURES.md#扩展服务协议识别)
 
 - **LDAP 与 AMQP 服务盘点** 「服务识别」新增可选 TCP 协议选择，使用现有 daisyUI 折叠区、复选框和服务徽标。详情显示应用握手证据。[使用说明](FEATURES.md#扩展服务协议识别)

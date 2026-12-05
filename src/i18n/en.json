@@ -3048,6 +3048,8 @@
   "每个 UDP 端点按上方顺序尝试所选协议，确认首个服务后跳过其余协议。BACnet/IP 仅用于 IPv4。超时不标记端口状态。": "Each UDP endpoint tries the selected protocols in the order shown above and stops at the first confirmed service. BACnet/IP is IPv4 only. Timeouts leave port state unknown.",
   "层级": "Stratum",
   "响应码：": "Response code: ",
+  "加密模式": "Encryption mode",
+  "实例数": "Instances",
   "自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。": "Automatically identifies all TCP protocols supported by the scanner. Probe selection uses ports and responses; nonstandard-port coverage is limited by node strategy and probe budget.",
   "高级识别参数（可选）": "Advanced detection parameters (optional)",
   "TLS 服务名 / SNI（可选）": "TLS server name / SNI (optional)",

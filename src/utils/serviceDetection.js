@@ -2,7 +2,9 @@ export const tcpInventoryServices = [
   { value: 'ldap', label: 'LDAP', port: 389 },
   { value: 'ldaps', label: 'LDAPS', port: 636, tls: true },
   { value: 'amqp', label: 'AMQP', port: 5672 },
-  { value: 'amqps', label: 'AMQPS', port: 5671, tls: true }
+  { value: 'amqps', label: 'AMQPS', port: 5671, tls: true },
+  { value: 'mssql', label: 'SQL Server (TDS)', port: 1433 },
+  { value: 'rpcbind', label: 'RPCbind', port: 111 }
 ]
 
 export const nativeServices = [
@@ -23,7 +25,11 @@ export const udpServices = [
   { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818 },
   { value: 'bacnet', label: 'BACnet/IP', port: 47808 },
   { value: 'ntp', label: 'NTP', port: 123, optIn: true },
-  { value: 'stun', label: 'STUN', port: 3478, optIn: true }
+  { value: 'stun', label: 'STUN', port: 3478, optIn: true },
+  { value: 'snmp', label: 'SNMPv3', port: 161 },
+  { value: 'coap', label: 'CoAP', port: 5683 },
+  { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111 },
+  { value: 'sql_browser', label: 'SQL Browser', port: 1434 }
 ]
 // Retired passive-UDP protocols; kept only so historical results and old
 // scanner capabilities still render a friendly label.

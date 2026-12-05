@@ -23,6 +23,12 @@ test('native service labels keep protocol evidence escaped and do not infer logi
       ['enip','enip_udp',{vendor_id:1,product_name:'<script>alert(1)</script>'},/EtherNet\/IP UDP/],
       ['ntp','ntp',{version:4,stratum:0,kiss_of_death:true},/Kiss-o’-Death/],
       ['stun','stun',{class:'error',error_code:401},/STUN Binding.*401/],
+      ['snmp','snmp',{version:3},/SNMPv3.*USM/],
+      ['mssql','mssql',{encryption_mode:3},/TDS PRELOGIN.*3/],
+      ['coap','coap',{response_code:'4.04'},/CoAP.*4\.04/],
+      ['rpcbind','rpcbind',{rpcbind_version:4},/RPCbind v4.*NULL/],
+      ['rpcbind','rpcbind_udp',{rpcbind_version:4},/RPCbind v4.*NULL/],
+      ['sql_browser','sql_browser',{instance_count:2},/SQL Browser.*2/],
       ['ldaps','ldaps',{result_code:50},/Root DSE.*50/],
       ['amqp','amqp',{protocol_version:'0-9-1'},/AMQP 0-9-1.*Connection\.Start/],
       ['opcua_pubsub','opcua_pubsub',{confirmation:'uadp_variant_keyframe'},/不代表源端口开放/]

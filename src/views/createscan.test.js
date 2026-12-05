@@ -80,7 +80,7 @@ test('UDP preview and creation keep the default protocol set', async () => {
   assert.equal(await p.submitTask(), true)
   assert.equal(p.requests.length, 2)
   for (const {payload} of p.requests) {
-    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet'])
+    assert.deepEqual(payload.required_services, ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser'])
     assert.deepEqual(payload.service_probe_options, {})
   }
 })
@@ -103,7 +103,7 @@ test('UDP preview and creation send the chosen protocols in display order and re
     assert.deepEqual(payload.required_services, ['ntp', 'stun'])
     assert.equal(payload.port, '123,3478')
   }
-  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet'])
+  assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser'])
 })
 
 test('a scoped form starts clean and clears its dirty flag after a successful submission', async () => {
