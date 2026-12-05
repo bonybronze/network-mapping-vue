@@ -1,5 +1,6 @@
 export function defaultPage(access) {
-  if (access?.role === 1 || access?.read_results) return '/'
+  if (access?.role === 1) return '/'
+  if (access?.read_results) return '/task'
   if (access?.read_audit) return '/audit'
   if (access?.create_scan) return '/create_scan'
   return '/user/info'
@@ -16,7 +17,8 @@ export function canAccessPage(access, path) {
   if (path === '/user/info' || path === '/user/security') return true
   if (path === '/create_scan') return Boolean(access.create_scan)
   if (path === '/audit') return Boolean(access.read_audit)
-  if (path === '/' || path === '/task' || path.startsWith('/task/')
+  if (path === '/') return false
+  if (path === '/task' || path.startsWith('/task/')
     || path === '/analysis' || path.startsWith('/analysis/')
     || path === '/search.html' || path === '/asset' || path === '/asset.html') return Boolean(access.read_results)
   return Boolean(access.legacy_user) && (['/domain-discovery', '/monitor', '/open-platform',
