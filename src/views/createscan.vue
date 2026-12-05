@@ -67,7 +67,10 @@ const explicitTcpInventory = computed(() => scanProfile.value === 'service_inven
 const explicitTcpTls = computed(() => tcpInventoryServices.some(item => item.tls
   && selectedTcpServices.value.includes(item.value)))
 const requiredServices = computed(() => {
-  if (scanProfile.value === 'udp_inventory') return selectedUdpServices.value
+  if (scanProfile.value === 'udp_inventory') {
+    return udpServices.filter(service => selectedUdpServices.value.includes(service.value))
+      .map(service => service.value)
+  }
   return explicitTcpInventory.value ? selectedTcpServices.value : []
 })
 const probeServerName=ref('')
@@ -560,7 +563,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                       <span class="text-sm">{{ service.label }} · {{ service.port }}</span>
                     </label>
                   </div>
-                  <p class="text-xs opacity-60">{{ tr("所选协议会尝试每个填写的 UDP 端口。BACnet/IP 仅用于 IPv4。超时不标记端口状态。") }}</p>
+                  <p class="text-xs opacity-60">{{ tr("每个 UDP 端点按上方顺序尝试所选协议，确认首个服务后跳过其余协议。BACnet/IP 仅用于 IPv4。超时不标记端口状态。") }}</p>
                 </template>
                 <template v-else>
                   <p v-if="!explicitTcpInventory" class="text-xs opacity-60">{{ tr("未指定协议时按节点策略自动识别。非标准端口的覆盖受探测预算限制。") }}</p>

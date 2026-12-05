@@ -3045,7 +3045,7 @@
   "未指定协议时按节点策略自动识别。非标准端口的覆盖受探测预算限制。": "With no protocols selected, identification follows the scanner strategy. Coverage of nonstandard ports depends on the probe budget.",
   "用于证书校验，连接固定到目标 IP。": "Used for certificate validation. Connections are pinned to the target IP.",
   "请至少选择一种 UDP 协议": "Select at least one UDP protocol",
-  "所选协议会尝试每个填写的 UDP 端口。BACnet/IP 仅用于 IPv4。超时不标记端口状态。": "The selected protocols are tried on each specified UDP port. BACnet/IP is IPv4 only. Timeouts leave port state unknown.",
+  "每个 UDP 端点按上方顺序尝试所选协议，确认首个服务后跳过其余协议。BACnet/IP 仅用于 IPv4。超时不标记端口状态。": "Each UDP endpoint tries the selected protocols in the order shown above and stops at the first confirmed service. BACnet/IP is IPv4 only. Timeouts leave port state unknown.",
   "层级": "Stratum",
   "响应码：": "Response code: ",
   "自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。": "Automatically identifies all TCP protocols supported by the scanner. Probe selection uses ports and responses; nonstandard-port coverage is limited by node strategy and probe budget.",

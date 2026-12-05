@@ -85,7 +85,7 @@ test('UDP preview and creation keep the default protocol set', async () => {
   }
 })
 
-test('UDP preview and creation send the chosen protocols and reject an empty selection', async () => {
+test('UDP preview and creation send the chosen protocols in display order and reject an empty selection', async () => {
   const p = page()
   p.scanProfile.value = 'udp_inventory'
   await nextTick()
@@ -95,7 +95,7 @@ test('UDP preview and creation send the chosen protocols and reject an empty sel
   assert.equal(await p.submitTask(), false)
   assert.equal(p.requests.length, 0)
 
-  p.selectedUdpServices.value = ['ntp', 'stun']
+  p.selectedUdpServices.value = ['stun', 'ntp']
   await p.previewPlacement()
   assert.equal(await p.submitTask(), true)
   assert.equal(p.requests.length, 2)
