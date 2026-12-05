@@ -5356,5 +5356,20 @@
   "未选择扫描器时，可使用所有有权访问的扫描器。": "When no scanners are selected, all accessible scanners are available.",
   "CIDR 和域名均留空时不限目标。扫描模式和端口范围留空、配额填 0 时，对应项目不限。": "Leave both CIDRs and domains blank for unrestricted targets. Leave scan modes or port ranges blank or set a quota to 0 to remove the corresponding limit.",
   "留空时允许所有审计类别。": "Leave blank to allow all audit categories.",
-  "新用户默认获得所选角色的全部可授予权限。": "New users receive all permissions available to the selected role by default."
+  "新用户默认获得所选角色的全部可授予权限。": "New users receive all permissions available to the selected role by default.",
+  "用户名需为 3-64 个字母、数字、下划线、连字符或点": "Enter 3–64 letters, numbers, underscores, hyphens, or periods.",
+  "重试扫描需要创建扫描权限": "Retrying scans requires permission to create scans.",
+  "导出结果需要读取结果权限": "Exporting results requires permission to read results.",
+  "导出审计需要读取审计权限": "Exporting audit logs requires permission to read audit logs.",
+  "请输入晚于当前时间的 RFC3339 到期时间。": "Enter a future expiration time in RFC3339 format.",
+  "创建用户失败，请稍后重试。": "Could not create the user. Try again later.",
+  "返回用户管理": "Back to user management",
+  "未授予操作权限": "No operations granted",
+  "上一步": "Back",
+  "下一步": "Next",
+  "选择全部": "Select all",
+  "取消全选": "Deselect all",
+  "高级设置": "Advanced settings",
+  "请输入有效的邮箱地址": "Please enter a valid email address",
+  "所有有权访问的扫描器": "All accessible scanners"
 }

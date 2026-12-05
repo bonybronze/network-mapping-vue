@@ -2,14 +2,13 @@
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import UserAccessDialog from '@/components/UserAccessDialog.vue'
 import http from '@/utils/http'
 
-const formFieldId = useId()
 const confirmDialog = ref(null)
 const alerts = ref([])
 const users = ref([])
@@ -19,8 +18,6 @@ const filters = ref({ query: '', role: '', status: 'all' })
 const loading = ref(false)
 const initialLoadFailed = ref(false)
 const actionUserId = ref(null)
-const creating = ref(false)
-const createDialog = ref(null)
 const deleteDialog = ref(null)
 const loginDialog = ref(null)
 const allowlistDialog = ref(null)
@@ -38,8 +35,6 @@ function onAccessSaved() {
 }
 const deleteTarget = ref(null)
 const deleteConfirmation = ref('')
-const showPassword = ref(false)
-const createForm = ref(emptyCreateForm())
 const loginTarget = ref(null)
 const loginRecords = ref([])
 const loginRecordsLoading = ref(false)
@@ -55,10 +50,6 @@ const maximumAllowlistEntries = ref(64)
 const allowlistEntries = computed(() => (
   [...new Set(allowlistText.value.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean))]
 ))
-
-function emptyCreateForm() {
-  return { username: '', email: '', password: '', role: 2 }
-}
 
 function pushAlert(type, title, description = '', timeout = 7000) {
   alerts.value.unshift({ id: crypto.randomUUID(), type, title, description, timeout })
@@ -143,50 +134,6 @@ function applyFilters() {
 function clearFilters() {
   filters.value = { query: '', role: '', status: 'all' }
   loadUsers({ page: 1 })
-}
-
-function openCreateDialog() {
-  createForm.value = emptyCreateForm()
-  showPassword.value = false
-  createDialog.value?.showModal()
-}
-
-function closeCreateDialog() {
-  createDialog.value?.close()
-}
-
-function validateCreateForm() {
-  const usernameLength = createForm.value.username.trim().length
-  if (usernameLength < 3 || usernameLength > 64) return tr("用户名长度必须为 3-64 个字符")
-  const passwordLength = createForm.value.password.length
-  if (passwordLength < 12 || passwordLength > 256) return tr("密码长度必须为 12-256 个字符")
-  return ''
-}
-
-async function createUser() {
-  if (creating.value) return
-  const validationMessage = validateCreateForm()
-  if (validationMessage) {
-    pushAlert('warning', tr("创建信息不完整"), validationMessage)
-    return
-  }
-  creating.value = true
-  try {
-    await http.post('/api/admin/users', {
-      username: createForm.value.username.trim(),
-      email: createForm.value.email.trim() || null,
-      password: createForm.value.password,
-      role: Number(createForm.value.role)
-    })
-    closeCreateDialog()
-    pushAlert('success', tr("用户已创建"), tr("{0} 现在可以登录系统。", [createForm.value.username.trim()]), 5000)
-    await loadUsers({ page: 1, silent: true })
-  } catch (error) {
-    console.error('create managed user failed', error)
-    pushAlert('error', tr("创建用户失败"), apiMessage(error, tr("请检查输入后重试。")))
-  } finally {
-    creating.value = false
-  }
 }
 
 async function runUserAction(user, request, successTitle, successDescription = '') {
@@ -366,7 +313,7 @@ onMounted(() => loadUsers({ page: 1 }))
         <h1 class="page-title">{{ tr("用户管理") }}</h1>
         <p class="mt-1 text-xs opacity-60">{{ tr("创建账号、控制登录权限，并管理当前有效会话。") }}</p>
       </div>
-      <button class="btn btn-neutral btn-sm" @click="openCreateDialog">{{ tr("创建用户") }}</button>
+      <RouterLink class="btn btn-neutral btn-sm" to="/admin/users/create">{{ tr("创建用户") }}</RouterLink>
     </div>
 
     <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -449,22 +396,6 @@ onMounted(() => loadUsers({ page: 1 }))
   </div>
 
   <UserAccessDialog ref="accessDialog" @saved="onAccessSaved" />
-
-  <dialog ref="createDialog" class="modal" @close="createForm = emptyCreateForm()">
-    <form class="modal-box w-[calc(100vw-2rem)] max-w-lg" @submit.prevent="createUser">
-      <h3 class="text-lg font-semibold">{{ tr("创建用户") }}</h3>
-      <p class="mt-1 text-xs opacity-60">{{ tr("用户名删除后不能复用；密码只在创建时提交，不会返回前端。") }}</p>
-      <p class="mt-1 text-xs opacity-60">{{ tr('新用户默认获得所选角色的全部可授予权限。') }}</p>
-      <div class="mt-5 grid gap-4">
-        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("用户名") }}</label></legend><input :id="`${formFieldId}-1`" v-model="createForm.username" class="input input-bordered w-full" maxlength="64" autocomplete="off" required /></fieldset>
-        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("邮箱") }}</label></legend><input :id="`${formFieldId}-2`" v-model="createForm.email" type="email" class="input input-bordered w-full" maxlength="320" :placeholder="tr(&quot;可选&quot;)" /></fieldset>
-        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-3`">{{ tr("初始密码") }}</label></legend><div class="join w-full"><input :id="`${formFieldId}-3`" v-model="createForm.password" :type="showPassword ? 'text' : 'password'" class="input input-bordered join-item grow" minlength="12" maxlength="256" autocomplete="new-password" required /><button type="button" class="btn join-item" @click="showPassword = !showPassword">{{ showPassword ? tr("隐藏") : tr("显示") }}</button></div><span class="label text-wrap text-xs opacity-60">{{ tr("12-256 个字符") }}</span></fieldset>
-        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-4`">{{ tr("角色") }}</label></legend><select :id="`${formFieldId}-4`" v-model.number="createForm.role" class="select select-bordered w-full"><option v-for="role in roles.slice(1)" :key="role.id" :value="role.id">{{ tr(role.label) }}</option></select></fieldset>
-      </div>
-      <div class="modal-action"><button type="button" class="btn" :disabled="creating" @click="closeCreateDialog">{{ tr("取消") }}</button><button type="submit" class="btn btn-neutral" :disabled="creating"><span v-if="creating" class="loading loading-spinner loading-xs"></span>{{ tr("创建") }}</button></div>
-    </form>
-    <form method="dialog" class="modal-backdrop"><button :disabled="creating">{{ tr("关闭") }}</button></form>
-  </dialog>
 
   <dialog ref="loginDialog" class="modal" @close="loginTarget = null; loginRecords = []">
     <div v-if="loginTarget" class="modal-box w-[calc(100vw-2rem)] max-w-5xl">
