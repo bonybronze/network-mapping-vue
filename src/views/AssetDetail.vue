@@ -10,6 +10,7 @@ import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
 import IntelEvidence from '../components/IntelEvidence.vue'
 import WebTechnologies from '@/components/WebTechnologies.vue'
+import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNotice.vue'
 import AssetFavicon from '@/components/AssetFavicon.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
 import CellText from '@/components/CellText.vue'
@@ -753,6 +754,7 @@ onMounted(() => {
         </section>
       </template>
     </div>
+    <WebTechnologyTrademarkNotice class="mx-auto max-w-screen-2xl px-4" :endpoints="ports" />
   </main>
 
   <dialog ref="historyDialogRef" class="modal">

@@ -15,7 +15,7 @@ const props = defineProps({
 const failedSource = ref('')
 const source = computed(() => webTechnologyIcon(props.technology.id))
 const icon = computed(() => failedSource.value === source.value ? webTechnologyIcon(null) : source.value)
-const mono = computed(() => /\/(express|nextjs|generic|s3|socket-io|mkdocs)\.svg$/.test(icon.value))
+const mono = computed(() => /\/(discourse|express|nextjs|generic|keycloak|s3|socket-io|mkdocs)\.svg$/.test(icon.value))
 const useDatabaseSymbol = computed(() => props.technology.category === 'database' && /\/generic\.svg$/.test(icon.value))
 const sizeClass = computed(() => ({ 14: 'size-3.5', 16: 'size-4', 18: 'size-[18px]' }[props.size] || 'size-[18px]'))
 </script>

@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import http from '@/utils/http'
 import { useResourceEvents } from '@/composables/useResourceEvents.js'
 import WebTechnologies from '@/components/WebTechnologies.vue'
+import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNotice.vue'
 import AssetFavicon from '@/components/AssetFavicon.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
 import CellText from '@/components/CellText.vue'
@@ -700,6 +701,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+    <WebTechnologyTrademarkNotice v-if="!isDnsTask" :endpoints="resultByIp.flatMap(row => row.ports ?? [])" />
     </template>
   </div>
 </template>

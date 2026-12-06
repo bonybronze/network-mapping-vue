@@ -29,7 +29,7 @@ test('search results table renders fixed columns, compact cells and the tech bad
         os: { status: 'identified', family: 'linux', distribution: 'ubuntu', confidence: 'medium' },
         web: { status: 'identified', technologies: [
           { id: 'nginx', name: 'nginx' }, { id: 'jquery', name: 'jQuery' }, { id: 'vue', name: 'Vue' },
-          { id: 'react', name: 'React' }, { id: 'bootstrap', name: 'Bootstrap' },
+          { id: 'react', name: 'React' }, { id: 'bootstrap', name: 'Bootstrap' }, { id: 'haproxy-stats', name: 'HAProxy Stats' },
         ] },
         title: 'Example Domain', tls_version: 'TLSv1.3', tls_subject: 'CN=example.invalid',
         icon_md5: '22eeab765346f14faf564a4709f98548',
@@ -54,8 +54,10 @@ test('search results table renders fixed columns, compact cells and the tech bad
     // Tech chips render fully with icons. The "共N条" badge only appears when the
     // chips overflow the column, so at rest (SSR) it is absent.
     assert.match(html, /nginx\.svg/)
+    assert.match(html, /haproxy-stats\.svg/)
+    assert.equal((html.match(/HAProxy® 是 HAProxy Technologies SAS 的注册商标。/g) || []).length, 1)
     for (const name of ['nginx', 'jQuery', 'Vue', 'React', 'Bootstrap']) assert.match(html, new RegExp(name))
-    assert.doesNotMatch(html, /共5条/)
+    assert.doesNotMatch(html, /共6条/)
     assert.doesNotMatch(html, /badge badge-soft badge-primary/)
 
     // Compact OS shows the identified label; unknown OS and non-web tech show a dash.
