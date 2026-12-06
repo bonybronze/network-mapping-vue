@@ -10,6 +10,7 @@ export const notificationEvents = [
   { value: 'task.completed', get label() { return tr("任务完成") } },
   { value: 'task.failed', get label() { return tr("任务失败") } },
   { value: 'task.cancelled', get label() { return tr("任务取消") } },
+  { value: 'domain.change', get label() { return tr("域名资产变化") } },
 ]
 
 export const notificationProviders = [{ value: 'email', get label() { return tr("邮件") } }, { value: 'feishu', get label() { return tr("飞书") } }, { value: 'telegram', label: 'Telegram' }]

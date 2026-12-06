@@ -5629,5 +5629,6 @@
   "时间窗口": "Time window",
   "变化时间": "Changed at",
   "该时间窗口内没有变化": "No changes in this time window",
-  "仅显示最近 {0} 条，完整结果请在“域名资产”页用 first_seen 等条件查询。": "Showing only the latest {0}. Use conditions such as first_seen on the Domain assets tab for the full result."
+  "仅显示最近 {0} 条，完整结果请在“域名资产”页用 first_seen 等条件查询。": "Showing only the latest {0}. Use conditions such as first_seen on the Domain assets tab for the full result.",
+  "域名资产变化": "Domain asset changes"
 }
