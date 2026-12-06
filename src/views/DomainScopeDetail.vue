@@ -1,10 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Play, RefreshCw, Upload, Search, X } from '@lucide/vue'
+import { ArrowLeft, Download, Play, RefreshCw, Upload, Search, X } from '@lucide/vue'
 import { tr } from '@/i18n'
 import { formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
+import { downloadBlob } from '@/utils/statistics.js'
 import { useResourceEvents } from '@/composables/useResourceEvents.js'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -165,6 +166,18 @@ async function resolveSelected() {
     const { data } = await http.post(`/api/domain-scopes/${id.value}/assets/resolve`, { domains: selected.value }, { signal: requests.signal })
     notice.value = tr('已将 {0} 个域名加入解析队列。', [data.data.queued])
     selected.value = []
+  } catch (e) { fail(e) } finally { busy.value = false }
+}
+
+async function exportAssets(format) {
+  if (busy.value) return
+  busy.value = true; notice.value = ''; error.value = ''
+  try {
+    const response = await http.get(`/api/domain-scopes/${id.value}/export`, {
+      signal: requests.signal, responseType: 'blob', params: { q: buildAssetQuery(filters.value), format },
+    })
+    downloadBlob(response.data, `domain-assets-${id.value}.${format === 'json' ? 'ndjson' : 'csv'}`)
+    if (response.headers?.['x-export-truncated'] === 'true') notice.value = tr('导出已达 50000 条上限，结果被截断；请缩小查询范围后重试。')
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 
@@ -354,6 +367,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <div v-if="canManage" class="flex flex-wrap gap-2">
                 <button v-if="resolving" type="button" class="btn btn-sm" :disabled="busy || !selected.length || selected.length > 500" @click="resolveSelected"><RefreshCw class="size-4" />{{ tr('重新解析（{0}/500）', [selected.length]) }}</button>
                 <button type="button" class="btn btn-sm" @click="openImport"><Upload class="size-4" />{{ tr('导入域名') }}</button>
+                <button type="button" class="btn btn-sm" :disabled="busy" @click="exportAssets('csv')"><Download class="size-4" />{{ tr('导出 CSV') }}</button>
               </div>
             </div>
             <div class="overflow-x-auto" :aria-busy="assetsLoading">

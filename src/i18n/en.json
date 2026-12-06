@@ -5617,5 +5617,6 @@
   "字典名称（默认取文件名）": "Wordlist name (defaults to the file name)",
   "选择字典文件": "Choose wordlist file",
   "选择文件": "Choose file",
-  "每行一个 DNS 标签，最大 20 MiB / 200 万行；含非法行的文件会被整体拒绝。": "One DNS label per line, up to 20 MiB / 2 million lines; a file with any invalid line is rejected entirely."
+  "每行一个 DNS 标签，最大 20 MiB / 200 万行；含非法行的文件会被整体拒绝。": "One DNS label per line, up to 20 MiB / 2 million lines; a file with any invalid line is rejected entirely.",
+  "导出已达 50000 条上限，结果被截断；请缩小查询范围后重试。": "The export hit the 50,000-row limit and was truncated; narrow the query and try again."
 }
