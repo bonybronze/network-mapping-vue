@@ -5652,5 +5652,7 @@
   "中配置。": ".",
   "后台导出任务已创建，可在数据导出页下载。": "Background export created; download it from the data export page.",
   "不受 50000 行限制，后台生成文件": "Not limited to 50,000 rows; the file is generated in the background",
-  "后台导出全部": "Export all in background"
+  "后台导出全部": "Export all in background",
+  "网页链接": "Page links",
+  "读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。": "Reads stored page content of endpoints in the scope's networks and extracts linked host names; outside domains are only recorded as weak relations and never auto-included."
 }

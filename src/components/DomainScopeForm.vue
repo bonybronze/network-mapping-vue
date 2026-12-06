@@ -24,6 +24,7 @@ const moduleFields = [
   { key: 'local_inventory', get label() { return tr('本地资产库') }, get description() { return tr('从已有 DNS 记录中找出根域下的域名，以及解析到网段种子内的域名。') } },
   { key: 'dns_graph', get label() { return tr('DNS 关系图') }, get description() { return tr('跟踪已有资产的 CNAME、NS、MX、SRV、SOA、SPF 引用，发现新子域和关联根域。') } },
   { key: 'tls_san', get label() { return tr('证书 SAN') }, get description() { return tr('读取范围网段内端点证书中的名称，发现新子域和关联根域。') } },
+  { key: 'web_harvest', get label() { return tr('网页链接') }, get description() { return tr('读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。') } },
 ]
 const activeFields = [
   { key: 'bruteforce', get label() { return tr('字典爆破') }, get description() { return tr('用字典拼接标签向权威/解析器主动查询，自动识别并过滤泛解析。') } },

@@ -41,12 +41,13 @@ export const assetSources = {
   get local_inventory() { return tr('本地资产库') },
   get dns_graph() { return tr('DNS 关系图') },
   get tls_san() { return tr('证书 SAN') },
+  get web_harvest() { return tr('网页链接') },
   get bruteforce() { return tr('字典爆破') },
   get permutation() { return tr('变异组合') },
   get related_root() { return tr('关联根域') },
 }
 
-export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san']
+export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest']
 export const activeModules = ['bruteforce', 'permutation']
 export const scopeModules = [...passiveModules, ...activeModules]
 
@@ -72,6 +73,7 @@ export const relationLabels = {
   get https() { return tr('HTTPS/SVCB 目标') },
   get spf() { return tr('SPF 引用') },
   get san() { return tr('同证书 SAN') },
+  get link() { return tr('网页链接') },
   get authorized_ip() { return tr('解析到范围网段') },
 }
 
@@ -154,6 +156,7 @@ export function defaultScopeForm() {
       local_inventory: { enabled: true, interval_seconds: 86400 },
       dns_graph: { enabled: true, interval_seconds: 86400 },
       tls_san: { enabled: true, interval_seconds: 86400 },
+      web_harvest: { enabled: true, interval_seconds: 86400 },
       bruteforce: { enabled: false, interval_seconds: 604800 },
       permutation: { enabled: false, interval_seconds: 604800 },
     },
