@@ -42,12 +42,13 @@ export const assetSources = {
   get dns_graph() { return tr('DNS 关系图') },
   get tls_san() { return tr('证书 SAN') },
   get web_harvest() { return tr('网页链接') },
+  get inventory_query() { return tr('资产查询') },
   get bruteforce() { return tr('字典爆破') },
   get permutation() { return tr('变异组合') },
   get related_root() { return tr('关联根域') },
 }
 
-export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest']
+export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest', 'inventory_query']
 export const activeModules = ['bruteforce', 'permutation']
 export const scopeModules = [...passiveModules, ...activeModules]
 
@@ -74,6 +75,7 @@ export const relationLabels = {
   get spf() { return tr('SPF 引用') },
   get san() { return tr('同证书 SAN') },
   get link() { return tr('网页链接') },
+  get query() { return tr('资产查询命中') },
   get authorized_ip() { return tr('解析到范围网段') },
 }
 
@@ -145,10 +147,15 @@ export function parseLines(text) {
   return [...new Set(String(text || '').split(/[\s,;]+/).map(item => item.trim()).filter(Boolean))]
 }
 
+/** One search statement per line (statements contain spaces). */
+export function parseQueryLines(text) {
+  return [...new Set(String(text || '').split('\n').map(item => item.trim()).filter(Boolean))]
+}
+
 export function defaultScopeForm() {
   return {
     name: '', enabled: true, mode: 'discover',
-    domains: '', networks: '', network_domains: false,
+    domains: '', networks: '', inventory_queries: '', network_domains: false,
     excluded_domains: '', authorized_cidrs: '', excluded_cidrs: '',
     resolver_id: '', ports: '',
     modules: {
@@ -157,6 +164,7 @@ export function defaultScopeForm() {
       dns_graph: { enabled: true, interval_seconds: 86400 },
       tls_san: { enabled: true, interval_seconds: 86400 },
       web_harvest: { enabled: true, interval_seconds: 86400 },
+      inventory_query: { enabled: true, interval_seconds: 86400 },
       bruteforce: { enabled: false, interval_seconds: 604800 },
       permutation: { enabled: false, interval_seconds: 604800 },
     },
@@ -183,6 +191,7 @@ export function scopeToForm(scope) {
     mode: config.mode || base.mode,
     domains: lines(config.domains),
     networks: lines(config.networks),
+    inventory_queries: lines(config.inventory_queries),
     network_domains: Boolean(config.network_domains),
     excluded_domains: lines(config.excluded_domains),
     authorized_cidrs: lines(config.authorized_cidrs),
@@ -212,6 +221,7 @@ export function formToPayload(form) {
       mode: form.mode,
       domains: parseLines(form.domains).map(name => name.toLowerCase().replace(/\.$/, '')),
       networks: parseLines(form.networks),
+      inventory_queries: parseQueryLines(form.inventory_queries),
       network_domains: Boolean(form.network_domains),
       excluded_domains: parseLines(form.excluded_domains).map(name => name.toLowerCase().replace(/\.$/, '')),
       authorized_cidrs: parseLines(form.authorized_cidrs),
@@ -247,7 +257,8 @@ export function validateScopeForm(form) {
   const config = payload.config
   const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max
   if (!payload.name || payload.name.length > 128) errors.push(tr('名称长度须为 1～128 个字符'))
-  if (!config.domains.length && !config.networks.length) errors.push(tr('至少需要一个根域或网段种子'))
+  if (!config.domains.length && !config.networks.length && !config.inventory_queries.length) errors.push(tr('至少需要一个根域、网段或资产查询种子'))
+  if (config.inventory_queries.length > 10 || config.inventory_queries.some(query => query.length > 512)) errors.push(tr('资产查询最多 10 条，每条不超过 512 个字符'))
   const badNetworks = [...config.networks, ...config.authorized_cidrs, ...config.excluded_cidrs].filter(value => !cidrPattern.test(value))
   if (badNetworks.length) errors.push(tr('网段格式无效：{0}', [badNetworks.slice(0, 3).join('、')]))
   if (config.network_domains && !config.networks.length) errors.push(tr('纳入网段内域名需要配置网段种子'))

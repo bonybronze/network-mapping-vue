@@ -1,7 +1,7 @@
 <script setup>
 import { computed, useId } from 'vue'
 import { tr } from '@/i18n'
-import { MAX_AUTO_ROOTS_PER_DAY, formatInterval, parseLines, rootInclusionModes, scopeModes } from '@/utils/domainScope.js'
+import { MAX_AUTO_ROOTS_PER_DAY, formatInterval, parseLines, parseQueryLines, rootInclusionModes, scopeModes } from '@/utils/domainScope.js'
 
 const form = defineModel({ required: true })
 const props = defineProps({
@@ -16,6 +16,7 @@ const id = useId()
 const show = section => !props.step || props.step === section
 const domainCount = computed(() => parseLines(form.value.domains).length)
 const networkCount = computed(() => parseLines(form.value.networks).length)
+const queryCount = computed(() => parseQueryLines(form.value.inventory_queries).length)
 const availableResolvers = computed(() => props.resolvers.filter(resolver => resolver.enabled !== false))
 const activeModes = computed(() => form.value.mode === 'scan' || form.value.mode === 'resolve')
 
@@ -24,6 +25,7 @@ const moduleFields = [
   { key: 'local_inventory', get label() { return tr('本地资产库') }, get description() { return tr('从已有 DNS 记录中找出根域下的域名，以及解析到网段种子内的域名。') } },
   { key: 'dns_graph', get label() { return tr('DNS 关系图') }, get description() { return tr('跟踪已有资产的 CNAME、NS、MX、SRV、SOA、SPF 引用，发现新子域和关联根域。') } },
   { key: 'tls_san', get label() { return tr('证书 SAN') }, get description() { return tr('读取范围网段内端点证书中的名称，发现新子域和关联根域。') } },
+  { key: 'inventory_query', get label() { return tr('资产查询') }, get description() { return tr('执行范围配置的资产查询，读取命中端点证书中的名称，发现新子域和关联根域。') } },
   { key: 'web_harvest', get label() { return tr('网页链接') }, get description() { return tr('读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。') } },
 ]
 const activeFields = [
@@ -75,6 +77,11 @@ const budgetFields = [
             <input v-model="form.network_domains" type="checkbox" class="checkbox checkbox-sm" />
             <span>{{ tr('解析到网段种子内的域名也纳入范围（即使不在根域下）') }}</span>
           </label>
+        </fieldset>
+        <fieldset class="fieldset md:col-span-2">
+          <legend class="fieldset-legend"><label :for="`${id}-queries`">{{ tr('资产查询种子') }}</label><span class="badge badge-ghost badge-sm">{{ queryCount }}</span></legend>
+          <textarea :id="`${id}-queries`" v-model="form.inventory_queries" class="textarea textarea-bordered h-24 w-full font-mono text-sm" placeholder="tls.subject ~ &quot;Example Inc&quot;&#10;tag = &quot;生产环境&quot; AND port = 443"></textarea>
+          <p class="label whitespace-normal">{{ tr('每行一条搜索语句，在你自己的资产库中执行，命中端点证书里的名称作为种子；范围外的根域按纳入策略处理，请确认语句只命中属于你的资产。') }}</p>
         </fieldset>
       </div>
     </template>

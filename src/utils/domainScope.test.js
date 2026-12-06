@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_AUTO_ROOTS_PER_DAY, MAX_AUTO_ROOTS_PER_DAY, activeModules, assetSources, buildAssetQuery, defaultScopeForm,
-  domainRuntimeDefaults, formToPayload, parseLines, passiveModules, relationLabels, scopeError, scopeModules, scopeToForm, validateDomainRuntime,
+  domainRuntimeDefaults, formToPayload, parseLines, parseQueryLines, passiveModules, relationLabels, scopeError, scopeModules, scopeToForm, validateDomainRuntime,
   validateScopeForm,
 } from './domainScope.js'
 
@@ -23,6 +23,7 @@ test('form and server documents round-trip without losing settings', () => {
       modules: {
         ct_crtsh: { enabled: false, interval_seconds: 3600 }, local_inventory: { enabled: true, interval_seconds: 7200 },
         dns_graph: { enabled: true, interval_seconds: 43200 }, tls_san: { enabled: false, interval_seconds: 86400 }, web_harvest: { enabled: true, interval_seconds: 86400 },
+        inventory_query: { enabled: true, interval_seconds: 86400 },
         bruteforce: { enabled: true, interval_seconds: 604800 }, permutation: { enabled: false, interval_seconds: 1209600 },
       },
       active: { authorized: true, wordlist_id: '0190f5c2-0000-7000-8000-000000000001', qps: 50, max_queries_per_run: 100000 },
@@ -97,4 +98,12 @@ test('global runtime limits mirror server bounds and shared infrastructure rules
   }
   assert.notEqual(validateDomainRuntime(doc({ shared_infrastructure: ['a.com', 'a.com'] })), '')
   assert.notEqual(validateDomainRuntime(doc({ shared_infrastructure: Array.from({ length: 1001 }, (_, i) => `h${i}.example.com`) })), '')
+})
+
+test('asset query seeds are one statement per line and count as a seed', () => {
+  assert.deepEqual(parseQueryLines(' port = 443 \n\nport = 443\ntag = "a b"\n'), ['port = 443', 'tag = "a b"'])
+  const form = { ...defaultScopeForm(), name: 'q', inventory_queries: 'port = 443' }
+  assert.deepEqual(validateScopeForm(form), [])
+  assert.notDeepEqual(validateScopeForm({ ...form, inventory_queries: '' }), [])
+  assert.notDeepEqual(validateScopeForm({ ...form, inventory_queries: Array.from({ length: 11 }, (_, i) => `port = ${i + 1}`).join('\n') }), [])
 })

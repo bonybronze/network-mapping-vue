@@ -5654,5 +5654,11 @@
   "不受 50000 行限制，后台生成文件": "Not limited to 50,000 rows; the file is generated in the background",
   "后台导出全部": "Export all in background",
   "网页链接": "Page links",
-  "读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。": "Reads stored page content of endpoints in the scope's networks and extracts linked host names; outside domains are only recorded as weak relations and never auto-included."
+  "读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。": "Reads stored page content of endpoints in the scope's networks and extracts linked host names; outside domains are only recorded as weak relations and never auto-included.",
+  "资产查询命中": "Asset query match",
+  "至少需要一个根域、网段或资产查询种子": "At least one root domain, network or asset query seed is required",
+  "资产查询最多 10 条，每条不超过 512 个字符": "At most 10 asset queries, each up to 512 characters",
+  "资产查询种子": "Asset query seeds",
+  "每行一条搜索语句，在你自己的资产库中执行，命中端点证书里的名称作为种子；范围外的根域按纳入策略处理，请确认语句只命中属于你的资产。": "One search statement per line, run against your own asset inventory; names in the certificates of matched endpoints become seeds. Outside roots follow the inclusion policy, so make sure statements only match assets you own.",
+  "执行范围配置的资产查询，读取命中端点证书中的名称，发现新子域和关联根域。": "Runs the scope's asset queries and reads the names in the certificates of matched endpoints to find new subdomains and related roots."
 }
