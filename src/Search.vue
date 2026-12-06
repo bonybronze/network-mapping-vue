@@ -5,6 +5,7 @@ import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
+import SearchDomainAssets from '@/components/SearchDomainAssets.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -31,13 +32,15 @@ const observedValueCatalog = shallowReactive(new Map())
 const observedValuesController = new AbortController()
 const manualValueHint = computed(() => {
   const target = manualValueTarget.value
-  if (!target) return null
+  if (!target || searchMode.value === 'domains') return null
   const hint = getSearchSyntaxHint(searchInput.value, { includeValuePrefixes: true })
   const context = hint?.valueContext
   return context?.field === target.field && context.start === target.start ? hint : null
 })
-const syntaxHint = computed(() => getSearchSyntaxHint(searchInput.value))
+// Domain-asset mode uses its own field set, so the endpoint-oriented hints stay off.
+const syntaxHint = computed(() => searchMode.value === 'domains' ? null : getSearchSyntaxHint(searchInput.value))
 const automaticValueHint = computed(() => {
+  if (searchMode.value === 'domains') return null
   if (syntaxHint.value?.valueContext) return syntaxHint.value
   const hint = getSearchSyntaxHint(searchInput.value, { includeValuePrefixes: true })
   const context = hint?.valueContext
@@ -91,6 +94,7 @@ const sortOrder = ref('desc')
 const syntaxDialogRef = ref(null)
 const autoGeneration = ref(null)
 const federation = ref(null)
+const domainRun = ref(0)
 watch([searchInput, showSearchCard], () => { activeSuggestion.value = -1 }, { flush: 'sync' })
 watch(showSearchCard, (shown) => { if (!shown) manualValueTarget.value = null }, { flush: 'sync' })
 watch(manualValueHint, (hint) => { if (!hint) manualValueTarget.value = null })
@@ -106,7 +110,7 @@ let searchRequest = null
 watch(searchMode, (mode) => {
   resetSearch()
   try {
-    if (mode === 'statistics') localStorage.setItem(SEARCH_MODE_KEY, mode)
+    if (mode === 'statistics' || mode === 'domains') localStorage.setItem(SEARCH_MODE_KEY, mode)
     else localStorage.removeItem(SEARCH_MODE_KEY)
   } catch { /* Keep the current choice usable without storage. */ }
 }, { flush: 'sync' })
@@ -151,6 +155,7 @@ const examples = [
 ]
 
 const supportedSyntax = tr("支持域名、AND、OR、NOT、括号、IN、标签及资产服务组合条件")
+const domainSyntax = tr('直接输入关键词，或 domain_asset.domain = "*.example.com" AND domain_asset.status = resolved')
 const visibleTags = computed(() => tagCatalog.value.slice(0, 10))
 
 function openSyntaxDialog() {
@@ -163,7 +168,8 @@ function closeSyntaxDialog() {
 
 function loadSearchMode() {
   try {
-    if (localStorage.getItem(SEARCH_MODE_KEY) === 'statistics') return 'statistics'
+    const saved = localStorage.getItem(SEARCH_MODE_KEY)
+    if (saved === 'statistics' || saved === 'domains') return saved
   } catch { /* Use the default when storage is unavailable. */ }
   return 'mapping'
 }
@@ -338,6 +344,12 @@ function doSearch() {
   showSearchCard.value = false
   autoGeneration.value = null
   federation.value = null
+  if (searchMode.value === 'domains') {
+    errorMessage.value = ''
+    errorSpan.value = null
+    domainRun.value++
+    return
+  }
   runSearch(0, searchMode.value === 'mapping')
 }
 
@@ -463,7 +475,7 @@ onBeforeUnmount(() => {
               type="text"
               role="combobox"
               class="grow font-mono"
-              :placeholder="supportedSyntax"
+              :placeholder="searchMode === 'domains' ? domainSyntax : supportedSyntax"
               :aria-label="tr('搜索')"
               aria-autocomplete="list"
               aria-keyshortcuts="Control+Space"
@@ -507,6 +519,10 @@ onBeforeUnmount(() => {
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
               {{ tr('统计') }}
+            </label>
+            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="domains" />
+              {{ tr('域名资产') }}
             </label>
           </div>
         </div>
@@ -580,6 +596,8 @@ onBeforeUnmount(() => {
         :loading="loading"
         @update:group="changeStatisticsGroup"
       />
+
+      <SearchDomainAssets v-if="searchMode === 'domains' && activeSearch" :query="activeSearch.query" :run="domainRun" />
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 

@@ -5618,5 +5618,7 @@
   "选择字典文件": "Choose wordlist file",
   "选择文件": "Choose file",
   "每行一个 DNS 标签，最大 20 MiB / 200 万行；含非法行的文件会被整体拒绝。": "One DNS label per line, up to 20 MiB / 2 million lines; a file with any invalid line is rejected entirely.",
-  "导出已达 50000 条上限，结果被截断；请缩小查询范围后重试。": "The export hit the 50,000-row limit and was truncated; narrow the query and try again."
+  "导出已达 50000 条上限，结果被截断；请缩小查询范围后重试。": "The export hit the 50,000-row limit and was truncated; narrow the query and try again.",
+  "直接输入关键词，或 domain_asset.domain = \"*.example.com\" AND domain_asset.status = resolved": "Type a keyword, or domain_asset.domain = \"*.example.com\" AND domain_asset.status = resolved",
+  "域名资产搜索结果": "Domain asset results"
 }
