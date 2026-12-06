@@ -189,6 +189,15 @@ async function resolveSelected() {
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 
+async function exportInBackground() {
+  if (busy.value) return
+  busy.value = true; notice.value = ''; error.value = ''
+  try {
+    await http.post('/api/data-export/tasks', { dataset: 'domain_assets', scope: 'all', query: buildAssetQuery(filters.value) }, { signal: requests.signal })
+    notice.value = tr('后台导出任务已创建，可在数据导出页下载。')
+  } catch (e) { fail(e) } finally { busy.value = false }
+}
+
 async function exportAssets(format) {
   if (busy.value) return
   busy.value = true; notice.value = ''; error.value = ''
@@ -389,6 +398,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                 <button v-if="resolving" type="button" class="btn btn-sm" :disabled="busy || !selected.length || selected.length > 500" @click="resolveSelected"><RefreshCw class="size-4" />{{ tr('重新解析（{0}/500）', [selected.length]) }}</button>
                 <button type="button" class="btn btn-sm" @click="openImport"><Upload class="size-4" />{{ tr('导入域名') }}</button>
                 <button type="button" class="btn btn-sm" :disabled="busy" @click="exportAssets('csv')"><Download class="size-4" />{{ tr('导出 CSV') }}</button>
+                <button type="button" class="btn btn-sm" :disabled="busy" :title="tr('不受 50000 行限制，后台生成文件')" @click="exportInBackground"><Download class="size-4" />{{ tr('后台导出全部') }}</button>
               </div>
             </div>
             <div class="overflow-x-auto" :aria-busy="assetsLoading">

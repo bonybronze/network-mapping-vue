@@ -5649,5 +5649,8 @@
   "共享基础设施排除表（追加）": "Shared infrastructure exclusions (additional)",
   "每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。": "One lowercase domain per line. Related roots under these domains are never auto-included (built-in CDN, cloud, mail and DNS hosting domains always apply).",
   "新的限额在下一轮调度生效。每个范围自己的周期、预算与授权在": "New limits apply from the next scheduling round. Per-scope intervals, budgets and authorization are configured in",
-  "中配置。": "."
+  "中配置。": ".",
+  "后台导出任务已创建，可在数据导出页下载。": "Background export created; download it from the data export page.",
+  "不受 50000 行限制，后台生成文件": "Not limited to 50,000 rows; the file is generated in the background",
+  "后台导出全部": "Export all in background"
 }

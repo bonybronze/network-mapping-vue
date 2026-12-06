@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
             <tbody>
               <tr v-for="task in tasks" :key="task.id">
                 <td>
-                  <div class="max-w-64 truncate font-mono text-xs" :title="task.query">{{ task.query }}</div>
+                  <div class="max-w-64 truncate font-mono text-xs" :title="task.query"><span v-if="task.dataset === 'domain_assets'" class="badge badge-info badge-soft badge-xs mr-1 font-sans">{{ tr('域名资产') }}</span>{{ task.query }}</div>
                   <div v-if="task.status === 'error' && task.error_message" class="max-w-64 truncate text-xs text-error" :title="task.error_message">{{ task.error_message }}</div>
                 </td>
                 <td>
