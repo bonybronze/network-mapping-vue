@@ -62,6 +62,12 @@ SSR 测试验证证据文本转义、本地图标路径、未知技术回退、�
 MinIO 与 S3、GitLab 与 Git 可分别出现或同时出现，界面不根据产品关系自动补标签。
 组合判定、支持目录和协议范围以服务端技术目录为准；本轮扩展无需更改前端字段或升级扫描器。
 
+### 新增技术栈
+
+服务端规则 `2026-12-06.8` 增加 OpenSearch REST、Spring Boot Actuator、MediaWiki、Discourse、Moodle、Keycloak、Phoenix LiveView、Blazor、HAProxy Stats、Traefik Dashboard、Shiny、JupyterHub 和 FastAPI 默认文档页识别。可用 `tech = opensearch`、`tech = blazor`、`tech = spring-boot-actuator` 查询。
+
+新增结果沿用技术标签、daisyUI 折叠徽标和端口证据面板。OpenSearch 使用通用数据库符号，其余新增组件使用本地通用图标。资产详情的证据面板显示置信度、命中规则和版本线索。
+
 ## Elasticsearch 数据库标签
 
 服务端新规则以 category=database 返回 Elasticsearch，现有三个页面共用同一标签组件。使用已安装 @lucide/vue 的 Database 通用符号（ISC）和 daisyUI badge-outline，不使用 Elasticsearch 品牌图标，也不向外部图标服务请求资源。图标继承 currentColor，浅/深主题沿用现有样式。旧服务端没有 category 时保持原标签；不从端口号推断数据库。

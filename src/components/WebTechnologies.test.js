@@ -66,6 +66,18 @@ test('Web evidence renders safely and partial results retain their limits', asyn
     assert.doesNotMatch(databaseConflict, /8\.19\.0/)
     assert.match(databaseConflict, /证据不完整/)
     assert.match(databaseConflict, /证据可能过期/)
+    const expandedCatalog = await renderToString(createSSRApp(component, { value: {
+      status: 'identified', ruleset_version: '2026-12-06.8',
+      technologies: [
+        { id: 'opensearch', name: 'OpenSearch', category: 'database', version: '3.3.0', confidence: 'high', usage: 'response_marker' },
+        { id: 'blazor', name: 'Blazor', category: 'frontend_framework', confidence: 'medium', usage: 'referenced_resource' },
+      ],
+    }, inline: true }))
+    assert.match(expandedCatalog, /OpenSearch 3\.3\.0/)
+    assert.match(expandedCatalog, /lucide-database/)
+    assert.match(expandedCatalog, /Blazor/)
+    assert.match(expandedCatalog, /generic\.svg/)
+    assert.match(expandedCatalog, /页面引用资源/)
     const empty = await renderToString(createSSRApp(component))
     assert.match(empty, /暂无识别结果/)
   } finally {
