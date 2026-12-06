@@ -290,3 +290,34 @@ export function formatInterval(seconds) {
   if (value % 60 === 0) return tr('{0} 分钟', [value / 60])
   return tr('{0} 秒', [value])
 }
+
+// Global limits (runtime namespace `domain_discovery`).
+export const domainRuntimeDefaults = {
+  enabled: true, max_active_runs: 8, max_active_dns_tasks: 100, max_active_port_tasks: 100,
+  max_active_enum_tasks: 100, tasks_per_tick: 8, shared_infrastructure: [],
+}
+
+export const domainRuntimeFields = [
+  { key: 'max_active_runs', min: 1, max: 64, get label() { return tr('并发发现运行数') } },
+  { key: 'tasks_per_tick', min: 1, max: 100, get label() { return tr('每轮创建任务数') } },
+  { key: 'max_active_dns_tasks', min: 1, max: 1000, get label() { return tr('DNS 解析任务上限') } },
+  { key: 'max_active_port_tasks', min: 1, max: 1000, get label() { return tr('端口扫描任务上限') } },
+  { key: 'max_active_enum_tasks', min: 1, max: 1000, get label() { return tr('主动枚举任务上限') } },
+]
+
+const sharedDomain = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+
+export function validateDomainRuntime(document) {
+  for (const { key, label, min, max } of domainRuntimeFields) {
+    if (!Number.isInteger(document[key]) || document[key] < min || document[key] > max) return tr('{0}必须是 {1}–{2} 的整数。', [label, min, max])
+  }
+  const list = document.shared_infrastructure || []
+  if (list.length > 1000) return tr('共享基础设施域名最多 1000 个。')
+  const seen = new Set()
+  for (const domain of list) {
+    if (!sharedDomain.test(domain)) return tr('共享基础设施域名“{0}”无效，须为小写域名且不含通配符。', [domain])
+    if (seen.has(domain)) return tr('共享基础设施域名“{0}”重复。', [domain])
+    seen.add(domain)
+  }
+  return ''
+}

@@ -5632,5 +5632,22 @@
   "仅显示最近 {0} 条，完整结果请在“域名资产”页用 first_seen 等条件查询。": "Showing only the latest {0}. Use conditions such as first_seen on the Domain assets tab for the full result.",
   "域名资产变化": "Domain asset changes",
   "目标监控变化": "Target monitoring changes",
-  "目标离线/恢复": "Target offline / recovered"
+  "目标离线/恢复": "Target offline / recovered",
+  "并发发现运行数": "Concurrent discovery runs",
+  "每轮创建任务数": "Tasks created per round",
+  "DNS 解析任务上限": "DNS resolution task limit",
+  "端口扫描任务上限": "Port scan task limit",
+  "主动枚举任务上限": "Active enumeration task limit",
+  "共享基础设施域名最多 1000 个。": "At most 1000 shared infrastructure domains are allowed.",
+  "共享基础设施域名“{0}”无效，须为小写域名且不含通配符。": "Shared infrastructure domain \"{0}\" is invalid; use a lowercase domain without wildcards.",
+  "共享基础设施域名“{0}”重复。": "Shared infrastructure domain \"{0}\" is duplicated.",
+  "域名发现全局限额": "Domain discovery global limits",
+  "管理发现范围的全局并发、任务上限与共享基础设施排除表。": "Manage global concurrency, task limits and the shared infrastructure exclusion list for discovery scopes.",
+  "启用域名发现调度": "Enable domain discovery scheduling",
+  "关闭后所有发现范围不再创建新的发现运行和扫描任务，已有数据与配置保留。": "When off, no scope creates new discovery runs or scanner tasks; existing data and configuration are kept.",
+  "范围 {0}–{1}，默认值 {2}": "Range {0}–{1}, default {2}",
+  "共享基础设施排除表（追加）": "Shared infrastructure exclusions (additional)",
+  "每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。": "One lowercase domain per line. Related roots under these domains are never auto-included (built-in CDN, cloud, mail and DNS hosting domains always apply).",
+  "新的限额在下一轮调度生效。每个范围自己的周期、预算与授权在": "New limits apply from the next scheduling round. Per-scope intervals, budgets and authorization are configured in",
+  "中配置。": "."
 }

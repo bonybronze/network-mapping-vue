@@ -14,6 +14,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import StatisticsCachePanel from '@/components/StatisticsCachePanel.vue'
 import { cacheDefaults, validateCache } from '@/utils/statisticsCache'
+import { domainRuntimeDefaults, domainRuntimeFields, validateDomainRuntime } from '@/utils/domainScope'
 
 const namespaces = [
   { key: 'requests', get title() { return tr("请求日志") }, get description() { return tr("控制访问日志采集和在线保留期。") } },
@@ -23,6 +24,7 @@ const namespaces = [
   { key: 'automatic_target', get title() { return tr("自动扫描策略") }, get description() { return tr("管理搜索触发与周期生成的扫描任务，以及授权范围和任务参数。") } },
   { key: 'dns_follow_up', get title() { return tr("DNS 排除与解析后扫描") }, get description() { return tr("管理域名排除规则及 DNS 解析后的扫描范围。") } },
   { key: 'dns_resolvers', get title() { return tr("DNS 解析服务器") }, get description() { return tr("维护创建域名扫描任务时可选择的常用 DNS 解析服务器。") } },
+  { key: 'domain_discovery', get title() { return tr('域名发现全局限额') }, get description() { return tr('管理发现范围的全局并发、任务上限与共享基础设施排除表。') } },
   { key: 'discovery_evidence_limits', get title() { return tr('发现与证据上限') }, get description() { return tr('管理域名发现容量和技术证据摘录大小。') } },
   { key: 'statistics_cache', get title() { return tr("统计缓存") }, get description() { return tr("配置统计分组上限、缓存容量和有效期，查看实例状态。") } },
   { key: 'report_mail', get title() { return tr("报告邮件") }, get description() { return tr("配置报告详情地址、远程趋势图片和扫描器展示数量。") } },
@@ -31,7 +33,7 @@ const namespaces = [
 
 const namespaceGroups = [
   { get title() { return tr("日志与监控") }, keys: ['requests', 'monitor', 'scanner_health'] },
-  { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'discovery_evidence_limits'] },
+  { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'domain_discovery', 'discovery_evidence_limits'] },
   { get title() { return tr("数据分析") }, keys: ['analytics_snapshot', 'statistics_cache', 'report_mail'] },
 ].map((group) => ({ ...group, items: group.keys.map((key) => namespaces.find((item) => item.key === key)) }))
 
@@ -58,6 +60,7 @@ const domainPolicyDefaults = {
 }
 
 const defaults = {
+  domain_discovery: structuredClone(domainRuntimeDefaults),
   discovery_evidence_limits: Object.fromEntries(limitFields.map(({ key, initial }) => [key, initial])),
   requests: { enabled: true, retention_days: 30 },
   monitor: {
@@ -148,6 +151,7 @@ const cidrText = reactive({
   dnsAuthorized: '',
   dnsExcluded: '',
   dnsExcludedDomains: '',
+  domainShared: '',
 })
 
 function pushAlert(type, title, description = '', timeout = 7000) {
@@ -222,6 +226,9 @@ function documentFor(namespace) {
       excluded_domains: linesToList(cidrText.dnsExcludedDomains),
     }
   }
+  if (namespace === 'domain_discovery') {
+    return { ...settings.domain_discovery, shared_infrastructure: linesToList(cidrText.domainShared) }
+  }
   return clone(settings[namespace])
 }
 
@@ -240,6 +247,7 @@ function loadDraft(namespace, document) {
     cidrText.automaticIpv6Authorized = listToLines(document.ipv6_authorized_cidrs)
     cidrText.automaticIpv6Excluded = listToLines(document.ipv6_excluded_cidrs)
   }
+  if (namespace === 'domain_discovery') cidrText.domainShared = listToLines(document.shared_infrastructure)
   if (namespace === 'dns_follow_up') {
     cidrText.dnsAuthorized = listToLines(document.authorized_cidrs)
     cidrText.dnsExcluded = listToLines(document.excluded_cidrs)
@@ -356,6 +364,7 @@ function validationError(namespace) {
     if (limits.certificate_names < limits.discovery_names) return tr('证书 SAN 名称上限必须大于或等于发现名称上限。')
   }
   if (namespace === 'statistics_cache') return validateCache(settings.statistics_cache)
+  if (namespace === 'domain_discovery') return validateDomainRuntime(documentFor(namespace))
   if (namespace === 'monitor') {
     if (catalogueLoading.value || catalogueError.value || !catalogue.value.length) return tr("请先成功加载操作目录")
     return validateMonitor(settings.monitor, catalogue.value)
@@ -899,6 +908,24 @@ onMounted(loadLegacyDomainState)
             </section>
           </template>
 
+          <section v-else-if="activeItem.key === 'domain_discovery'" class="space-y-4 rounded-lg border border-base-300 p-4">
+            <label class="flex items-center justify-between gap-4"><span><span class="block font-semibold">{{ tr('启用域名发现调度') }}</span><span class="block text-xs opacity-60">{{ tr('关闭后所有发现范围不再创建新的发现运行和扫描任务，已有数据与配置保留。') }}</span></span><input v-model="settings.domain_discovery.enabled" type="checkbox" class="toggle" :aria-label="tr('启用域名发现调度')" /></label>
+            <div class="grid gap-3 md:grid-cols-3">
+              <fieldset v-for="field in domainRuntimeFields" :key="field.key" class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label :for="`domain-runtime-${field.key}`">{{ field.label }}</label></legend>
+                <input :id="`domain-runtime-${field.key}`" v-model.number="settings.domain_discovery[field.key]" type="number" :min="field.min" :max="field.max" step="1" class="input input-bordered" />
+                <p class="label">{{ tr('范围 {0}–{1}，默认值 {2}', [field.min, field.max, domainRuntimeDefaults[field.key]]) }}</p>
+              </fieldset>
+            </div>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label for="domain-runtime-shared">{{ tr('共享基础设施排除表（追加）') }}</label></legend>
+              <textarea id="domain-runtime-shared" v-model="cidrText.domainShared" class="textarea textarea-bordered min-h-28 w-full font-mono" placeholder="cdn.example.net&#10;mail.provider.org"></textarea>
+              <p class="label">{{ tr('每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。') }}</p>
+            </fieldset>
+            <p v-if="validationError('domain_discovery')" class="text-sm text-error" role="alert">{{ validationError('domain_discovery') }}</p>
+            <p class="text-xs opacity-60">{{ tr('新的限额在下一轮调度生效。每个范围自己的周期、预算与授权在') }} <router-link class="link" to="/domain-discovery">{{ tr('域名发现') }}</router-link> {{ tr('中配置。') }}</p>
+            <button type="button" class="btn btn-ghost btn-sm" @click="loadDraft('domain_discovery', defaults.domain_discovery)">{{ tr('载入默认值') }}</button>
+          </section>
           <section v-else-if="activeItem.key === 'discovery_evidence_limits'" class="space-y-3 rounded-lg border border-base-300 p-4">
             <div class="grid gap-3 md:grid-cols-3">
               <fieldset v-for="field in limitFields" :key="field.key" class="fieldset min-w-0">
@@ -993,7 +1020,7 @@ onMounted(loadLegacyDomainState)
           </div>
         </div>
 
-        <details v-if="(policyNamespace || activeItem.key === 'discovery_evidence_limits') && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
+        <details v-if="(policyNamespace || ['discovery_evidence_limits', 'domain_discovery'].includes(activeItem.key)) && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
           <summary class="collapse-title text-sm font-medium">{{ tr("配置历史") }}</summary>
           <div class="collapse-content">
             <div class="flex flex-wrap items-center justify-between gap-2">

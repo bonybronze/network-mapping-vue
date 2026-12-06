@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_AUTO_ROOTS_PER_DAY, MAX_AUTO_ROOTS_PER_DAY, activeModules, assetSources, buildAssetQuery, defaultScopeForm,
-  formToPayload, parseLines, passiveModules, relationLabels, scopeError, scopeModules, scopeToForm, validateScopeForm,
+  domainRuntimeDefaults, formToPayload, parseLines, passiveModules, relationLabels, scopeError, scopeModules, scopeToForm, validateDomainRuntime,
+  validateScopeForm,
 } from './domainScope.js'
 
 test('new scopes default to fully automatic related-root inclusion with a large quota', () => {
@@ -82,4 +83,18 @@ test('server errors map to readable messages and keep validation text', () => {
   assert.equal(scopeError({ response: { data: { code: 'invalid_scope', message: '端口扫描模式需要配置授权网段' } } }), '端口扫描模式需要配置授权网段')
   assert.notEqual(scopeError({ response: { data: { code: 'scope_revision_conflict' } } }), 'scope_revision_conflict')
   assert.ok(scopeError(new Error('network')))
+})
+
+test('global runtime limits mirror server bounds and shared infrastructure rules', () => {
+  const doc = (patch = {}) => ({ ...structuredClone(domainRuntimeDefaults), ...patch })
+  assert.equal(validateDomainRuntime(doc()), '')
+  assert.equal(validateDomainRuntime(doc({ shared_infrastructure: ['cdn.example.net', 'x.org'] })), '')
+  for (const patch of [{ max_active_runs: 0 }, { max_active_runs: 65 }, { max_active_dns_tasks: 1001 }, { tasks_per_tick: 1.5 }, { max_active_enum_tasks: '8' }]) {
+    assert.notEqual(validateDomainRuntime(doc(patch)), '', JSON.stringify(patch))
+  }
+  for (const bad of ['Example.com', '*.example.com', '.example.com', 'example.com.', 'localhost', 'a_b.com', '-a.com']) {
+    assert.notEqual(validateDomainRuntime(doc({ shared_infrastructure: [bad] })), '', bad)
+  }
+  assert.notEqual(validateDomainRuntime(doc({ shared_infrastructure: ['a.com', 'a.com'] })), '')
+  assert.notEqual(validateDomainRuntime(doc({ shared_infrastructure: Array.from({ length: 1001 }, (_, i) => `h${i}.example.com`) })), '')
 })
