@@ -152,6 +152,7 @@ test('task events are subscribable and info severity is validated', () => {
   assert(form.event_types.includes('task.completed'))
   assert(form.event_types.includes('task.failed'))
   assert(form.event_types.includes('task.cancelled'))
+  for (const event of ['monitor.change', 'monitor.availability', 'monitor.cert_expiring', 'domain.change']) assert(form.event_types.includes(event), event)
   form.name = '运维'
   form.webhook_url = 'https://open.feishu.cn/open-apis/bot/v2/hook/00000000-0000-4000-8000-000000000001'
   form.minimum_severity = 'info'
