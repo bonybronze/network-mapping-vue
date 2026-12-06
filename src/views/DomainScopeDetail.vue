@@ -11,7 +11,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import DomainScopeForm from '@/components/DomainScopeForm.vue'
 import {
   assetSources, assetStatusBadges, assetStatuses, buildAssetQuery, formToPayload, jobStatusBadges, jobStatuses,
-  parseLines, scopeError, scopeModes, scopeModules, scopeToForm, sortOptions, validateScopeForm,
+  parseLines, passiveModules, pendingReasons, relationLabels, rootInclusionModes, rootStatusBadges, rootStatuses, scopeError, scopeModes,
+  scopeModules, scopeToForm, sortOptions, validateScopeForm,
 } from '@/utils/domainScope.js'
 
 const route = useRoute(), router = useRouter()
@@ -20,6 +21,7 @@ const fieldId = useId()
 const tabs = {
   get overview() { return tr('概览') },
   get assets() { return tr('域名资产') },
+  get roots() { return tr('关联根域') },
   get runs() { return tr('运行记录') },
   get config() { return tr('配置') },
 }
@@ -39,11 +41,16 @@ const detail = ref(null), detailLoading = ref(false), drawerOpen = ref(false)
 const importText = ref(''), importResult = ref(null)
 // Config tab state.
 const form = ref(null), formErrors = ref([]), resolvers = ref([])
-const runModules = ref([...scopeModules])
+const runModules = ref([...passiveModules])
+// Related roots tab state.
+const roots = ref([]), rootsInfo = ref(null), rootsLoading = ref(false), rootStatus = ref('')
+const wordlists = ref([]), wordlistName = ref(''), wordlistInput = ref(null)
 
 const canManage = computed(() => Boolean(scope.value?.can_manage))
+const rootInclusionLabel = computed(() => rootInclusionModes[scope.value?.config?.root_inclusion] || '')
 const resolving = computed(() => ['resolve', 'scan'].includes(scope.value?.config?.mode))
-const moduleLabels = computed(() => ({ ct_crtsh: assetSources.ct_crtsh, local_inventory: assetSources.local_inventory }))
+const moduleLabels = computed(() => Object.fromEntries(scopeModules.map(module => [module, assetSources[module]])))
+const pendingRoots = computed(() => roots.value.filter(root => root.status === 'pending').length)
 const page = computed(() => cursors.value.length)
 const latestModules = computed(() => scopeModules.map(module => ({
   module, enabled: scope.value?.config?.modules?.[module]?.enabled,
@@ -110,6 +117,47 @@ async function openAsset(asset) {
   } catch (e) { fail(e, assetsError) } finally { detailLoading.value = false }
 }
 
+async function loadRoots() {
+  rootsLoading.value = true
+  try {
+    const { data } = await http.get(`/api/domain-scopes/${id.value}/related-roots`, { signal: requests.signal, params: { status: rootStatus.value || undefined } })
+    if (disposed) return
+    roots.value = data.data.items
+    rootsInfo.value = { policy: data.data.policy, quotaUsed: data.data.quota_used }
+  } catch (e) { fail(e) } finally { if (!disposed) rootsLoading.value = false }
+}
+
+async function decideRoot(root, action) {
+  if (busy.value) return
+  if (action === 'revoke' && !await confirmDialog.value.ask({ message: tr('撤销纳入「{0}」后，其下的域名资产将被标记为已排除，在途任务会被作废。确定撤销？', [root.root]), confirmText: tr('撤销'), danger: true })) return
+  busy.value = true; notice.value = ''; error.value = ''
+  try {
+    await http.post(`/api/domain-scopes/${id.value}/related-roots/${encodeURIComponent(root.root)}`, { action }, { signal: requests.signal })
+    await Promise.all([loadRoots(), loadScope()])
+  } catch (e) { fail(e) } finally { busy.value = false }
+}
+
+async function loadWordlists() {
+  try {
+    const { data } = await http.get('/api/discovery-wordlists', { signal: requests.signal })
+    if (!disposed) wordlists.value = data.data.items
+  } catch { /* the form falls back to the built-in list */ }
+}
+
+async function uploadWordlist(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file || busy.value) return
+  busy.value = true; notice.value = ''; formErrors.value = []
+  try {
+    const name = wordlistName.value.trim() || file.name.replace(/\.[^.]+$/, '')
+    const { data } = await http.post('/api/discovery-wordlists', await file.text(), { signal: requests.signal, params: { name }, headers: { 'Content-Type': 'text/plain' } })
+    notice.value = tr('字典「{0}」已上传，共 {1} 个标签。', [data.data.name, data.data.line_count])
+    wordlistName.value = ''
+    await loadWordlists()
+  } catch (e) { formErrors.value = [scopeError(e)] } finally { busy.value = false }
+}
+
 async function resolveSelected() {
   if (!selected.value.length || busy.value) return
   busy.value = true
@@ -168,6 +216,8 @@ function loadTab(name) {
   if (name === 'overview') loadOverview()
   if (name === 'assets' && !assets.value.length) search()
   if (name === 'runs') loadRuns()
+  if (name === 'roots') loadRoots()
+  if (name === 'config') loadWordlists()
   if (name === 'config' && !resolvers.value.length) {
     http.get('/api/dns/resolvers', { signal: requests.signal }).then(({ data }) => { resolvers.value = data?.data || [] }).catch(() => {})
   }
@@ -181,6 +231,7 @@ useResourceEvents(() => `/api/domain-scopes/${id.value}/events`, async () => {
   await loadScope()
   if (tab.value === 'overview') loadOverview()
   if (tab.value === 'runs') loadRuns()
+  if (tab.value === 'roots') loadRoots()
 })
 onMounted(async () => { await loadScope(); loadTab(tab.value) })
 onBeforeUnmount(() => { disposed = true; requests.abort() })
@@ -335,6 +386,51 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
             </div>
           </section>
 
+          <!-- 关联根域 -->
+          <section v-if="tab === 'roots'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
+            <div v-if="rootsInfo" class="alert alert-info alert-soft text-sm">
+              <span v-if="rootsInfo.policy.root_inclusion === 'manual'">{{ tr('当前策略为人工确认：所有关联根域都需要手动纳入。') }}</span>
+              <span v-else>{{ tr('当前策略为{0}：强关系根域会自动纳入，今日已自动纳入 {1} / {2} 个，扩展深度上限 {3}。', [rootInclusionLabel, rootsInfo.quotaUsed, rootsInfo.policy.max_auto_roots_per_day, rootsInfo.policy.max_depth]) }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <select v-model="rootStatus" class="select select-bordered select-sm" :aria-label="tr('状态筛选')" @change="loadRoots">
+                <option value="">{{ tr('全部状态') }}</option>
+                <option v-for="(label, key) in rootStatuses" :key="key" :value="key">{{ label }}</option>
+              </select>
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="rootsLoading" @click="loadRoots"><RefreshCw class="size-4" />{{ tr('刷新') }}</button>
+              <span v-if="pendingRoots" class="badge badge-warning badge-soft">{{ tr('{0} 个待处理', [pendingRoots]) }}</span>
+            </div>
+            <div v-if="rootsLoading && !roots.length" class="skeleton h-24" role="status" :aria-label="tr('加载中')"></div>
+            <EmptyState v-else-if="!roots.length" :title="tr('暂无关联根域')" :message="tr('被动回流模块在 DNS 引用和证书中发现范围外的根域后会出现在这里。')" />
+            <div v-else class="overflow-x-auto">
+              <table class="table table-sm table-zebra">
+                <thead><tr><th>{{ tr('根域') }}</th><th>{{ tr('关系') }}</th><th>{{ tr('依据') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('更新时间') }}</th><th v-if="canManage"></th></tr></thead>
+                <tbody>
+                  <tr v-for="root in roots" :key="root.root">
+                    <td class="font-mono text-sm">{{ root.root }}<span v-if="root.passive_only" class="badge badge-ghost badge-xs ml-1">{{ tr('仅被动') }}</span></td>
+                    <td><span class="badge badge-sm badge-soft" :class="root.strong ? 'badge-success' : 'badge-ghost'">{{ root.strong ? tr('强') : tr('弱') }}</span><span class="ml-1 text-xs opacity-60">{{ tr('深度 {0}', [root.depth]) }}</span></td>
+                    <td class="max-w-md text-xs">
+                      <div v-for="reason in root.reasons.slice(-3)" :key="`${reason.module}-${reason.relation}-${reason.sample}`" class="truncate">
+                        {{ relationLabels[reason.relation] || reason.relation }} · <span class="font-mono">{{ reason.sample }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge badge-sm badge-soft" :class="rootStatusBadges[root.status]">{{ rootStatuses[root.status] || root.status }}</span>
+                      <span v-if="root.status === 'included' || root.status === 'auto_included'" class="ml-1 text-xs opacity-60">{{ root.automatic ? tr('系统') : tr('人工') }}</span>
+                      <div v-if="root.pending_reason" class="text-xs text-warning">{{ pendingReasons[root.pending_reason] || root.pending_reason }}</div>
+                    </td>
+                    <td class="whitespace-nowrap text-xs">{{ formatDateTime(root.decided_at || root.updated_at) }}</td>
+                    <td v-if="canManage" class="whitespace-nowrap text-right">
+                      <button v-if="['pending', 'ignored', 'revoked'].includes(root.status)" type="button" class="btn btn-ghost btn-xs" :disabled="busy" @click="decideRoot(root, 'include')">{{ tr('纳入') }}</button>
+                      <button v-if="root.status === 'pending'" type="button" class="btn btn-ghost btn-xs" :disabled="busy" @click="decideRoot(root, 'ignore')">{{ tr('忽略') }}</button>
+                      <button v-if="['included', 'auto_included'].includes(root.status)" type="button" class="btn btn-ghost btn-xs text-error" :disabled="busy" @click="decideRoot(root, 'revoke')">{{ tr('撤销') }}</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <!-- 运行记录 -->
           <section v-if="tab === 'runs'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
             <div v-if="canManage" class="flex flex-wrap items-center gap-3">
@@ -365,7 +461,16 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
           <!-- 配置 -->
           <section v-if="tab === 'config' && form" class="card border border-base-300 bg-base-100 p-4 space-y-4">
             <p v-if="!canManage" class="alert alert-info alert-soft text-sm">{{ tr('你可以查看该范围，但没有修改权限。') }}</p>
-            <DomainScopeForm v-model="form" :resolvers="resolvers" :readonly="!canManage" />
+            <DomainScopeForm v-model="form" :resolvers="resolvers" :wordlists="wordlists" :readonly="!canManage" />
+            <div v-if="canManage" class="flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend"><label :for="`${fieldId}-wordlist-name`">{{ tr('上传爆破字典') }}</label></legend>
+                <input :id="`${fieldId}-wordlist-name`" v-model="wordlistName" class="input input-bordered input-sm w-56" maxlength="128" :placeholder="tr('字典名称（默认取文件名）')" />
+              </fieldset>
+              <input ref="wordlistInput" type="file" accept=".txt,text/plain" class="hidden" :aria-label="tr('选择字典文件')" @change="uploadWordlist" />
+              <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="wordlistInput?.click()"><Upload class="size-4" />{{ tr('选择文件') }}</button>
+              <p class="basis-full text-xs opacity-60">{{ tr('每行一个 DNS 标签，最大 20 MiB / 200 万行；含非法行的文件会被整体拒绝。') }}</p>
+            </div>
             <div v-if="formErrors.length" class="alert alert-error alert-soft text-sm" role="alert"><ul class="list-disc pl-4"><li v-for="message in formErrors" :key="message">{{ message }}</li></ul></div>
             <div v-if="canManage" class="flex flex-wrap justify-between gap-2">
               <button type="button" class="btn btn-error btn-outline btn-sm" :disabled="busy" @click="remove">{{ tr('删除范围') }}</button>

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  DEFAULT_AUTO_ROOTS_PER_DAY, MAX_AUTO_ROOTS_PER_DAY, buildAssetQuery, defaultScopeForm, formToPayload,
-  parseLines, scopeError, scopeToForm, validateScopeForm,
+  DEFAULT_AUTO_ROOTS_PER_DAY, MAX_AUTO_ROOTS_PER_DAY, activeModules, assetSources, buildAssetQuery, defaultScopeForm,
+  formToPayload, parseLines, passiveModules, relationLabels, scopeError, scopeModules, scopeToForm, validateScopeForm,
 } from './domainScope.js'
 
 test('new scopes default to fully automatic related-root inclusion with a large quota', () => {
@@ -19,7 +19,12 @@ test('form and server documents round-trip without losing settings', () => {
       mode: 'scan', domains: ['example.com', 'example.org'], networks: ['203.0.113.0/24'], network_domains: true,
       excluded_domains: ['old.example.com'], authorized_cidrs: ['203.0.113.0/24'], excluded_cidrs: [],
       resolver_id: 'site', ports: '80,443',
-      modules: { ct_crtsh: { enabled: false, interval_seconds: 3600 }, local_inventory: { enabled: true, interval_seconds: 7200 } },
+      modules: {
+        ct_crtsh: { enabled: false, interval_seconds: 3600 }, local_inventory: { enabled: true, interval_seconds: 7200 },
+        dns_graph: { enabled: true, interval_seconds: 43200 }, tls_san: { enabled: false, interval_seconds: 86400 },
+        bruteforce: { enabled: true, interval_seconds: 604800 }, permutation: { enabled: false, interval_seconds: 1209600 },
+      },
+      active: { authorized: true, wordlist_id: '0190f5c2-0000-7000-8000-000000000001', qps: 50, max_queries_per_run: 100000 },
       root_inclusion: 'auto_passive', max_auto_roots_per_day: 5000, included_roots: ['corp.example.net'],
       budget: { max_depth: 3, dns_refresh_seconds: 3600, port_refresh_seconds: 86400, retry_seconds: 60, dns_batch_size: 100, port_batch_size: 50 },
     },
@@ -28,6 +33,24 @@ test('form and server documents round-trip without losing settings', () => {
   assert.equal(payload.revision, 4)
   assert.equal(payload.enabled, false)
   for (const key of Object.keys(scope.config)) assert.deepEqual(payload.config[key], scope.config[key], key)
+})
+
+test('active modules stay off by default and need an explicit authorization', () => {
+  const form = { ...defaultScopeForm(), name: 'x', domains: 'example.com' }
+  for (const module of activeModules) assert.equal(form.modules[module].enabled, false, module)
+  for (const module of passiveModules) assert.equal(form.modules[module].enabled, true, module)
+  assert.equal(form.active.authorized, false)
+  assert.deepEqual(scopeModules, [...passiveModules, ...activeModules])
+  const enabled = { ...form, modules: { ...form.modules, bruteforce: { enabled: true, interval_seconds: 604800 } } }
+  assert.equal(validateScopeForm(enabled).length, 1, 'missing authorization is reported')
+  assert.deepEqual(validateScopeForm({ ...enabled, active: { ...enabled.active, authorized: true } }), [])
+  assert.ok(validateScopeForm({ ...enabled, active: { ...enabled.active, authorized: true, qps: 1001 } }).length)
+  assert.equal(formToPayload(form).config.active.wordlist_id, null, 'empty selection means the built-in list')
+})
+
+test('every module and relation has a label', () => {
+  for (const module of scopeModules) assert.ok(assetSources[module], module)
+  for (const relation of ['cname', 'ns', 'mx', 'srv', 'soa', 'https', 'spf', 'san', 'authorized_ip']) assert.ok(relationLabels[relation], relation)
 })
 
 test('line parsing accepts newlines, commas and spaces and removes duplicates', () => {

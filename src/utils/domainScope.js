@@ -39,9 +39,49 @@ export const assetSources = {
   get manual() { return tr('手动导入') },
   get ct_crtsh() { return tr('证书透明度') },
   get local_inventory() { return tr('本地资产库') },
+  get dns_graph() { return tr('DNS 关系图') },
+  get tls_san() { return tr('证书 SAN') },
+  get bruteforce() { return tr('字典爆破') },
+  get permutation() { return tr('变异组合') },
+  get related_root() { return tr('关联根域') },
 }
 
-export const scopeModules = ['ct_crtsh', 'local_inventory']
+export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san']
+export const activeModules = ['bruteforce', 'permutation']
+export const scopeModules = [...passiveModules, ...activeModules]
+
+export const rootStatuses = {
+  get pending() { return tr('待处理') },
+  get auto_included() { return tr('自动纳入') },
+  get included() { return tr('已纳入') },
+  get ignored() { return tr('已忽略') },
+  get revoked() { return tr('已撤销') },
+}
+
+export const rootStatusBadges = {
+  pending: 'badge-warning', auto_included: 'badge-success', included: 'badge-success',
+  ignored: 'badge-ghost', revoked: 'badge-error',
+}
+
+export const relationLabels = {
+  get cname() { return tr('CNAME 指向') },
+  get ns() { return tr('NS 委派') },
+  get mx() { return tr('MX 邮件') },
+  get srv() { return tr('SRV 服务') },
+  get soa() { return tr('SOA 主服务器') },
+  get https() { return tr('HTTPS/SVCB 目标') },
+  get spf() { return tr('SPF 引用') },
+  get san() { return tr('同证书 SAN') },
+  get authorized_ip() { return tr('解析到范围网段') },
+}
+
+export const pendingReasons = {
+  get manual() { return tr('策略为人工确认') },
+  get weak_relation() { return tr('仅弱关系') },
+  get daily_quota() { return tr('超出每日自动纳入上限') },
+  get depth_limit() { return tr('超出扩展深度') },
+  get awaiting_admission() { return tr('等待调度器处理') },
+}
 
 export const jobStatuses = {
   get pending() { return tr('排队中') },
@@ -80,12 +120,22 @@ const scopeErrors = {
   get select_1_to_500_domains() { return tr('请选择 1～500 个域名') },
   get unknown_module() { return tr('未知的发现模块') },
   get invalid_scope_name() { return tr('名称长度须为 1～128 个字符') },
+  get related_root_not_found() { return tr('关联根域不存在') },
+  get already_included() { return tr('该根域已在范围内') },
+  get root_excluded() { return tr('该根域被范围排除规则命中') },
+  get not_pending() { return tr('只有待处理的根域可以忽略') },
+  get not_included() { return tr('只有已纳入的根域可以撤销') },
+  get wordlist_not_found() { return tr('字典不存在') },
+  get wordlist_exists() { return tr('相同内容的字典已存在') },
+  get wordlist_in_use() { return tr('字典正被范围使用，无法删除') },
+  get invalid_wordlist_name() { return tr('字典名称长度须为 1～128 个字符') },
 }
 
 /** Server error payload → readable message (server messages are already localized text). */
 export function scopeError(error) {
   const body = error?.response?.data
   if (body?.code === 'invalid_scope' || body?.code === 'invalid_query') return body.message || scopeErrors[body.code]
+  if (body?.code === 'invalid_wordlist') return body.message || tr('字典内容无效')
   return scopeErrors[body?.code] || body?.message || tr('请求失败，请稍后重试')
 }
 
@@ -102,7 +152,12 @@ export function defaultScopeForm() {
     modules: {
       ct_crtsh: { enabled: true, interval_seconds: 86400 },
       local_inventory: { enabled: true, interval_seconds: 86400 },
+      dns_graph: { enabled: true, interval_seconds: 86400 },
+      tls_san: { enabled: true, interval_seconds: 86400 },
+      bruteforce: { enabled: false, interval_seconds: 604800 },
+      permutation: { enabled: false, interval_seconds: 604800 },
     },
+    active: { authorized: false, wordlist_id: '', qps: 100, max_queries_per_run: 200000 },
     root_inclusion: 'auto', max_auto_roots_per_day: DEFAULT_AUTO_ROOTS_PER_DAY,
     included_roots: [],
     budget: {
@@ -131,9 +186,10 @@ export function scopeToForm(scope) {
     excluded_cidrs: lines(config.excluded_cidrs),
     resolver_id: config.resolver_id || '',
     ports: config.ports || '',
-    modules: {
-      ct_crtsh: { ...base.modules.ct_crtsh, ...config.modules?.ct_crtsh },
-      local_inventory: { ...base.modules.local_inventory, ...config.modules?.local_inventory },
+    modules: Object.fromEntries(scopeModules.map(module => [module, { ...base.modules[module], ...config.modules?.[module] }])),
+    active: {
+      ...base.active, ...config.active,
+      wordlist_id: config.active?.wordlist_id || '',
     },
     root_inclusion: config.root_inclusion || base.root_inclusion,
     max_auto_roots_per_day: config.max_auto_roots_per_day ?? base.max_auto_roots_per_day,
@@ -163,6 +219,12 @@ export function formToPayload(form) {
         enabled: Boolean(form.modules[module].enabled),
         interval_seconds: integer(form.modules[module].interval_seconds),
       }])),
+      active: {
+        authorized: Boolean(form.active.authorized),
+        wordlist_id: form.active.wordlist_id || null,
+        qps: integer(form.active.qps),
+        max_queries_per_run: integer(form.active.max_queries_per_run),
+      },
       root_inclusion: form.root_inclusion,
       max_auto_roots_per_day: integer(form.max_auto_roots_per_day),
       included_roots: form.included_roots || [],
@@ -190,6 +252,13 @@ export function validateScopeForm(form) {
   if (!inRange(config.max_auto_roots_per_day, 1, MAX_AUTO_ROOTS_PER_DAY)) errors.push(tr('每日自动纳入根域上限须为 1～{0}', [MAX_AUTO_ROOTS_PER_DAY]))
   for (const module of scopeModules) {
     if (!inRange(config.modules[module].interval_seconds, 300, 2592000)) errors.push(tr('模块运行周期须为 300～2592000 秒'))
+  }
+  if (!inRange(config.active.qps, 1, 1000) || !inRange(config.active.max_queries_per_run, 1, 1000000)) {
+    errors.push(tr('主动枚举限速须为 1～1000 QPS，单次查询预算须为 1～1000000'))
+  }
+  if (activeModules.some(module => config.modules[module].enabled)) {
+    if (!config.active.authorized) errors.push(tr('启用主动枚举模块前必须确认已获得对这些域名的书面授权'))
+    if (!config.domains.length) errors.push(tr('主动枚举需要至少一个根域'))
   }
   const budget = config.budget
   if (!inRange(budget.max_depth, 0, 5) || !inRange(budget.dns_refresh_seconds, 300, 2592000)

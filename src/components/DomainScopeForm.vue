@@ -6,6 +6,8 @@ import { MAX_AUTO_ROOTS_PER_DAY, formatInterval, parseLines, rootInclusionModes,
 const form = defineModel({ required: true })
 const props = defineProps({
   resolvers: { type: Array, default: () => [] },
+  /** Selectable wordlists (the built-in one has a null id). */
+  wordlists: { type: Array, default: () => [] },
   readonly: Boolean,
   /** Wizard step: 'seeds' | 'discovery' | 'boundary'; empty shows every section. */
   step: { type: String, default: '' },
@@ -20,7 +22,14 @@ const activeModes = computed(() => form.value.mode === 'scan' || form.value.mode
 const moduleFields = [
   { key: 'ct_crtsh', get label() { return tr('证书透明度（crt.sh）') }, get description() { return tr('按根域查询公开证书记录中的子域名。') } },
   { key: 'local_inventory', get label() { return tr('本地资产库') }, get description() { return tr('从已有 DNS 记录中找出根域下的域名，以及解析到网段种子内的域名。') } },
+  { key: 'dns_graph', get label() { return tr('DNS 关系图') }, get description() { return tr('跟踪已有资产的 CNAME、NS、MX、SRV、SOA、SPF 引用，发现新子域和关联根域。') } },
+  { key: 'tls_san', get label() { return tr('证书 SAN') }, get description() { return tr('读取范围网段内端点证书中的名称，发现新子域和关联根域。') } },
 ]
+const activeFields = [
+  { key: 'bruteforce', get label() { return tr('字典爆破') }, get description() { return tr('用字典拼接标签向权威/解析器主动查询，自动识别并过滤泛解析。') } },
+  { key: 'permutation', get label() { return tr('变异组合') }, get description() { return tr('基于已发现名称生成环境前后缀、数字邻居等变体并主动查询。') } },
+]
+const activeOn = computed(() => activeFields.some(field => form.value.modules[field.key].enabled))
 
 const budgetFields = [
   { key: 'max_depth', get label() { return tr('最大扩展深度') }, min: 0, max: 5 },
@@ -85,7 +94,47 @@ const budgetFields = [
             </label>
           </div>
         </div>
-        <p class="text-xs opacity-60">{{ tr('字典爆破、变异组合、区域传送、PTR 反查等主动模块将在后续版本提供。') }}</p>
+      </div>
+      <div class="space-y-3">
+        <h3 class="font-medium">{{ tr('主动枚举') }}</h3>
+        <div class="alert alert-warning alert-soft text-sm" role="note">{{ tr('主动模块会通过扫描器向目标域名的 DNS 发起大量查询。请仅对已获得书面授权的资产启用，并留意解析器的限速。') }}</div>
+        <div v-for="module in activeFields" :key="module.key" class="rounded-box border border-base-300 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <label class="flex items-center gap-3">
+              <input v-model="form.modules[module.key].enabled" type="checkbox" class="toggle toggle-warning toggle-sm" />
+              <span><span class="font-medium">{{ module.label }}</span><span class="block text-xs opacity-60">{{ module.description }}</span></span>
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <span class="opacity-70">{{ tr('运行周期（秒）') }}</span>
+              <input v-model.number="form.modules[module.key].interval_seconds" type="number" min="300" max="2592000" class="input input-bordered input-sm w-32" :disabled="!form.modules[module.key].enabled" :aria-label="tr('{0}运行周期', [module.label])" />
+              <span class="text-xs opacity-60">{{ formatInterval(form.modules[module.key].interval_seconds) }}</span>
+            </label>
+          </div>
+        </div>
+        <template v-if="activeOn">
+          <label class="flex items-start gap-3">
+            <input v-model="form.active.authorized" type="checkbox" class="checkbox checkbox-sm mt-0.5" />
+            <span class="text-sm">{{ tr('我确认已获得对本范围根域的书面授权，同意对其执行主动 DNS 枚举') }}</span>
+          </label>
+          <div class="grid gap-4 md:grid-cols-3">
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label :for="`${id}-wordlist`">{{ tr('爆破字典') }}</label></legend>
+              <select :id="`${id}-wordlist`" v-model="form.active.wordlist_id" class="select select-bordered w-full">
+                <option value="">{{ tr('内置精简字典') }}</option>
+                <option v-for="item in wordlists.filter(item => item.id)" :key="item.id" :value="item.id">{{ item.name }}（{{ item.line_count }}）</option>
+              </select>
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label :for="`${id}-qps`">{{ tr('每任务 QPS') }}</label></legend>
+              <input :id="`${id}-qps`" v-model.number="form.active.qps" type="number" min="1" max="1000" class="input input-bordered w-full" />
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label :for="`${id}-queries`">{{ tr('单次运行查询预算') }}</label></legend>
+              <input :id="`${id}-queries`" v-model.number="form.active.max_queries_per_run" type="number" min="1" max="1000000" class="input input-bordered w-full" />
+              <p class="label whitespace-normal">{{ tr('每个名称按 A 与 AAAA 各计一次查询，超出部分被截断。') }}</p>
+            </fieldset>
+          </div>
+        </template>
       </div>
       <div class="grid gap-4 md:grid-cols-2">
         <fieldset class="fieldset">
