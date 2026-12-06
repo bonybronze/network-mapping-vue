@@ -4,6 +4,20 @@
 
 ## 未发布
 
+- **扩展传输协议识别** UDP 默认协议新增 QUIC、DTLS 和 TFTP，TCP 可定向盘点 Elasticsearch 兼容 Transport。结果使用现有 daisyUI 徽标和证据区域。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **HTTP/3 服务识别** UDP 任务默认包含 HTTP/3，现有 daisyUI 高级面板可填写 TLS 服务名和公开 CA。结果展示 QUIC 握手证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **逐轮识别与默认配置** 控制台支持 37 探针的默认识别预算和 10 秒的默认探测超时，端点证据显示「识别未完成」。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **服务协议与证据** 在现有 daisyUI 选择区同步新增 UDP 默认候选 SNMPv3、CoAP、RPCbind、SQL Browser，以及 TCP 的 TDS 和 RPCbind，并在任务、搜索和资产中显示协议证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **UDP 探测顺序** 创建和预览按协议选项的显示顺序提交，daisyUI 协议选择区说明配套扫描节点会在每个端点确认首个服务后停止探测。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **LDAP 与 AMQP 服务盘点** 「服务识别」新增可选 TCP 协议选择，使用现有 daisyUI 折叠区、复选框和服务徽标。详情显示应用握手证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
+- **NTP 与 STUN UDP 任务** 创建页使用现有 daisyUI 复选框选择 UDP 协议，NTP 和 STUN 可显式勾选。搜索、任务与资产共享服务徽标和响应证据。[使用说明](FEATURES.md#扩展服务协议识别)
+
 - **技术栈目录扩充** 配套新版服务端展示 OpenSearch REST、Blazor、MediaWiki、Spring Boot Actuator 等 13 项新增结果。搜索、任务和资产详情使用随控制台发布的品牌 SVG，沿用现有 daisyUI 技术标签与端口证据样式。[图标来源与许可](WEB_TECHNOLOGY_ICONS.md#新增技术栈图标)
 
 - **技术栈使用说明** 更新搜索列折叠徽标、资产端口证据入口和任务详情事件刷新说明。[技术栈展示](WEB_DETECTION.md)

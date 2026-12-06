@@ -64,7 +64,7 @@ MinIO 与 S3、GitLab 与 Git 可分别出现或同时出现，界面不根据�
 
 ### 新增技术栈
 
-服务端规则 `2026-12-06.8` 增加 OpenSearch REST、Spring Boot Actuator、MediaWiki、Discourse、Moodle、Keycloak、Phoenix LiveView、Blazor、HAProxy Stats、Traefik Dashboard、Shiny、JupyterHub 和 FastAPI 默认文档页识别。可用 `tech = opensearch`、`tech = blazor`、`tech = spring-boot-actuator` 查询。
+服务端规则集 `2026-12-06.9` 支持 OpenSearch REST、Spring Boot Actuator、MediaWiki、Discourse、Moodle、Keycloak、Phoenix LiveView、Blazor、HAProxy Stats、Traefik Dashboard、Shiny、JupyterHub 和 FastAPI 默认文档页识别。可用 `tech = opensearch`、`tech = blazor`、`tech = spring-boot-actuator` 查询。
 
 新增结果沿用技术标签、daisyUI 折叠徽标和端口证据面板。13 项各自加载随控制台发布的品牌或产品家族 SVG。资产详情的证据面板显示置信度、命中规则和版本线索。[图标来源与许可](WEB_TECHNOLOGY_ICONS.md#新增技术栈图标)
 

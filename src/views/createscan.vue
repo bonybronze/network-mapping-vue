@@ -8,15 +8,22 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import { DEFAULT_SCAN_PORTS } from '@/utils/scanDefaults'
 import { parseScanTargets, targetTypeLabel } from '@/utils/scanTargets'
-import { automaticServiceRequirements, automaticProbeOptions, supportsRequiredServices } from '@/utils/serviceDetection'
+import { automaticProbeOptions, supportsRequiredServices, tcpServiceChoices, udpServices } from '@/utils/serviceDetection'
 import { routingLocation, routingReason } from '@/utils/scanRouting'
 
 const access = inject('access')
 const scoped = computed(() => access?.value?.role === 2 && !access.value.legacy_user)
 const formFieldId = useId()
+const advancedOptions = ref(null)
+const tcpServiceOptions = ref(null)
+const udpServiceOptions = ref(null)
+
+function openAdvancedOptions() {
+  if (advancedOptions.value) advancedOptions.value.open = true
+}
 const LEGACY_DRAFT_KEY = 'createscan_draft'
 const scanProfiles = [
-  {value: 'udp_inventory', get title() { return tr("UDP 服务识别") }, get description() { return tr("仅向明确的 UDP 端口发送最小发现请求；最多 256 个地址、32 个端口，超时不判定端口状态。") }, ipOnly: true},
+  {value: 'udp_inventory', get title() { return tr("UDP 服务识别") }, get description() { return tr("向目标 UDP 端口发送最小发现请求，超时不判定端口状态。") }, ipOnly: true},
   {
     value: 'vulnerability_scan',
     get title() { return tr("全部") },
@@ -46,6 +53,8 @@ const scanProfiles = [
 const targetInput = ref('')
 const targetTouched = ref(false)
 const port = ref('')
+const defaultScanPorts = ref('')
+const portPattern = String.raw`^((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?)(,((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?))*$`
 const initialPriority = computed(() => scoped.value ? Math.min(1, access.value.max_priority) : 1)
 const level = ref(initialPriority.value)
 const remark = ref('')
@@ -60,17 +69,60 @@ const scannersLoading = ref(false)
 const placement = ref(null)
 const placementLoading = ref(false)
 let placementRequest = 0
-const requiredServices = computed(() => automaticServiceRequirements(scanProfile.value))
+const defaultUdpServices = udpServices.map(service => service.value)
+const selectedUdpServices = ref([...defaultUdpServices])
+const defaultTcpServices = tcpServiceChoices.map(service => service.value)
+const selectedTcpServices = ref([...defaultTcpServices])
+const tcpEnabled = ref(true)
+const udpEnabled = ref(false)
+const skipOpenTcp = ref(true)
+const independentUdpPorts = ref(false)
+const udpPort = ref('')
+const udpPortInputRef = ref(null)
+const supportsTransportChoice = computed(() => scanProfile.value === 'service_inventory' && !isDnsTask.value)
+const maySelectUdp = computed(() => !scoped.value || access.value.profiles?.includes('udp_inventory'))
+const hasUdp = computed(() => scanProfile.value === 'udp_inventory'
+  || (supportsTransportChoice.value && maySelectUdp.value && udpEnabled.value))
+const hasTcp = computed(() => scanProfile.value !== 'udp_inventory'
+  && (!supportsTransportChoice.value || tcpEnabled.value))
+const udpOnly = computed(() => hasUdp.value && !hasTcp.value)
+const mixedTransports = computed(() => hasTcp.value && hasUdp.value)
+const targetPorts = computed(() => port.value.trim() || defaultScanPorts.value)
+const effectiveScanProfile = computed(() => udpOnly.value ? 'udp_inventory' : scanProfile.value)
+const udpSelections = computed(() => udpServices.filter(service => selectedUdpServices.value.includes(service.value)))
+const suggestedUdpPorts = computed(() => [...new Set(udpSelections.value.map(service => service.port))].join(','))
+const effectiveUdpPorts = computed(() => {
+  if (udpOnly.value) return port.value.trim() || suggestedUdpPorts.value
+  if (independentUdpPorts.value) return udpPort.value.trim() || suggestedUdpPorts.value
+  return targetPorts.value || DEFAULT_SCAN_PORTS
+})
+const requiredServices = computed(() => hasUdp.value ? udpSelections.value.map(service => service.value) : [])
+const limitedTcpServices = computed(() => supportsTransportChoice.value && hasTcp.value
+  && selectedTcpServices.value.length !== defaultTcpServices.length)
+const inventory = computed(() => {
+  if (!supportsTransportChoice.value || !hasTcp.value || (!hasUdp.value && !limitedTcpServices.value)) return undefined
+  return {
+    tcp_services: limitedTcpServices.value ? selectedTcpServices.value : [],
+    udp: hasUdp.value ? { ports: effectiveUdpPorts.value, services: requiredServices.value, skip_open_tcp: skipOpenTcp.value } : null
+  }
+})
+const effectivePort = computed(() => udpOnly.value ? effectiveUdpPorts.value : targetPorts.value)
+const udpTls = computed(() => hasUdp.value && udpSelections.value.some(service => service.tls))
 const probeServerName=ref('')
 const dohPath=ref('/dns-query')
 const probeCaPem=ref('')
 const modbusUnitId=ref(1)
 const s7Tsap=ref(258)
 const mqttVersion=ref(4)
-const serviceProbeOptions = computed(() => isDnsTask.value ? {} : automaticProbeOptions(scanProfile.value, {
-  serverName: probeServerName.value, caPem: probeCaPem.value, dohPath: dohPath.value,
-  modbusUnitId: modbusUnitId.value, s7Tsap: s7Tsap.value, mqttVersion: mqttVersion.value
-}))
+const serviceProbeOptions = computed(() => {
+  if (isDnsTask.value) return {}
+  const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
+  if (udpOnly.value) return udpTls.value ? automaticProbeOptions('udp_inventory', tls) : {}
+  return automaticProbeOptions(scanProfile.value, {
+    ...tls, dohPath: dohPath.value, modbusUnitId: modbusUnitId.value,
+    s7Tsap: s7Tsap.value, mqttVersion: mqttVersion.value
+  })
+})
 const scanProfile = ref('vulnerability_scan')
 const webContentEnabled = ref(true)
 const dnsResolverMode = ref('system')
@@ -78,7 +130,7 @@ const dnsResolvers = ref([])
 const dnsResolverPresets = ref([])
 const selectedDnsResolverIds = ref([])
 const defaultScanProfile = ref('vulnerability_scan')
-const scanSettingsLoading = ref(!scoped.value)
+const scanSettingsLoading = ref(true)
 const targetValidation = computed(() => parseScanTargets(targetInput.value))
 const targetType = computed(() => targetValidation.value.valid ? targetValidation.value.type : null)
 const isDnsTask = computed(() => targetType.value === 'domain')
@@ -108,7 +160,6 @@ watch(availableProfiles, profiles => {
   }
 })
 const selectedScanProfile = computed(() => scanProfiles.find((profile) => profile.value === scanProfile.value))
-const selectedScanProfileTitle = computed(() => selectedScanProfile.value?.title || tr("未选择"))
 const selectedScanProfileDescription = computed(() => (
   isDnsTask.value && selectedScanProfile.value?.domainDescription
     ? selectedScanProfile.value.domainDescription
@@ -116,7 +167,9 @@ const selectedScanProfileDescription = computed(() => (
 ))
 const scanRequiresPort = computed(() => scanProfile.value !== 'dns_records')
 const webContentOverride = computed(() => (
-  ['service_inventory', 'vulnerability_scan'].includes(scanProfile.value) ? webContentEnabled.value : undefined
+  hasTcp.value && ['service_inventory', 'vulnerability_scan'].includes(scanProfile.value)
+    ? webContentEnabled.value
+    : undefined
 ))
 const selectedDnsResolvers = computed(() => {
   if (dnsResolverMode.value === 'preset') {
@@ -141,9 +194,12 @@ const targetAddressFamily = computed(() => {
 })
 
 function scannerSupportsProfile(scanner) {
-  const requiredProfile = isDnsTask.value ? 'dns_records' : scanProfile.value
+  const requiredProfile = isDnsTask.value ? 'dns_records' : effectiveScanProfile.value
   const profiles = scanner.scan_capabilities?.profiles
   return Array.isArray(profiles) && profiles.includes(requiredProfile)
+    && (hasUdp.value
+      ? scanner.scan_capabilities?.plan_versions?.includes(4)
+      : (!inventory.value || scanner.scan_capabilities?.plan_versions?.includes(3)))
 }
 
 function scannerSupportsTarget(scanner) {
@@ -163,7 +219,7 @@ function scannerSupportsTarget(scanner) {
   return targetAddressFamily.value !== 'mixed'
 }
 
-watch([targetAddressFamily, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions], () => {
+watch([targetAddressFamily, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => {
   const compatibleIds = new Set(scanners.value.filter(scannerSupportsTarget).map((item) => item.scanner_id))
   scannerIds.value = scannerIds.value.filter((id) => compatibleIds.has(id))
 })
@@ -191,6 +247,13 @@ const hasUnsavedChanges = computed(() => (
   || dispatchMode.value !== defaultDispatch.value
   || scannerIds.value.length > 0
   || Object.keys(serviceProbeOptions.value).length > 0
+  || (supportsTransportChoice.value && (!tcpEnabled.value || udpEnabled.value || limitedTcpServices.value))
+  || (mixedTransports.value && independentUdpPorts.value)
+  || !skipOpenTcp.value
+  || (hasUdp.value && (
+    selectedUdpServices.value.length !== defaultUdpServices.length
+    || defaultUdpServices.some(service => !selectedUdpServices.value.includes(service))
+  ))
   || scanProfile.value !== effectiveDefaultProfile.value
   || webContentOverride.value === false
   || dnsResolverMode.value !== 'system'
@@ -209,6 +272,7 @@ function removeDnsResolver(index) {
 }
 
 function resetForm() {
+  if (advancedOptions.value) advancedOptions.value.open = false
   targetInput.value = ''
   targetTouched.value = false
   port.value = ''
@@ -222,6 +286,13 @@ function resetForm() {
   modbusUnitId.value=1
   s7Tsap.value=258
   mqttVersion.value=4
+  selectedUdpServices.value = [...defaultUdpServices]
+  selectedTcpServices.value = [...defaultTcpServices]
+  tcpEnabled.value = true
+  udpEnabled.value = false
+  skipOpenTcp.value = true
+  independentUdpPorts.value = false
+  udpPort.value = ''
   scanProfile.value = effectiveDefaultProfile.value
   webContentEnabled.value = true
   dnsResolverMode.value = 'system'
@@ -232,14 +303,15 @@ function resetForm() {
 async function loadScanSettings() {
   try {
     const response = await http.get('/api/config/scan')
-    const profile = response.data?.data?.defaultScanProfile
-    if (scanProfiles.some((item) => item.value === profile && item.domainOnly !== true && item.ipOnly !== true)) {
+    const { defaultScanProfile: profile, defaultScanPorts: ports } = response.data?.data || {}
+    if (typeof ports === 'string') defaultScanPorts.value = ports.trim().replace(/\s*([,-])\s*/g, '$1')
+    if (!scoped.value && scanProfiles.some(item => item.value === profile && !item.domainOnly && !item.ipOnly)) {
       defaultScanProfile.value = profile
       scanProfile.value = profile
     }
   } catch (error) {
     console.error('load scan settings failed', error)
-    showAlert('warning', tr("默认扫描模式加载失败"), tr("本次将使用“全部”模式。"), 7000)
+    showAlert('warning', tr("无法读取扫描默认设置"), tr("仍可手动填写目标端口。"), 7000)
   } finally {
     scanSettingsLoading.value = false
   }
@@ -275,10 +347,8 @@ async function loadDnsResolverPresets() {
 onMounted(() => {
   localStorage.removeItem(LEGACY_DRAFT_KEY)
   loadScanners()
-  if (!scoped.value) {
-    loadScanSettings()
-    loadDnsResolverPresets()
-  }
+  loadScanSettings()
+  if (!scoped.value) loadDnsResolverPresets()
 })
 
 function closeAlertById(id) {
@@ -295,17 +365,57 @@ function showAlert(type, title, description = '', timeout = 5000) {
   })
 }
 
-watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions], () => { placement.value = null; placementRequest++ })
+const udpPortsValid = computed(() => {
+  if (!hasUdp.value) return true
+  const expression = effectiveUdpPorts.value
+  return new RegExp(portPattern).test(expression) && expression.split(',').every(range => {
+    const [first, last = first] = range.split('-').map(Number)
+    return first <= last
+  })
+})
+
+watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => { placement.value = null; placementRequest++ })
+function validateInventory() {
+  if (!hasTcp.value && !hasUdp.value) {
+    showAlert('warning', tr("请至少启用一种传输协议"))
+    return false
+  }
+  if (supportsTransportChoice.value && hasTcp.value && selectedTcpServices.value.length === 0) {
+    openAdvancedOptions()
+    if (tcpServiceOptions.value) tcpServiceOptions.value.open = true
+    showAlert('warning', tr("请至少选择一种 TCP 服务"))
+    return false
+  }
+  if (hasUdp.value && requiredServices.value.length === 0) {
+    openAdvancedOptions()
+    if (udpServiceOptions.value) udpServiceOptions.value.open = true
+    showAlert('warning', tr("请至少选择一种 UDP 协议"))
+    return false
+  }
+  if (!udpPortsValid.value) {
+    const input = mixedTransports.value && independentUdpPorts.value ? udpPortInputRef : portInputRef
+    input.value?.reportValidity()
+    showAlert('warning', tr("请输入正确的端口"))
+    return false
+  }
+  return true
+}
+
 async function previewPlacement() {
-  if(scanProfile.value==='udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写 UDP 端口"));return}
+  if (!validateInventory()) return
   const targets = targetValidation.value
   if (!targets.valid || targets.targets.length > 100) { showAlert('warning', tr("请先填写有效目标"), tr("分配预览支持最多 100 个明确目标。")); return }
   const request = ++placementRequest
   placementLoading.value = true
   try {
     const response = await http.post('/api/task/placement-preview', {
-      targets: targets.targets, scan_profile: isDnsTask.value ? 'dns_records' : scanProfile.value,
-      port: port.value.trim() || (isDnsTask.value ? '53' : scanProfile.value === 'udp_inventory' ? '' : DEFAULT_SCAN_PORTS), required_services: requiredServices.value, service_probe_options:serviceProbeOptions.value, dns_resolvers: isDnsTask.value ? selectedDnsResolvers.value : []
+      targets: targets.targets,
+      scan_profile: isDnsTask.value ? 'dns_records' : effectiveScanProfile.value,
+      port: isDnsTask.value ? (port.value.trim() || '53') : (effectivePort.value || DEFAULT_SCAN_PORTS),
+      required_services: udpOnly.value ? requiredServices.value : [],
+      inventory: inventory.value,
+      service_probe_options: serviceProbeOptions.value,
+      dns_resolvers: isDnsTask.value ? selectedDnsResolvers.value : []
     })
     if (request === placementRequest) placement.value = response.data?.data || null
   } catch (error) { if (request === placementRequest) showAlert('warning', tr("分配预览暂不可用"), error.response?.data?.message || tr("请稍后重试。")) }
@@ -325,9 +435,10 @@ async function submitTask() {
     showAlert('warning', tr("仅 DNS 模式不可用"), tr("仅 DNS 模式只能用于域名目标。"))
     return false
   }
-  if (scanProfile.value === 'udp_inventory' && !port.value.trim()) {showAlert('warning',tr("请填写端口"));return false}
+  if (!validateInventory()) return false
   if (scanRequiresPort.value && port.value && !portInputRef.value?.reportValidity()) return false
   if (dispatchMode.value === 'selected' && scannerIds.value.length === 0) {
+    openAdvancedOptions()
     showAlert('warning', tr("请选择扫描器"), tr("指定扫描器模式至少需要选择一台扫描器。"))
     return false
   }
@@ -338,10 +449,12 @@ async function submitTask() {
     if (isDnsTask.value && dnsResolverMode.value !== 'system') {
       const taskResolvers = selectedDnsResolvers.value
       if (taskResolvers.length === 0) {
+        openAdvancedOptions()
         showAlert('warning', tr("请添加 DNS 服务器"), tr("指定 DNS 服务器模式至少需要添加一台服务器。"))
         return false
       }
       if (taskResolvers.length > 8) {
+        openAdvancedOptions()
         showAlert('warning', tr("DNS 服务器过多"), tr("单次任务最多可选择 8 台 DNS 服务器。"))
         return false
       }
@@ -350,10 +463,12 @@ async function submitTask() {
         const id = resolver.id.trim()
         const ip = resolver.ip.trim()
         if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !resolver.label.trim() || !ip || !['udp', 'tcp'].includes(resolver.transport)) {
+          openAdvancedOptions()
           showAlert('warning', tr("DNS 服务器配置无效"), tr("请填写 ID、名称、IP 地址和 UDP 或 TCP 传输协议。"))
           return false
         }
         if (resolverIds.has(id.toLowerCase())) {
+          openAdvancedOptions()
           showAlert('warning', tr("DNS 服务器 ID 重复"), tr("每台 DNS 服务器需要唯一 ID。"))
           return false
         }
@@ -368,7 +483,7 @@ async function submitTask() {
           scan_profile: scanProfile.value,
           dispatch_mode: dispatchMode.value,
           scanner_ids: dispatchMode.value === 'selected' ? scannerIds.value : [],
-          port: scanRequiresPort.value && port.value.trim() ? port.value.trim() : null,
+          port: scanRequiresPort.value ? (effectivePort.value || null) : null,
           dns_resolvers: dnsResolverMode.value !== 'system'
             ? selectedDnsResolvers.value.map((item) => ({
                 id: item.id.trim(), label: item.label.trim(), ip: item.ip.trim(),
@@ -378,16 +493,17 @@ async function submitTask() {
           web_content_enabled: webContentOverride.value
         }
       : {
-          required_services: requiredServices.value,
+          required_services: udpOnly.value ? requiredServices.value : [],
+          inventory: inventory.value,
           service_probe_options:serviceProbeOptions.value,
           web_content_enabled: webContentOverride.value,
           ip: validatedTargets.targets.join(','),
-          port: port.value.trim(),
+          port: effectivePort.value,
           level: Number(level.value),
           remark: remark.value.trim() ? remark.value.trim() : null,
           dispatch_mode: dispatchMode.value,
           scanner_ids: dispatchMode.value === 'selected' ? scannerIds.value : [],
-          scan_profile: scanProfile.value,
+          scan_profile: effectiveScanProfile.value,
         }
 
     const response = await http.post(submittingDnsTask ? '/api/task/create-dns' : '/api/task/create', payload, {
@@ -470,196 +586,216 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
           </span>
         </fieldset>
 
-        <div class="space-y-3">
-          <details name="create-task-options" class="create-task-accordion collapse collapse-arrow rounded-lg bg-base-200/40" open>
-            <summary class="collapse-title min-h-0 py-3 pr-12">
-              <span class="block font-medium">{{ tr("扫描模式") }}</span>
-              <span class="mt-0.5 block text-xs text-base-content/60">
-                {{ scanSettingsLoading ? tr("正在读取系统默认模式...") : tr("当前：{0}", [selectedScanProfileTitle]) }}
-              </span>
-            </summary>
-            <div class="collapse-content">
-              <fieldset class="pt-1" :disabled="scanSettingsLoading">
-                <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
-                  <label
-                    v-for="profile in availableProfiles"
-                    :key="profile.value"
-                    class="flex items-start gap-2 rounded-lg border border-transparent bg-base-200/50 p-3"
-                    :class="[
-                      scanProfile === profile.value ? 'border-base-content/60' : '',
-                      profile.domainOnly && !isDnsTask ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
-                    ]"
-                  >
-                    <input
-                      v-model="scanProfile"
-                      class="radio radio-sm mt-0.5"
-                      type="radio"
-                      :value="profile.value"
-                      :disabled="profile.domainOnly && !isDnsTask"
-                    />
-                    <span>
-                      <span class="block font-medium">{{ profile.title }}</span>
-                      <span class="mt-1 block text-xs leading-5 opacity-60">
-                        {{ isDnsTask && profile.domainDescription ? profile.domainDescription : profile.description }}
-                      </span>
-                      <span v-if="profile.domainOnly && !isDnsTask" class="mt-1 block text-xs text-warning">{{ tr("仅域名目标可选") }}</span>
-                    </span>
-                  </label>
-                </div>
-                <p class="mt-2 text-xs opacity-60">
-                  {{ scanSettingsLoading ? tr("正在读取系统默认模式...") : selectedScanProfileDescription }}
-                </p>
-              </fieldset>
-              <fieldset v-if="['service_inventory', 'vulnerability_scan', 'udp_inventory'].includes(scanProfile)" class="fieldset mt-3 rounded-lg bg-base-200/50 p-3">
-                <legend class="fieldset-legend">{{ tr("自动服务识别") }}</legend>
-                <p v-if="scanProfile === 'udp_inventory'" class="text-xs opacity-60">{{ tr("自动尝试 DNS、EtherNet/IP 和 BACnet/IP（仅 IPv4），无需选择协议。请填写最多 32 个明确的 UDP 端口；仅确认匹配响应，超时不标记端口开放或关闭。") }}</p>
-                <template v-else>
-                  <p class="text-xs opacity-60">{{ tr("自动识别扫描器支持的全部 TCP 服务协议，无需逐项选择。根据端口与响应进行探测，非标准端口的覆盖受节点识别策略和探测预算限制。") }}</p>
-                  <label class="label mt-2 cursor-pointer justify-start gap-2">
-                    <input v-model="webContentEnabled" type="checkbox" class="checkbox checkbox-sm" />
-                    <span class="text-sm">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
-                  </label>
-                  <p class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
-                  <details class="collapse collapse-arrow rounded-lg bg-base-100">
-                    <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
-                    <div class="collapse-content">
-                      <div class="grid gap-3 sm:grid-cols-2">
-                        <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于 DoT、DoH 和 MQTTS 的证书校验；连接仍固定到目标 IP。") }}</span></label>
-                        <label class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
-                        <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
-                      </div>
-                      <div class="grid gap-3 sm:grid-cols-3">
-                        <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
-                        <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
-                        <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
-                      </div>
-                      <p class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
-                    </div>
-                  </details>
-                </template>
-              </fieldset>
-              <div v-if="isDnsTask" class="mt-3 rounded-lg bg-base-200/50 p-3 text-sm">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p class="font-medium">{{ tr("解析服务器") }}</p>
-                    <p class="mt-1 text-xs text-base-content/60">{{ tr("指定多台服务器后，将对同一域名记录进行逐台对比。") }}</p>
-                  </div>
-                  <select v-model="dnsResolverMode" class="select select-sm w-full sm:w-auto">
-                    <option value="system">{{ tr("使用扫描器系统 DNS") }}</option>
-                    <option v-if="!scoped && dnsResolverPresets.length" value="preset">{{ tr("选择常用 DNS 服务器") }}</option>
-                    <option v-if="!scoped" value="specified">{{ tr("临时指定 DNS 服务器") }}</option>
-                  </select>
-                </div>
-                <div v-if="dnsResolverMode === 'preset'" class="mt-3 grid gap-2 sm:grid-cols-2">
-                  <label v-for="resolver in dnsResolverPresets" :key="resolver.id" class="label cursor-pointer justify-start gap-3 rounded-lg border border-base-300 bg-base-100 px-3">
-                    <input v-model="selectedDnsResolverIds" type="checkbox" class="checkbox checkbox-sm" :value="resolver.id" :disabled="!selectedDnsResolverIds.includes(resolver.id) && selectedDnsResolverIds.length >= 8" />
-                    <span><span class="block font-medium">{{ resolver.label }}</span><span class="text-xs opacity-60">{{ resolver.ip }}:{{ resolver.port }}/{{ resolver.transport }}</span></span>
-                  </label>
-                </div>
-                <div v-if="dnsResolverMode === 'specified'" class="mt-3 space-y-2">
-                  <div v-for="(resolver, index) in dnsResolvers" :key="index" class="grid gap-2 rounded-lg border border-base-300 bg-base-100 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_6rem_6rem_auto]">
-                    <input v-model="resolver.id" class="input input-sm w-full" maxlength="64" :placeholder="tr(&quot;ID，如 dns-1&quot;)" />
-                    <input v-model="resolver.label" class="input input-sm w-full" maxlength="128" :placeholder="tr(&quot;名称&quot;)" />
-                    <input v-model="resolver.ip" class="input input-sm w-full" :placeholder="tr(&quot;IP 地址&quot;)" />
-                    <input v-model.number="resolver.port" class="input input-sm w-full" type="number" min="1" max="65535" :aria-label="tr(&quot;DNS 端口&quot;)" />
-                    <select v-model="resolver.transport" class="select select-sm w-full" :aria-label="tr(&quot;DNS 传输协议&quot;)"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
-                    <button type="button" class="btn btn-ghost btn-sm text-error" @click="removeDnsResolver(index)">{{ tr("删除") }}</button>
-                  </div>
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="dnsResolvers.length >= 8" @click="addDnsResolver">{{ tr("添加 DNS 服务器") }}</button>
-                </div>
-              </div>
-            </div>
-          </details>
+        <fieldset class="fieldset min-w-0 w-full" :disabled="scanSettingsLoading">
+          <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`">{{ tr("扫描模式") }}</label></legend>
+          <select :id="`${formFieldId}-mode`" v-model="scanProfile" class="select w-full" :aria-describedby="`${formFieldId}-mode-help`">
+            <option v-if="!scanProfile" value="" disabled>{{ tr("未选择") }}</option>
+            <option v-for="profile in availableProfiles" :key="profile.value" :value="profile.value" :disabled="profile.domainOnly && !isDnsTask">
+              {{ profile.title }}{{ profile.domainOnly && !isDnsTask ? ` · ${tr("仅域名目标可选")}` : '' }}
+            </option>
+          </select>
+          <p :id="`${formFieldId}-mode-help`" class="text-xs text-base-content/60">
+            {{ scanSettingsLoading ? tr("正在读取系统默认模式...") : selectedScanProfileDescription }}
+          </p>
+        </fieldset>
 
-          <details name="create-task-options" class="create-task-accordion collapse collapse-arrow rounded-lg bg-base-200/40">
-            <summary class="collapse-title min-h-0 py-3 pr-12">
-              <span class="block font-medium">{{ tr("执行扫描器") }}</span>
-              <span class="mt-0.5 block text-xs text-base-content/60">{{ tr("当前：") }}{{ dispatchModeSummary }}</span>
-            </summary>
-            <div class="collapse-content">
-              <fieldset class="pt-1">
-                <p v-if="isDnsTask" class="mb-2 text-xs text-base-content/60"> {{ tr("所选扫描器执行域名 DNS 阶段；解析地址生成的 IP 子任务继续按地址族和扫描能力调度。") }} </p>
-                <div class="grid gap-2 md:grid-cols-3">
-                  <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
-                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="automatic" :disabled="scannerSelectionRequired" />
-                    <span><span class="block font-medium">{{ tr("自动分配") }}</span><span class="text-xs opacity-60">{{ tr("按地域、能力和历史反馈分配") }}</span></span>
-                  </label>
-                  <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
-                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="selected" />
-                    <span><span class="block font-medium">{{ tr("指定扫描器") }}</span><span class="text-xs opacity-60">{{ tr("选择一台或多台分别执行") }}</span></span>
-                  </label>
-                  <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
-                    <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="all" :disabled="scannerSelectionRequired" />
-                    <span><span class="block font-medium">{{ tr("全部扫描器") }}</span><span class="text-xs opacity-60">{{ tr("所有已启用扫描器各执行一次，离线设备上线后执行") }}</span></span>
-                  </label>
-                </div>
-                <div v-if="dispatchMode === 'automatic'" class="mt-3 space-y-2">
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="placementLoading || !targetValidation.valid" @click="previewPlacement"><span v-if="placementLoading" class="loading loading-spinner loading-xs"></span>{{ tr("预览扫描器分配") }}</button>
-                  <div v-if="placement" class="rounded-lg bg-base-200/50 p-3 text-sm">
-                    <p>{{ tr("目标地域：") }}{{ routingLocation(placement.target_geo) }}</p>
-                    <p v-if="!placement.enabled" class="mt-1 opacity-70">{{ tr("智能分配已关闭，任务由兼容扫描器领取。") }}</p>
-                    <p v-else-if="!placement.preferred_scanner_id" class="mt-1 opacity-70">{{ tr("当前暂无空闲兼容节点，任务提交后排队等待。") }}</p>
-                    <div v-for="candidate in placement.candidates.slice(0, 5)" :key="candidate.scanner_id" class="mt-2 flex flex-wrap gap-2">
-                      <span class="font-medium">{{ candidate.name }}</span><span v-if="candidate.scanner_id === placement.preferred_scanner_id && placement.enabled" class="badge badge-sm badge-success">{{ tr("推荐") }}</span>
-                      <span class="opacity-70">{{ routingLocation(candidate.geo) }} · {{ candidate.reasons.map(routingReason).join('、') }}</span>
-                    </div>
-                    <p class="mt-2 text-xs opacity-60">{{ tr("预览基于当前状态，实际领取时重新校验。") }}</p>
-                  </div>
-                </div>
-                <div v-if="dispatchMode === 'selected'" class="mt-3 rounded-lg border border-base-300 p-3">
-                  <div v-if="scannersLoading" class="flex items-center gap-2 text-sm opacity-70"><span class="loading loading-spinner loading-xs"></span>{{ tr("加载扫描器...") }}</div>
-                  <div v-else-if="scanners.length === 0" class="text-sm opacity-70">{{ tr("暂无已启用扫描器") }}</div>
-                  <div v-else class="grid gap-2 md:grid-cols-2">
-                    <label v-for="scanner in scanners" :key="scanner.scanner_id" class="flex items-center gap-3 rounded-lg bg-base-200/50 px-3 py-2" :class="scannerSupportsTarget(scanner) ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'">
-                      <input v-model="scannerIds" class="checkbox checkbox-sm" type="checkbox" :value="scanner.scanner_id" :disabled="!scannerSupportsTarget(scanner)" />
-                      <span class="min-w-0">
-                        <span class="block truncate text-sm font-medium">{{ scanner.name || tr("未命名扫描器") }}</span>
-                        <span class="block truncate text-xs opacity-60">{{ scanner.location || tr("未设置位置") }} · {{ scanner.is_online ? tr("在线") : tr("离线") }} · IPv4 {{ scanner.ipv4_ready ? tr("可用") : tr("不可用") }} / IPv6 {{ scanner.ipv6_ready ? tr("可用") : tr("不可用") }} · {{ scannerSupportsProfile(scanner) ? (isDnsTask ? tr("支持 DNS 阶段") : tr("支持当前模式")) : (isDnsTask ? tr("不支持 DNS 阶段") : tr("不支持当前模式")) }}</span>
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              </fieldset>
-            </div>
-          </details>
-
-        </div>
+        <fieldset v-if="supportsTransportChoice" class="fieldset">
+          <legend class="fieldset-legend">{{ tr("传输协议") }}</legend>
+          <div class="flex flex-wrap gap-4">
+            <label class="label cursor-pointer gap-2"><input v-model="tcpEnabled" type="checkbox" class="checkbox checkbox-sm" />TCP</label>
+            <label v-if="maySelectUdp" class="label cursor-pointer gap-2"><input v-model="udpEnabled" type="checkbox" class="checkbox checkbox-sm" />UDP</label>
+          </div>
+        </fieldset>
 
         <fieldset v-if="scanRequiresPort" class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="create_task_port" class="input_items_required">{{ isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口") }}</label></legend>
+          <legend class="fieldset-legend"><label for="create_task_port">{{ isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口") }}</label></legend>
           <input
             id="create_task_port"
             ref="portInputRef"
             v-model="port"
             class="task_input_items peer w-full"
             type="text"
-            :placeholder="scanProfile === &#39;udp_inventory&#39; ? tr(&quot;请填写明确的 UDP 端口，如 53,44818,47808&quot;) : isDnsTask ? tr(&quot;请输入解析 IP 的目标端口，留空默认 1-11000 及常用高端口&quot;) : tr(&quot;请输入目标端口，留空默认 1-11000 及常用高端口&quot;)"
-            pattern="^((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?)(,((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?))*$"
+            :placeholder="udpOnly ? suggestedUdpPorts : (defaultScanPorts || DEFAULT_SCAN_PORTS)"
+            :pattern="portPattern"
           />
+          <p v-if="udpOnly" class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。") }}</p>
+          <p v-else-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
           <div class="max-h-0 overflow-hidden opacity-0 transition-all duration-200 ease-in-out peer-[&:not(:placeholder-shown):invalid]:mt-1 peer-[&:not(:placeholder-shown):invalid]:max-h-10 peer-[&:not(:placeholder-shown):invalid]:opacity-100 text-error text-xs"> {{ tr("请输入正确的端口") }} </div>
         </fieldset>
 
-        <fieldset class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("优先级") }}</label></legend>
-          <select :id="`${formFieldId}-2`" v-model.number="level" class="select w-full">
-            <option v-if="!scoped || access.max_priority >= 1" value="1">{{ tr("低级") }}</option>
-            <option value="0">{{ tr("最低（与系统自动生成扫描任务级别一致）") }}</option>
-            <option v-if="!scoped || access.max_priority >= 2" value="2">{{ tr("中级") }}</option>
-            <option v-if="!scoped || access.max_priority >= 3" value="3">{{ tr("高级") }}</option>
-            <option v-if="!scoped || access.max_priority >= 4" value="4">{{ tr("紧急") }}</option>
-          </select>
-        </fieldset>
+        <div v-if="mixedTransports" class="space-y-2">
+          <label class="label cursor-pointer justify-start gap-2">
+            <input v-model="independentUdpPorts" type="checkbox" class="checkbox checkbox-sm" />
+            <span>{{ tr("使用独立 UDP 端口") }}</span>
+          </label>
+          <fieldset v-if="independentUdpPorts" class="fieldset min-w-0">
+            <legend class="fieldset-legend"><label for="create_task_udp_port">{{ tr("UDP 端口") }}</label></legend>
+            <input id="create_task_udp_port" ref="udpPortInputRef" v-model="udpPort" class="input w-full" :placeholder="suggestedUdpPorts" :pattern="portPattern" />
+            <p class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。") }}</p>
+          </fieldset>
+          <p v-else class="text-xs text-base-content/60">{{ tr("TCP 和 UDP 共用上方的目标端口。") }}</p>
+        </div>
 
-        <fieldset class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="create_task_remark" class="text-base-content/60">{{ tr("备注") }}</label></legend>
-          <textarea
-            id="create_task_remark"
-            v-model="remark"
-            class="textarea w-full"
-            :placeholder="tr(&quot;备注，最长不超过 200 个字符&quot;)"
-            maxlength="200"
-          ></textarea>
-        </fieldset>
+        <details ref="advancedOptions" class="create-task-accordion collapse collapse-arrow rounded-lg bg-base-200/40">
+          <summary class="collapse-title min-h-0 py-3 pr-12">
+            <span class="block font-medium">{{ tr("高级选项") }}</span>
+            <span class="mt-0.5 block text-xs text-base-content/60">{{ tr("执行扫描器") }} · {{ dispatchModeSummary }}</span>
+          </summary>
+          <div class="collapse-content space-y-4">
+            <fieldset v-if="hasUdp || (hasTcp && ['service_inventory', 'vulnerability_scan'].includes(scanProfile))" class="fieldset rounded-lg bg-base-200/50 p-3">
+              <legend class="fieldset-legend">{{ tr("服务识别参数") }}</legend>
+              <details v-if="hasTcp && supportsTransportChoice" ref="tcpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
+                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 TCP 协议（可选）") }}</summary>
+                <div class="collapse-content">
+                  <div class="flex flex-wrap gap-x-4 gap-y-2">
+                    <label v-for="service in tcpServiceChoices" :key="service.value" class="label cursor-pointer justify-start gap-2">
+                      <input v-model="selectedTcpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
+                      <span class="text-sm">{{ service.label }}</span>
+                    </label>
+                  </div>
+                  <p class="mt-2 text-xs opacity-60">{{ tr("全选时按节点策略自动识别。部分勾选时仅尝试所选服务的探测。") }}</p>
+                </div>
+              </details>
+              <details v-if="hasUdp" ref="udpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
+                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 UDP 协议（可选）") }}</summary>
+                <div class="collapse-content">
+                  <div class="flex flex-wrap gap-x-4 gap-y-2">
+                    <label v-for="service in udpServices" :key="service.value" class="label cursor-pointer justify-start gap-2">
+                      <input v-model="selectedUdpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
+                      <span class="text-sm">{{ service.label }} · {{ service.port }}</span>
+                    </label>
+                  </div>
+                </div>
+              </details>
+              <template v-if="hasTcp && hasUdp">
+                <label class="label mt-2 cursor-pointer justify-start gap-2 whitespace-normal">
+                  <input v-model="skipOpenTcp" type="checkbox" class="checkbox checkbox-sm" />
+                  <span class="text-sm">{{ tr("TCP 已开放时跳过同端口 UDP") }}</span>
+                </label>
+                <p class="text-xs text-base-content/60">{{ tr("同一地址的 TCP 和 UDP 可以同时开放。关闭此选项可分别识别两者。") }}</p>
+              </template>
+              <template v-if="hasTcp">
+                <label class="label mt-2 cursor-pointer justify-start gap-2">
+                  <input v-model="webContentEnabled" type="checkbox" class="checkbox checkbox-sm" />
+                  <span class="text-sm">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
+                </label>
+                <p class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
+              </template>
+              <details v-if="udpTls || hasTcp" class="collapse collapse-arrow rounded-lg bg-base-100">
+                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
+                <div class="collapse-content">
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
+                    <label v-if="hasTcp" class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
+                    <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
+                  </div>
+                  <div v-if="hasTcp" class="grid gap-3 sm:grid-cols-3">
+                    <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
+                    <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
+                    <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
+                  </div>
+                  <p v-if="udpTls" class="text-xs opacity-60">{{ tr("HTTP/3、QUIC 和 DTLS 通过握手确认服务。证书签发给域名时请填写 TLS 服务名。") }}</p>
+                  <p v-else-if="hasTcp" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>
+                </div>
+              </details>
+            </fieldset>
+            <div v-if="isDnsTask" class="mt-3 rounded-lg bg-base-200/50 p-3 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="font-medium">{{ tr("解析服务器") }}</p>
+                  <p class="mt-1 text-xs text-base-content/60">{{ tr("指定多台服务器后，将对同一域名记录进行逐台对比。") }}</p>
+                </div>
+                <select v-model="dnsResolverMode" class="select select-sm w-full sm:w-auto">
+                  <option value="system">{{ tr("使用扫描器系统 DNS") }}</option>
+                  <option v-if="!scoped && dnsResolverPresets.length" value="preset">{{ tr("选择常用 DNS 服务器") }}</option>
+                  <option v-if="!scoped" value="specified">{{ tr("临时指定 DNS 服务器") }}</option>
+                </select>
+              </div>
+              <div v-if="dnsResolverMode === 'preset'" class="mt-3 grid gap-2 sm:grid-cols-2">
+                <label v-for="resolver in dnsResolverPresets" :key="resolver.id" class="label cursor-pointer justify-start gap-3 rounded-lg border border-base-300 bg-base-100 px-3">
+                  <input v-model="selectedDnsResolverIds" type="checkbox" class="checkbox checkbox-sm" :value="resolver.id" :disabled="!selectedDnsResolverIds.includes(resolver.id) && selectedDnsResolverIds.length >= 8" />
+                  <span><span class="block font-medium">{{ resolver.label }}</span><span class="text-xs opacity-60">{{ resolver.ip }}:{{ resolver.port }}/{{ resolver.transport }}</span></span>
+                </label>
+              </div>
+              <div v-if="dnsResolverMode === 'specified'" class="mt-3 space-y-2">
+                <div v-for="(resolver, index) in dnsResolvers" :key="index" class="grid gap-2 rounded-lg border border-base-300 bg-base-100 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_6rem_6rem_auto]">
+                  <input v-model="resolver.id" class="input input-sm w-full" maxlength="64" :placeholder="tr(&quot;ID，如 dns-1&quot;)" />
+                  <input v-model="resolver.label" class="input input-sm w-full" maxlength="128" :placeholder="tr(&quot;名称&quot;)" />
+                  <input v-model="resolver.ip" class="input input-sm w-full" :placeholder="tr(&quot;IP 地址&quot;)" />
+                  <input v-model.number="resolver.port" class="input input-sm w-full" type="number" min="1" max="65535" :aria-label="tr(&quot;DNS 端口&quot;)" />
+                  <select v-model="resolver.transport" class="select select-sm w-full" :aria-label="tr(&quot;DNS 传输协议&quot;)"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+                  <button type="button" class="btn btn-ghost btn-sm text-error" @click="removeDnsResolver(index)">{{ tr("删除") }}</button>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" :disabled="dnsResolvers.length >= 8" @click="addDnsResolver">{{ tr("添加 DNS 服务器") }}</button>
+              </div>
+            </div>
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend">{{ tr("执行扫描器") }}</legend>
+              <p v-if="isDnsTask" class="mb-2 text-xs text-base-content/60"> {{ tr("所选扫描器执行域名 DNS 阶段；解析地址生成的 IP 子任务继续按地址族和扫描能力调度。") }} </p>
+              <div class="grid gap-2 md:grid-cols-3">
+                <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
+                  <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="automatic" :disabled="scoped" />
+                  <span><span class="block font-medium">{{ tr("自动分配") }}</span><span class="text-xs opacity-60">{{ tr("按地域、能力和历史反馈分配") }}</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
+                  <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="selected" />
+                  <span><span class="block font-medium">{{ tr("指定扫描器") }}</span><span class="text-xs opacity-60">{{ tr("选择一台或多台分别执行") }}</span></span>
+                </label>
+                <label class="flex cursor-pointer items-start gap-2 rounded-lg bg-base-200/50 p-3">
+                  <input v-model="dispatchMode" class="radio radio-sm mt-0.5" type="radio" value="all" :disabled="scoped" />
+                  <span><span class="block font-medium">{{ tr("全部扫描器") }}</span><span class="text-xs opacity-60">{{ tr("所有已启用扫描器各执行一次，离线设备上线后执行") }}</span></span>
+                </label>
+              </div>
+              <div v-if="dispatchMode === 'automatic'" class="mt-3 space-y-2">
+                <button type="button" class="btn btn-outline btn-sm" :disabled="placementLoading || !targetValidation.valid" @click="previewPlacement"><span v-if="placementLoading" class="loading loading-spinner loading-xs"></span>{{ tr("预览扫描器分配") }}</button>
+                <div v-if="placement" class="rounded-lg bg-base-200/50 p-3 text-sm">
+                  <p>{{ tr("目标地域：") }}{{ routingLocation(placement.target_geo) }}</p>
+                  <p v-if="!placement.enabled" class="mt-1 opacity-70">{{ tr("智能分配已关闭，任务由兼容扫描器领取。") }}</p>
+                  <p v-else-if="!placement.preferred_scanner_id" class="mt-1 opacity-70">{{ tr("当前暂无空闲兼容节点，任务提交后排队等待。") }}</p>
+                  <div v-for="candidate in placement.candidates.slice(0, 5)" :key="candidate.scanner_id" class="mt-2 flex flex-wrap gap-2">
+                    <span class="font-medium">{{ candidate.name }}</span><span v-if="candidate.scanner_id === placement.preferred_scanner_id && placement.enabled" class="badge badge-sm badge-success">{{ tr("推荐") }}</span>
+                    <span class="opacity-70">{{ routingLocation(candidate.geo) }} · {{ candidate.reasons.map(routingReason).join('、') }}</span>
+                  </div>
+                  <p class="mt-2 text-xs opacity-60">{{ tr("预览基于当前状态，实际领取时重新校验。") }}</p>
+                </div>
+              </div>
+              <div v-if="dispatchMode === 'selected'" class="mt-3 rounded-lg border border-base-300 p-3">
+                <div v-if="scannersLoading" class="flex items-center gap-2 text-sm opacity-70"><span class="loading loading-spinner loading-xs"></span>{{ tr("加载扫描器...") }}</div>
+                <div v-else-if="scanners.length === 0" class="text-sm opacity-70">{{ tr("暂无已启用扫描器") }}</div>
+                <div v-else class="grid gap-2 md:grid-cols-2">
+                  <label v-for="scanner in scanners" :key="scanner.scanner_id" class="flex items-center gap-3 rounded-lg bg-base-200/50 px-3 py-2" :class="scannerSupportsTarget(scanner) ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'">
+                    <input v-model="scannerIds" class="checkbox checkbox-sm" type="checkbox" :value="scanner.scanner_id" :disabled="!scannerSupportsTarget(scanner)" />
+                    <span class="min-w-0">
+                      <span class="block truncate text-sm font-medium">{{ scanner.name || tr("未命名扫描器") }}</span>
+                      <span class="block truncate text-xs opacity-60">{{ scanner.location || tr("未设置位置") }} · {{ scanner.is_online ? tr("在线") : tr("离线") }} · IPv4 {{ scanner.ipv4_ready ? tr("可用") : tr("不可用") }} / IPv6 {{ scanner.ipv6_ready ? tr("可用") : tr("不可用") }} · {{ scannerSupportsProfile(scanner) ? (isDnsTask ? tr("支持 DNS 阶段") : tr("支持当前模式")) : (isDnsTask ? tr("不支持 DNS 阶段") : tr("不支持当前模式")) }}</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset class="fieldset min-w-0 w-full">
+              <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("优先级") }}</label></legend>
+              <select :id="`${formFieldId}-2`" v-model.number="level" class="select w-full">
+                <option v-if="!scoped || access.max_priority >= 1" value="1">{{ tr("低级") }}</option>
+                <option value="0">{{ tr("最低（与系统自动生成扫描任务级别一致）") }}</option>
+                <option v-if="!scoped || access.max_priority >= 2" value="2">{{ tr("中级") }}</option>
+                <option v-if="!scoped || access.max_priority >= 3" value="3">{{ tr("高级") }}</option>
+                <option v-if="!scoped || access.max_priority >= 4" value="4">{{ tr("紧急") }}</option>
+              </select>
+            </fieldset>
+
+            <fieldset class="fieldset min-w-0 w-full">
+              <legend class="fieldset-legend"><label for="create_task_remark" class="text-base-content/60">{{ tr("备注") }}</label></legend>
+              <textarea
+                id="create_task_remark"
+                v-model="remark"
+                class="textarea w-full"
+                :placeholder="tr(&quot;备注，最长不超过 200 个字符&quot;)"
+                maxlength="200"
+              ></textarea>
+            </fieldset>
+          </div>
+        </details>
       </div>
 
       <div class="flex justify-end mt-3">
