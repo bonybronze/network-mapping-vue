@@ -4,7 +4,7 @@
 
 ## 未发布
 
-- **技术栈目录扩充** 配套新版服务端展示 OpenSearch REST、Blazor、MediaWiki、Spring Boot Actuator 等 13 项新增结果。搜索、版本和端口证据沿用现有 daisyUI 布局与通用图标。[使用说明](WEB_DETECTION.md#新增技术栈)
+- **技术栈目录扩充** 配套新版服务端展示 OpenSearch REST、Blazor、MediaWiki、Spring Boot Actuator 等 13 项新增结果。搜索、任务和资产详情使用随控制台发布的品牌 SVG，沿用现有 daisyUI 技术标签与端口证据样式。[图标来源与许可](WEB_TECHNOLOGY_ICONS.md#新增技术栈图标)
 
 - **技术栈使用说明** 更新搜索列折叠徽标、资产端口证据入口和任务详情事件刷新说明。[技术栈展示](WEB_DETECTION.md)
 

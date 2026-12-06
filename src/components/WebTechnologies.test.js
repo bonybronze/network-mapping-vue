@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { createSSRApp } from 'vue'
@@ -66,18 +67,31 @@ test('Web evidence renders safely and partial results retain their limits', asyn
     assert.doesNotMatch(databaseConflict, /8\.19\.0/)
     assert.match(databaseConflict, /证据不完整/)
     assert.match(databaseConflict, /证据可能过期/)
+    const addedIds = ['blazor', 'discourse', 'fastapi', 'haproxy-stats', 'jupyterhub', 'keycloak', 'mediawiki', 'moodle',
+      'opensearch', 'phoenix-liveview', 'shiny', 'spring-boot-actuator', 'traefik-dashboard']
     const expandedCatalog = await renderToString(createSSRApp(component, { value: {
       status: 'identified', ruleset_version: '2026-12-06.8',
       technologies: [
         { id: 'opensearch', name: 'OpenSearch', category: 'database', version: '3.3.0', confidence: 'high', usage: 'response_marker' },
         { id: 'blazor', name: 'Blazor', category: 'frontend_framework', confidence: 'medium', usage: 'referenced_resource' },
+        ...addedIds.filter((id) => id !== 'opensearch' && id !== 'blazor').map((id) => ({ id, name: id })),
       ],
     }, inline: true }))
     assert.match(expandedCatalog, /OpenSearch 3\.3\.0/)
-    assert.match(expandedCatalog, /lucide-database/)
     assert.match(expandedCatalog, /Blazor/)
-    assert.match(expandedCatalog, /generic\.svg/)
+    assert.doesNotMatch(expandedCatalog, /lucide-database|generic\.svg/)
     assert.match(expandedCatalog, /页面引用资源/)
+    const assetDirectory = new URL('../../public/assets/web-technologies/', import.meta.url)
+    const manifest = JSON.parse(await readFile(new URL('manifest.json', assetDirectory), 'utf8'))
+    for (const id of addedIds) {
+      assert.equal(manifest.icons[id]?.file, `${id}.svg`)
+      assert.ok(expandedCatalog.includes(`src="/assets/web-technologies/${id}.svg"`), id)
+      assert.match(await readFile(new URL(`${id}.svg`, assetDirectory), 'utf8'), /<svg[\s>]/)
+    }
+    const unknownDatabase = await renderToString(createSSRApp(component, { compact: true, value: {
+      status: 'identified', technologies: [{ id: 'unknown-database', name: 'Unknown database', category: 'database' }],
+    } }))
+    assert.match(unknownDatabase, /lucide-database/)
     const empty = await renderToString(createSSRApp(component))
     assert.match(empty, /暂无识别结果/)
   } finally {

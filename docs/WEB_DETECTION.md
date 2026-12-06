@@ -66,11 +66,11 @@ MinIO 与 S3、GitLab 与 Git 可分别出现或同时出现，界面不根据�
 
 服务端规则 `2026-12-06.8` 增加 OpenSearch REST、Spring Boot Actuator、MediaWiki、Discourse、Moodle、Keycloak、Phoenix LiveView、Blazor、HAProxy Stats、Traefik Dashboard、Shiny、JupyterHub 和 FastAPI 默认文档页识别。可用 `tech = opensearch`、`tech = blazor`、`tech = spring-boot-actuator` 查询。
 
-新增结果沿用技术标签、daisyUI 折叠徽标和端口证据面板。OpenSearch 使用通用数据库符号，其余新增组件使用本地通用图标。资产详情的证据面板显示置信度、命中规则和版本线索。
+新增结果沿用技术标签、daisyUI 折叠徽标和端口证据面板。13 项各自加载随控制台发布的品牌或产品家族 SVG。资产详情的证据面板显示置信度、命中规则和版本线索。[图标来源与许可](WEB_TECHNOLOGY_ICONS.md#新增技术栈图标)
 
 ## Elasticsearch 数据库标签
 
-服务端新规则以 category=database 返回 Elasticsearch，现有三个页面共用同一标签组件。使用已安装 @lucide/vue 的 Database 通用符号（ISC）和 daisyUI badge-outline，不使用 Elasticsearch 品牌图标，也不向外部图标服务请求资源。图标继承 currentColor，浅/深主题沿用现有样式。旧服务端没有 category 时保持原标签；不从端口号推断数据库。
+Elasticsearch 和 OpenSearch 使用各自的本地品牌 SVG。缺少图标的 `database` 组件回退到 `@lucide/vue` 的数据库符号（ISC）。搜索页、任务详情和资产详情共享这套映射。
 
 查询使用 `tech = elasticsearch` 或 `tech = "elasticsearch@8.19.0"`。响应只含产品头时不展示版本；多个版本显示冲突，截断/过期状态沿用既有提示。该标签指 HTTP/HTTPS REST 产品证据，不证明无需认证，也不代表已经识别 TCP Transport。
 

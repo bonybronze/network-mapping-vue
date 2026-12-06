@@ -3165,6 +3165,7 @@
   "源码": "Source",
   "清单覆盖三个应用的直接包依赖（含构建与开发依赖）。版本为依赖声明的范围，多个声明以 / 分隔，不代表部署版本；外部引擎、系统软件、第三方数据和传递依赖未在此列出。本页不代替完整的软件物料清单（SBOM）。": "Covers direct package dependencies of all three applications, including build/development dependencies. Versions are declared ranges; multiple declarations are separated by /. They are not deployed versions. External engines, system software, third-party data and transitive dependencies are excluded. This page does not replace a full SBOM.",
   "ApexCharts、ApexMaps 及其 Vue 组件采用自定义授权，源码可见不代表采用开源许可证；具体条款见": "ApexCharts, ApexMaps and their Vue components use custom licenses. Source visibility does not imply an open source license. See",
+  "HAProxy® 是 HAProxy Technologies SAS 的注册商标。": "HAProxy® is a registered trademark of HAProxy Technologies SAS.",
   "ApexCharts 授权说明": "ApexCharts licensing information",
   "新建任务": "New tasks",
   "成功执行发现的去重 IP": "Unique IPs from successful executions",
