@@ -35,6 +35,20 @@ test('service products preserve protocol labels and render candidates with scope
     assert.match(label, /疑似/)
     assert.match(label, /证据可能过期/)
     assert.doesNotMatch(label, /badge-error/)
+    const extended = [
+      { id: 'pupy', name: 'Pupy RAT', category: 'c2', assessment: 'suspected' },
+      { id: 'withsecure_c3', name: 'WithSecure C3', component: 'Web UI', category: 'c2', assessment: 'suspected' },
+    ]
+    const extendedLabel = await renderToString(createSSRApp(service, { service: 'https', products: extended }))
+    assert.match(extendedLabel, /Pupy RAT/)
+    assert.match(extendedLabel, /WithSecure C3/)
+    assert.match(extendedLabel, /badge-warning/)
+    const extendedDetail = await renderToString(createSSRApp(component, {
+      products: extended,
+      identification: { status: 'suspected', coverage: 'complete', ruleset_revision: 12 },
+    }))
+    assert.match(extendedDetail, /Web UI/)
+    assert.match(extendedDetail, /疑似产品/)
     const fingerprint = '41d41d41d41d41d41d41d41d41d41da0bfb9dc5a7a50dfa51c2a70be11dda8'
     const methods = [
       { id: 'jarm', name: 'JARM', principle: 'tls_server_response', active_probe: true, additional_probe: true, observed: true },
