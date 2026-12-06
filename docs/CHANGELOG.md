@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- **C2 产品识别** 配套服务端规则 v12 支持 Pupy RAT 与 WithSecure C3 候选。搜索和端口详情沿用 daisyUI「疑似」徽标及证据区。[查看产品候选](FEATURES.md#查看-c2-产品候选和挖矿软件)
+
 - **扩展传输协议识别** UDP 默认协议新增 QUIC、DTLS 和 TFTP，TCP 可定向盘点 Elasticsearch 兼容 Transport。结果使用现有 daisyUI 徽标和证据区域。[使用说明](FEATURES.md#扩展服务协议识别)
 
 - **HTTP/3 服务识别** UDP 任务默认包含 HTTP/3，现有 daisyUI 高级面板可填写 TLS 服务名和公开 CA。结果展示 QUIC 握手证据。[使用说明](FEATURES.md#扩展服务协议识别)

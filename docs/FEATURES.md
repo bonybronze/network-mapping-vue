@@ -209,6 +209,8 @@ Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = o
 
 高级搜索可使用 `product = cobalt_strike`、`product IN (cobalt_strike, asyncrat_family)`，普通 Web 技术沿用 `tech = nginx` 等查询。XMRig 以「挖矿软件」徽标显示，可用 `product = xmrig` 或 `product = "xmrig@6.24.0"` 搜索。产品识别独立于威胁情报，不需要先导入 IOC；未匹配不能解释为正常。旧索引中退役的普通软件条目会在查询时过滤，物理清理见[服务端重建说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#服务产品识别)。
 
+服务端启用规则包 v12 后，可用 `product = pupy`、`product = withsecure_c3` 或 `product IN (pupy, withsecure_c3)` 查询新增候选。Pupy RAT 显示历史叶证书证据，WithSecure C3 显示 Web Controller 管理页证据，两者均可在端口详情查看研究来源。
+
 `products[]` 是产品匹配列表，`product_identification` 是该次规则分析的状态和来源信息。`suspected` 表示至少有一条 C2 候选。`identified` 表示匹配到 XMRig 服务声明且当前没有 C2 候选。`not_matched` 表示已有证据未命中规则。`insufficient_evidence` 表示证据不足。`coverage=complete` 只针对当前相关观察。`stale` 表示结果落后于较新观察或规则修订。
 
 识别依据中的路径相对于该次原始观察的 `data` 对象；关键值是用于复核的摘要，不是完整抓包。研究来源说明规则依据，不能代替目标本身的观察。检测方式表中的「已采集」表示存在该类记录，可能是部分结果；JARM 区域的「完成探测」计数对应 `completed_probes`，包括明确拒绝或正常关闭，应结合采集状态和指纹查看。没有 JARM 记录也可能是取消或预算不足，不能单凭缺省值断言未尝试连接。
