@@ -123,15 +123,15 @@ test('mixed inventory shares target ports by default and can enable an independe
   assert.equal(p.independentUdpPorts.value, false)
 })
 
-test('UDP accepts up to 32 distinct shared ports and rejects a larger range', async () => {
+test('UDP accepts broad shared port ranges and rejects reversed ranges', async () => {
   const p = page()
   p.scanProfile.value = 'service_inventory'
   p.udpEnabled.value = true
-  p.port.value = '1-32,7'
+  p.port.value = '1-65535'
   await nextTick()
   await p.previewPlacement()
   assert.equal(p.requests.length, 1)
-  p.port.value = '1-32,33'
+  p.port.value = '53-1'
   await p.previewPlacement()
   assert.equal(await p.submitTask(), false)
   assert.equal(p.requests.length, 1)

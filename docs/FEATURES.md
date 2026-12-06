@@ -159,7 +159,7 @@ IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH�
 
 TCP 默认自动识别 TDS、RPCbind、LDAP、AMQP 和 Elasticsearch 兼容 Transport 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 38，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
 
-在创建页选择「UDP 服务识别」，填写常用或自定义端口。DNS、EtherNet/IP、BACnet/IP（仅 IPv4）、SNMPv3、CoAP、RPCbind UDP、SQL Browser、HTTP/3、QUIC、DTLS 和 TFTP 默认勾选，NTP 和 STUN 可单独勾选。控制台按显示顺序提交已勾选协议，扫描节点在每个 IP 与 UDP 端口上确认首个服务后跳过剩余协议。任务最多接受 256 个地址和 32 个 UDP 端口。历史被动 UDP 结果仍可查看。
+在创建页选择「UDP 服务识别」，或在「服务识别」中启用 UDP。UDP 服务默认全选，可在「高级选项」中修改。双协议任务默认共用目标端口，启用独立 UDP 端口后留空则使用所选服务的常用端口。UDP 支持常规单播 IP、CIDR 和端口范围，执行时受节点运行期限和速率控制。节点按显示顺序尝试所选协议，确认首个服务后跳过剩余协议。历史被动 UDP 结果仍可查看。
 
 HTTP/3、QUIC、DTLS 或 Elasticsearch 兼容 Transport 的证书签给域名时，在「高级识别参数」填写 TLS 服务名。内部 CA 签发的证书可追加公开 CA。证据详情展示 QUIC 协商的 ALPN、DTLS 版本、TFTP 应答码或 Elasticsearch Transport 的线协议版本。
 
