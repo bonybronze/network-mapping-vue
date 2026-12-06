@@ -463,7 +463,15 @@ async function saveAllChanges() {
 
 const confirmDialog = ref(null)
 useUnsavedChanges(hasUnsavedChanges, saveAllChanges, confirmDialog)
+const legacyDomainMigrated = ref(false)
+async function loadLegacyDomainState() {
+  try {
+    const { data } = await http.get('/api/domain-scopes')
+    legacyDomainMigrated.value = Boolean(data?.data?.legacy_migrated)
+  } catch { legacyDomainMigrated.value = false }
+}
 onMounted(loadAll)
+onMounted(loadLegacyDomainState)
 </script>
 
 <template>
@@ -742,6 +750,11 @@ onMounted(loadAll)
                 </fieldset>
               </div>
             </section>
+            <div v-if="legacyDomainMigrated" class="alert alert-info alert-soft text-sm" role="status">
+              <span>{{ tr("旧版自动域名发现已迁移为「域名发现」范围，以下配置只读，仅用于让迁移前的在途任务完成。") }}</span>
+              <router-link to="/domain-discovery" class="btn btn-sm">{{ tr("前往域名发现") }}</router-link>
+            </div>
+            <fieldset :disabled="legacyDomainMigrated" class="contents">
             <AutomaticDomainSettings
               v-model="settings.automatic_target.domain_discovery"
               :resolvers="settings.dns_resolvers.resolvers"
@@ -752,6 +765,7 @@ onMounted(loadAll)
               :load-error="cursorError && tr('自动域名状态加载失败，请重试。')"
               @refresh="loadCursorStatus"
             />
+            </fieldset>
             <section class="space-y-3 rounded-lg border border-base-300 p-4">
               <div class="flex items-start justify-between gap-3">
                 <div>

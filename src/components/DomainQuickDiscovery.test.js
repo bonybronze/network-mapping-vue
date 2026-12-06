@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { computed, ref, reactive, watch } from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { discoveryReason, canVerify, selectPage } from '../utils/domainDiscovery.js'
-const { descriptor } = parse(readFileSync(new URL('./DomainDiscovery.vue', import.meta.url), 'utf8'))
+const { descriptor } = parse(readFileSync(new URL('./DomainQuickDiscovery.vue', import.meta.url), 'utf8'))
 const compiled = compileScript(descriptor, { id: 'discovery-lifecycle' })
 const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration').reverse().reduce((s, n) => s.slice(0, n.start) + s.slice(n.end), descriptor.scriptSetup.content)
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
