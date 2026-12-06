@@ -5620,5 +5620,14 @@
   "每行一个 DNS 标签，最大 20 MiB / 200 万行；含非法行的文件会被整体拒绝。": "One DNS label per line, up to 20 MiB / 2 million lines; a file with any invalid line is rejected entirely.",
   "导出已达 50000 条上限，结果被截断；请缩小查询范围后重试。": "The export hit the 50,000-row limit and was truncated; narrow the query and try again.",
   "直接输入关键词，或 domain_asset.domain = \"*.example.com\" AND domain_asset.status = resolved": "Type a keyword, or domain_asset.domain = \"*.example.com\" AND domain_asset.status = resolved",
-  "域名资产搜索结果": "Domain asset results"
+  "域名资产搜索结果": "Domain asset results",
+  "变化": "Changes",
+  "新增域名": "New domains",
+  "状态变化": "Status changes",
+  "消失或无法解析": "Disappeared or unresolvable",
+  "对比所选时间窗口内域名资产的新增与状态变化。": "New domain assets and status changes within the selected time window.",
+  "时间窗口": "Time window",
+  "变化时间": "Changed at",
+  "该时间窗口内没有变化": "No changes in this time window",
+  "仅显示最近 {0} 条，完整结果请在“域名资产”页用 first_seen 等条件查询。": "Showing only the latest {0}. Use conditions such as first_seen on the Domain assets tab for the full result."
 }

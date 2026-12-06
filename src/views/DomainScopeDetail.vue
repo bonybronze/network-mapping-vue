@@ -23,6 +23,7 @@ const tabs = {
   get overview() { return tr('概览') },
   get assets() { return tr('域名资产') },
   get roots() { return tr('关联根域') },
+  get changes() { return tr('变化') },
   get runs() { return tr('运行记录') },
   get config() { return tr('配置') },
 }
@@ -40,6 +41,14 @@ const assets = ref([]), total = ref(0), cursors = ref([null]), nextCursor = ref(
 const assetsLoading = ref(false), assetsError = ref(''), selected = ref([])
 const detail = ref(null), detailLoading = ref(false), drawerOpen = ref(false)
 const importText = ref(''), importResult = ref(null)
+// Changes tab state.
+const diffSince = ref('24h'), diff = ref(null), diffLoading = ref(false), diffError = ref('')
+const diffWindows = { get '24h'() { return tr('最近 24 小时') }, get '7d'() { return tr('最近 7 天') }, get '30d'() { return tr('最近 30 天') }, get '90d'() { return tr('最近 90 天') } }
+const diffSections = [
+  { key: 'new', get title() { return tr('新增域名') } },
+  { key: 'changed', get title() { return tr('状态变化') } },
+  { key: 'disappeared', get title() { return tr('消失或无法解析') } },
+]
 // Config tab state.
 const form = ref(null), formErrors = ref([]), resolvers = ref([])
 const runModules = ref([...passiveModules])
@@ -116,6 +125,17 @@ async function openAsset(asset) {
     const { data } = await http.get(`/api/domain-scopes/${id.value}/assets/${encodeURIComponent(asset.domain)}`, { signal: requests.signal })
     if (!disposed && drawerOpen.value && detail.value?.domain === asset.domain) detail.value = data.data
   } catch (e) { fail(e, assetsError) } finally { detailLoading.value = false }
+}
+
+let diffVersion = 0
+async function loadDiff() {
+  const version = ++diffVersion
+  diffLoading.value = true
+  diffError.value = ''
+  try {
+    const { data } = await http.get(`/api/domain-scopes/${id.value}/diff`, { signal: requests.signal, params: { since: diffSince.value } })
+    if (!disposed && version === diffVersion) diff.value = data.data
+  } catch (e) { if (version === diffVersion) fail(e, diffError) } finally { if (version === diffVersion) diffLoading.value = false }
 }
 
 async function loadRoots() {
@@ -230,6 +250,7 @@ function loadTab(name) {
   if (name === 'assets' && !assets.value.length) search()
   if (name === 'runs') loadRuns()
   if (name === 'roots') loadRoots()
+  if (name === 'changes') loadDiff()
   if (name === 'config') loadWordlists()
   if (name === 'config' && !resolvers.value.length) {
     http.get('/api/dns/resolvers', { signal: requests.signal }).then(({ data }) => { resolvers.value = data?.data || [] }).catch(() => {})
@@ -446,6 +467,40 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
           </section>
 
           <!-- 运行记录 -->
+          <section v-if="tab === 'changes'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm opacity-70">{{ tr('对比所选时间窗口内域名资产的新增与状态变化。') }}</p>
+              <select v-model="diffSince" class="select select-bordered select-sm w-auto" :aria-label="tr('时间窗口')" :disabled="diffLoading" @change="loadDiff">
+                <option v-for="(label, key) in diffWindows" :key="key" :value="key">{{ label }}</option>
+              </select>
+            </div>
+            <div v-if="diffError" class="alert alert-error alert-soft text-sm" role="alert">{{ diffError }}</div>
+            <div v-for="section in diffSections" :key="section.key" class="collapse collapse-arrow border border-base-200" :aria-busy="diffLoading">
+              <input type="checkbox" :checked="section.key === 'new'" :aria-label="section.title" />
+              <div class="collapse-title flex items-center gap-2 py-2 text-sm font-medium">
+                {{ section.title }}<span class="badge badge-sm badge-soft">{{ Number(diff?.[section.key]?.count ?? 0).toLocaleString() }}</span>
+              </div>
+              <div class="collapse-content">
+                <div class="overflow-x-auto">
+                  <table class="table table-sm">
+                    <thead><tr><th>{{ tr('域名') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('来源') }}</th><th>{{ tr('解析地址') }}</th><th>{{ tr('变化时间') }}</th></tr></thead>
+                    <tbody>
+                      <tr v-for="item in diff?.[section.key]?.items || []" :key="item.domain" class="hover">
+                        <td class="font-mono">{{ item.domain }}</td>
+                        <td><span class="badge badge-sm badge-soft" :class="assetStatusBadges[item.status]">{{ assetStatuses[item.status] || item.status }}</span></td>
+                        <td><span v-for="source in item.sources" :key="source" class="badge badge-outline badge-xs mr-1">{{ assetSources[source] || source }}</span></td>
+                        <td class="font-mono text-xs">{{ (item.addresses || []).slice(0, 2).join(', ') }}</td>
+                        <td class="whitespace-nowrap text-xs">{{ formatDateTime(item.status_changed_at || item.first_seen_at) }}</td>
+                      </tr>
+                      <tr v-if="!(diff?.[section.key]?.items || []).length && !diffLoading"><td colspan="5" class="py-4 text-center text-sm opacity-60">{{ tr('该时间窗口内没有变化') }}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p v-if="(diff?.[section.key]?.count ?? 0) > (diff?.[section.key]?.items || []).length" class="mt-2 text-xs opacity-70">{{ tr('仅显示最近 {0} 条，完整结果请在“域名资产”页用 first_seen 等条件查询。', [(diff?.[section.key]?.items || []).length]) }}</p>
+              </div>
+            </div>
+          </section>
+
           <section v-if="tab === 'runs'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
             <div v-if="canManage" class="flex flex-wrap items-center gap-3">
               <span class="text-sm opacity-70">{{ tr('立即运行：') }}</span>
