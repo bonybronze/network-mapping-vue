@@ -60,7 +60,8 @@ const level = ref(initialPriority.value)
 const remark = ref('')
 const alerts = ref([])
 const submitting = ref(false)
-const defaultDispatch = computed(() => scoped.value ? 'selected' : 'automatic')
+const scannerSelectionRequired = computed(() => scoped.value && access.value.scanner_selection_required !== false)
+const defaultDispatch = computed(() => scannerSelectionRequired.value ? 'selected' : 'automatic')
 const dispatchMode = ref(defaultDispatch.value)
 const scannerIds = ref([])
 const scanners = ref([])
@@ -146,7 +147,7 @@ const targetSummary = computed(() => {
 })
 const availableProfiles = computed(() => scanProfiles.filter(profile => {
   if (!scoped.value) return !isDnsTask.value || !profile.ipOnly
-  return (access.value.profiles || []).includes(profile.value)
+  return (!access.value.profiles?.length || access.value.profiles.includes(profile.value))
     && (isDnsTask.value ? profile.value === 'dns_records' : !profile.domainOnly)
 }))
 const effectiveDefaultProfile = computed(() => scoped.value

@@ -208,6 +208,20 @@ test('UDP preview and creation send the chosen protocols in display order and re
   assert.deepEqual(Array.from(p.selectedUdpServices.value), ['dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
 })
 
+test('a new user can change scan modes and submit with automatic scanner selection', async () => {
+  const p = page({
+    role: 2, legacy_user: false, max_priority: 4, profiles: [], scanner_selection_required: false,
+  })
+  p.targetInput.value = '192.0.2.1'
+  p.scanProfile.value = 'udp_inventory'
+  await nextTick()
+  p.port.value = '53'
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[0].payload.scan_profile, 'udp_inventory')
+  assert.equal(p.requests[0].payload.dispatch_mode, 'automatic')
+  assert.deepEqual(p.requests[0].payload.scanner_ids, [])
+})
+
 test('a scoped form starts clean and clears its dirty flag after a successful submission', async () => {
   const p = page({
     role: 2, legacy_user: false, max_priority: 1, profiles: ['port_only'],
