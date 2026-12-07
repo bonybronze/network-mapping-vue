@@ -5660,5 +5660,10 @@
   "资产查询最多 10 条，每条不超过 512 个字符": "At most 10 asset queries, each up to 512 characters",
   "资产查询种子": "Asset query seeds",
   "每行一条搜索语句，在你自己的资产库中执行，命中端点证书里的名称作为种子；范围外的根域按纳入策略处理，请确认语句只命中属于你的资产。": "One search statement per line, run against your own asset inventory; names in the certificates of matched endpoints become seeds. Outside roots follow the inclusion policy, so make sure statements only match assets you own.",
-  "执行范围配置的资产查询，读取命中端点证书中的名称，发现新子域和关联根域。": "Runs the scope's asset queries and reads the names in the certificates of matched endpoints to find new subdomains and related roots."
+  "执行范围配置的资产查询，读取命中端点证书中的名称，发现新子域和关联根域。": "Runs the scope's asset queries and reads the names in the certificates of matched endpoints to find new subdomains and related roots.",
+  "PTR 反查": "PTR reverse lookup",
+  "PTR 反查命中": "PTR lookup match",
+  "字典爆破与变异组合需要至少一个根域": "Brute force and permutation need at least one root domain",
+  "PTR 反查需要至少一个网段种子": "PTR reverse lookup needs at least one network seed",
+  "对网段种子内的每个地址主动做反向解析（IPv4 按 /24 分块、IPv6 仅 /120 及更小），命中的主机名作为新名称，范围外的根域按纳入策略处理。": "Actively reverse-resolves every address in the seed networks (IPv4 in /24 blocks, IPv6 only /120 and smaller); returned host names become new names and outside roots follow the inclusion policy."
 }

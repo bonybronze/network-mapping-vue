@@ -30,6 +30,7 @@ const moduleFields = [
 ]
 const activeFields = [
   { key: 'bruteforce', get label() { return tr('字典爆破') }, get description() { return tr('用字典拼接标签向权威/解析器主动查询，自动识别并过滤泛解析。') } },
+  { key: 'reverse_ptr', get label() { return tr('PTR 反查') }, get description() { return tr('对网段种子内的每个地址主动做反向解析（IPv4 按 /24 分块、IPv6 仅 /120 及更小），命中的主机名作为新名称，范围外的根域按纳入策略处理。') } },
   { key: 'permutation', get label() { return tr('变异组合') }, get description() { return tr('基于已发现名称生成环境前后缀、数字邻居等变体并主动查询。') } },
 ]
 const activeOn = computed(() => activeFields.some(field => form.value.modules[field.key].enabled))

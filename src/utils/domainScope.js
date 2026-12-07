@@ -45,11 +45,12 @@ export const assetSources = {
   get inventory_query() { return tr('资产查询') },
   get bruteforce() { return tr('字典爆破') },
   get permutation() { return tr('变异组合') },
+  get reverse_ptr() { return tr('PTR 反查') },
   get related_root() { return tr('关联根域') },
 }
 
 export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest', 'inventory_query']
-export const activeModules = ['bruteforce', 'permutation']
+export const activeModules = ['bruteforce', 'permutation', 'reverse_ptr']
 export const scopeModules = [...passiveModules, ...activeModules]
 
 export const rootStatuses = {
@@ -76,6 +77,7 @@ export const relationLabels = {
   get san() { return tr('同证书 SAN') },
   get link() { return tr('网页链接') },
   get query() { return tr('资产查询命中') },
+  get ptr() { return tr('PTR 反查命中') },
   get authorized_ip() { return tr('解析到范围网段') },
 }
 
@@ -167,6 +169,7 @@ export function defaultScopeForm() {
       inventory_query: { enabled: true, interval_seconds: 86400 },
       bruteforce: { enabled: false, interval_seconds: 604800 },
       permutation: { enabled: false, interval_seconds: 604800 },
+      reverse_ptr: { enabled: false, interval_seconds: 604800 },
     },
     active: { authorized: false, wordlist_id: '', qps: 100, max_queries_per_run: 200000 },
     root_inclusion: 'auto', max_auto_roots_per_day: DEFAULT_AUTO_ROOTS_PER_DAY,
@@ -272,7 +275,8 @@ export function validateScopeForm(form) {
   }
   if (activeModules.some(module => config.modules[module].enabled)) {
     if (!config.active.authorized) errors.push(tr('启用主动枚举模块前必须确认已获得对这些域名的书面授权'))
-    if (!config.domains.length) errors.push(tr('主动枚举需要至少一个根域'))
+    if ((config.modules.bruteforce.enabled || config.modules.permutation.enabled) && !config.domains.length) errors.push(tr('字典爆破与变异组合需要至少一个根域'))
+    if (config.modules.reverse_ptr.enabled && !config.networks.length) errors.push(tr('PTR 反查需要至少一个网段种子'))
   }
   const budget = config.budget
   if (!inRange(budget.max_depth, 0, 5) || !inRange(budget.dns_refresh_seconds, 300, 2592000)

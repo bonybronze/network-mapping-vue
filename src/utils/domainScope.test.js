@@ -24,7 +24,7 @@ test('form and server documents round-trip without losing settings', () => {
         ct_crtsh: { enabled: false, interval_seconds: 3600 }, local_inventory: { enabled: true, interval_seconds: 7200 },
         dns_graph: { enabled: true, interval_seconds: 43200 }, tls_san: { enabled: false, interval_seconds: 86400 }, web_harvest: { enabled: true, interval_seconds: 86400 },
         inventory_query: { enabled: true, interval_seconds: 86400 },
-        bruteforce: { enabled: true, interval_seconds: 604800 }, permutation: { enabled: false, interval_seconds: 1209600 },
+        bruteforce: { enabled: true, interval_seconds: 604800 }, permutation: { enabled: false, interval_seconds: 1209600 }, reverse_ptr: { enabled: false, interval_seconds: 604800 },
       },
       active: { authorized: true, wordlist_id: '0190f5c2-0000-7000-8000-000000000001', qps: 50, max_queries_per_run: 100000 },
       root_inclusion: 'auto_passive', max_auto_roots_per_day: 5000, included_roots: ['corp.example.net'],
