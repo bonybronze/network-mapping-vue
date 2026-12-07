@@ -125,6 +125,7 @@ const scopeErrors = {
   get scope_forbidden() { return tr('没有管理该范围的权限') },
   get scope_revision_conflict() { return tr('范围已被他人修改，请刷新后重试') },
   get scope_paused() { return tr('范围已暂停，无法立即运行') },
+  get discovery_paused() { return tr('域名发现全局调度已暂停') },
   get scope_not_resolving() { return tr('该范围未开启 DNS 解析') },
   get authorization_required() { return tr('需要先完成扫描授权确认') },
   get discovery_unavailable() { return tr('域名资产存储暂不可用，请稍后重试') },
@@ -308,8 +309,9 @@ export function validateScopeForm(form) {
 const quote = value => `"${String(value).replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 
 /** Quick filters + free query → asset query language. */
-export function buildAssetQuery({ query = '', status = '', source = '', minConfidence = 0, authorizedOnly = false } = {}) {
+export function buildAssetQuery({ query = '', status = '', source = '', minConfidence = 0, authorizedOnly = false, scopeId } = {}) {
   const parts = []
+  if (scopeId) parts.push(`scope = ${quote(scopeId)}`)
   const free = query.trim()
   if (free) parts.push(`(${free})`)
   if (status) parts.push(`status = ${quote(status)}`)

@@ -7,6 +7,7 @@ import { computed, reactive, ref } from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { normalizeMonitor, policyDiff, scannerHealthDefaults, scannerHealthFields, validateMonitor, validateScannerHealth } from '../utils/monitorRules.js'
 import { cacheDefaults, validateCache } from '../utils/statisticsCache.js'
+import { domainRuntimeDefaults, validateDomainRuntime } from '../utils/domainScope.js'
 
 const { descriptor } = parse(readFileSync(new URL('./RuntimeSettings.vue', import.meta.url), 'utf8'))
 const compiled = compileScript(descriptor, { id: 'runtime-history-test' })
@@ -16,7 +17,8 @@ function page(post = async () => { throw new Error('unexpected save') }) {
   return localizedVm(`${source}\n;({activeTab,applyDocument,restoreVersion,documentFor,isDirty,saveNamespace,cidrText,revisions,savedDocuments,changeReasons})`, {
     computed, reactive, ref, structuredClone, crypto: globalThis.crypto,
     normalizeMonitor, policyDiff, scannerHealthDefaults, scannerHealthFields, validateMonitor, validateScannerHealth,
-    cacheDefaults, validateCache, onMounted: () => {}, useUnsavedChanges: () => {}, http: { post },
+    cacheDefaults, validateCache, domainRuntimeDefaults, validateDomainRuntime,
+    onMounted: () => {}, useUnsavedChanges: () => {}, http: { post },
   })
 }
 const plain = value => JSON.parse(JSON.stringify(value))

@@ -96,6 +96,9 @@ test('quick filters compose with the free query', () => {
     buildAssetQuery({ query: 'admin OR api', status: 'resolved', source: 'ct_crtsh', minConfidence: 60, authorizedOnly: true }),
     '(admin OR api) AND status = "resolved" AND source = "ct_crtsh" AND confidence >= 60 AND authorized = true',
   )
+  const scopeId = 'f6ccea8e-cc4a-4f10-a82c-95982ccf249a'
+  assert.equal(buildAssetQuery({ scopeId }), `scope = "${scopeId}"`)
+  assert.equal(buildAssetQuery({ scopeId, query: 'admin OR api' }), `scope = "${scopeId}" AND (admin OR api)`)
 })
 
 test('server errors map to readable messages and keep validation text', () => {

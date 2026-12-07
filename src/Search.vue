@@ -167,6 +167,8 @@ function closeSyntaxDialog() {
 }
 
 function loadSearchMode() {
+  // Links with a query use the endpoint search dataset.
+  if (initialQuery) return 'mapping'
   try {
     const saved = localStorage.getItem(SEARCH_MODE_KEY)
     if (saved === 'statistics' || saved === 'domains') return saved

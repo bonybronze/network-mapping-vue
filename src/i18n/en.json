@@ -5483,6 +5483,7 @@
   "没有管理该范围的权限": "You are not allowed to manage this scope",
   "范围已被他人修改，请刷新后重试": "The scope was changed by someone else. Refresh and try again",
   "范围已暂停，无法立即运行": "The scope is paused and cannot run now",
+  "域名发现全局调度已暂停": "Domain discovery scheduling is paused globally",
   "该范围未开启 DNS 解析": "DNS resolution is not enabled for this scope",
   "需要先完成扫描授权确认": "Scan authorization confirmation is required first",
   "域名资产存储暂不可用，请稍后重试": "Domain asset storage is unavailable. Try again later",

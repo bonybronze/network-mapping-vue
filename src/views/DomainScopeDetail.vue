@@ -193,7 +193,9 @@ async function exportInBackground() {
   if (busy.value) return
   busy.value = true; notice.value = ''; error.value = ''
   try {
-    await http.post('/api/data-export/tasks', { dataset: 'domain_assets', scope: 'all', query: buildAssetQuery(filters.value) }, { signal: requests.signal })
+    await http.post('/api/data-export/tasks', {
+      dataset: 'domain_assets', scope: 'all', query: buildAssetQuery({ ...filters.value, scopeId: id.value }),
+    }, { signal: requests.signal })
     notice.value = tr('后台导出任务已创建，可在数据导出页下载。')
   } catch (e) { fail(e) } finally { busy.value = false }
 }
