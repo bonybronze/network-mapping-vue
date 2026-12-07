@@ -5506,7 +5506,7 @@
   "全部范围": "All scopes",
   "所有者 {0} · 修订 {1} · 更新于 {2}": "Owner {0} · revision {1} · updated {2}",
   "平台「DNS 后续扫描」策略未开启，端口扫描不会执行。请管理员在运行时设置中开启并配置授权网段。": "The platform DNS follow-up scan policy is off, so no port scans will run. Ask an administrator to enable it and set authorized networks in runtime settings.",
-  "该范围由旧版「自动域名发现」配置迁移而来，旧配置已改为只读。": "This scope was migrated from the legacy automatic domain discovery settings, which are now read-only.",
+  "该范围由旧版「自动域名发现」配置迁移而来。": "This scope was migrated from the legacy automatic domain discovery settings.",
   "域名资产存储暂不可用，统计无法显示。": "Domain asset storage is unavailable, so statistics cannot be shown.",
   "授权网段内": "In authorized networks",
   "7 天新增 {0}": "{0} new in 7 days",

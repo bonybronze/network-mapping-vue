@@ -303,7 +303,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
         <div v-if="error" class="alert alert-error alert-soft" role="alert">{{ error }}</div>
         <div v-if="notice" class="alert alert-info alert-soft" role="status">{{ notice }}<button type="button" class="btn btn-ghost btn-xs ml-auto" :aria-label="tr('关闭')" @click="notice = ''"><X class="size-3.5" /></button></div>
         <div v-if="scope?.config.mode === 'scan' && !scope.port_follow_up_enabled" class="alert alert-warning alert-soft text-sm" role="status">{{ tr('平台「DNS 后续扫描」策略未开启，端口扫描不会执行。请管理员在运行时设置中开启并配置授权网段。') }}</div>
-        <div v-if="scope?.legacy" class="alert alert-info alert-soft text-sm" role="status">{{ tr('该范围由旧版「自动域名发现」配置迁移而来，旧配置已改为只读。') }}</div>
+        <div v-if="scope?.legacy" class="alert alert-info alert-soft text-sm" role="status">{{ tr('该范围由旧版「自动域名发现」配置迁移而来。') }}</div>
 
         <div v-if="loading" class="skeleton h-40" role="status" :aria-label="tr('加载中')"></div>
         <template v-else-if="scope">
