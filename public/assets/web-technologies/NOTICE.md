@@ -2,7 +2,7 @@
 
 These assets identify technologies reported by the server. Brands remain the property of their respective owners; identification does not imply endorsement or a detected dependency.
 
-The per-technology provider, exact upstream URL, upstream Git blob SHA, original source, license and modifications are recorded in [manifest.json](manifest.json). See [the maintenance guide](https://github.com/wshijiang/network-mapping-vue/blob/feat/web-technology-detection/docs/WEB_TECHNOLOGY_ICONS.md).
+The per-technology provider, exact upstream URL, Git blob SHA or file SHA-256, original source, license and modifications are recorded in [manifest.json](manifest.json). See [the maintenance guide](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/WEB_TECHNOLOGY_ICONS.md).
 
 - Simple Icons 16.0.0 contributors: collection under [CC0](licenses/simple-icons-CC0.txt). Individual icon licenses listed below take precedence over the collection license. All original SVG paths are preserved; only each root fill is set to the color supplied by the collection.
 - Devicon v2.17.0 contributors, copyright (c) 2015 konpa: [MIT](licenses/devicon-MIT.txt). Vue.js and .NET Core SVGs unchanged. .NET Core is a family symbol for ASP.NET, not a claim that the endpoint uses ASP.NET Core.
@@ -11,6 +11,11 @@ The per-technology provider, exact upstream URL, upstream Git blob SHA, original
 - User-provided project artwork (official logos/favicons supplied by the maintainer): trademarks remain the property of their respective owners and are used solely to identify the detected technology. Where no vector source existed, the raster favicon/logo is embedded as a data URI inside an SVG wrapper; see manifest.json per-icon changes.
 - WorldVectorLogo contributors: brand logo artwork retrieved from cdn.worldvectorlogo.com; trademarks remain the property of their respective owners and are used solely to identify the detected technology. Original path geometry unchanged.
 - The Svelte logo represents SvelteKit's framework family; the Swagger logo represents Swagger UI's product family.
+- MediaWiki compact logo artwork by Serhio Magpie, redistributed from Wikimedia MediaWiki under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The upstream compact SVG is unchanged. [Artwork and attribution](https://commons.wikimedia.org/wiki/File:MediaWiki-2020-small-icon.svg)
+- JupyterHub Design, copyright 2014 Project Jupyter. The project square SVG is unchanged. [BSD-3-Clause notice](licenses/jupyterhub-design-BSD-3-Clause.txt) · [Jupyter trademark policy](https://jupyter.org/governance/trademarks.html)
+- Shiny artwork from Posit hex-stickers. Trailing whitespace was removed; original paths are unchanged. [Posit collection and CC0 notice](https://opensource.posit.co/software/hex-stickers/)
+- The HAProxy icon identifies HAProxy Stats. HAProxy® is a registered trademark of HAProxy Technologies SAS. The upstream SVG is unchanged. [HAProxy trademark policy](https://www.haproxy.com/legal/haproxy-trademark-policy)
+- Keycloak is listed with custom trademark terms by Simple Icons. Phoenix LiveView, Spring Boot Actuator and Traefik Dashboard use the marks of Phoenix Framework, Spring Boot and Traefik Proxy, respectively. [Per-icon sources and terms](manifest.json)
 
 ## Individual Simple Icons license attributions
 

@@ -175,11 +175,19 @@ CSV 导出同步包含系统字段、状态、置信度、判断对象、证据�
 
 ## 扩展服务协议识别
 
-IP/CIDR 的“服务识别”与“全部”可选 DNS TCP、DoT、DoH、VNC、Modbus TCP、EtherNet/IP、经典 S7comm、OPC UA、MQTT/MQTTS。按协议展示 TLS 服务名/DoH 路径/公开 CA、Unit ID、TSAP 或 MQTT 版本；沿用现有 daisyUI 控件和样式。
+IP/CIDR 的「服务识别」与「全部」可自动识别 DNS TCP、DoT、DoH、VNC、Modbus TCP、EtherNet/IP、经典 S7comm、OPC UA、MQTT/MQTTS。按协议展示 TLS 服务名、DoH 路径、公开 CA、Unit ID、TSAP 或 MQTT 版本。
 
-新增独立“UDP 服务识别”模式，自动协议集、显式端口并限制地址/端口预算。早期的“UDP 被动识别”模式已随扫描模式收敛移除，创建页不再提供；历史被动结果仍按实际来源只读展示。
+在「服务识别 → 指定 TCP 协议」可勾选 LDAP、LDAPS、AMQP、AMQPS、SQL Server (TDS) 或 RPCbind。勾选后仅识别所选协议，填写明确的端口，例如 TDS 的 `1433` 或 RPCbind 的 `111`。LDAPS 和 AMQPS 可在高级识别参数中填写服务名和公开 CA。选择合适的扫描节点后，可先预览分配再创建任务。
 
-节点筛选、预览和服务端领取同时校验协议及 `max_service_probes`。搜索/任务/资产共享 daisyUI 服务徽标和转义证据，显示 MQTT 认证拒绝及历史被动来源；资产历史请求带传输协议，表格键区分 TCP/UDP 同端口。服务版本不是产品版本，识别不等同于漏洞或授权访问判断。
+TCP 默认自动识别 TDS、RPCbind、LDAP、AMQP 和 Elasticsearch 兼容 Transport 等协议。默认 `adaptive` 对未确认端点逐轮尝试候选，确认服务后停止。扫描器配置中的默认预算为 38，单次探测默认超时为 10 秒。阶段超时影响的端点会显示「识别未完成」，已识别服务仍可查看。
+
+在创建页选择「UDP 服务识别」，或在「服务识别」中启用 UDP。UDP 服务默认全选，可在「高级选项」中修改。双协议任务默认共用目标端口，启用独立 UDP 端口后留空则使用所选服务的常用端口。UDP 支持常规单播 IP、CIDR 和端口范围，执行时受节点运行期限和速率控制。节点按显示顺序尝试所选协议，确认首个服务后跳过剩余协议。历史被动 UDP 结果仍可查看。
+
+HTTP/3、QUIC、DTLS 或 Elasticsearch 兼容 Transport 的证书签给域名时，在「高级识别参数」填写 TLS 服务名。内部 CA 签发的证书可追加公开 CA。证据详情展示 QUIC 协商的 ALPN、DTLS 版本、TFTP 应答码或 Elasticsearch Transport 的线协议版本。
+
+节点筛选、预览和服务端领取同时校验协议及 `max_service_probes`。搜索、任务和资产共享 daisyUI 服务徽标及证据详情，例如 CoAP 的响应码、TDS 的加密模式和 SQL Browser 的实例数。资产历史请求带传输协议，表格键区分 TCP 与 UDP。
+
+Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = opensearch` 搜索。
 
 配套升级要求 IPC 3 Worker 和新的服务端协议端点投影；旧部署须停服重建。准确协议子集、任务 JSON、限制和回滚步骤见[服务协议识别与部署](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md)。当前未完成真实设备或线上发布验收。
 
@@ -200,6 +208,8 @@ IP/CIDR 的“服务识别”与“全部”可选 DNS TCP、DoT、DoH、VNC、M
 展开资产端口，在「服务识别 → 产品识别」查看匹配规则、原始证据路径、观察时间及研究来源；规则证据和检测方式可展开查看。采集不完整和过期观察以状态徽标显示，检测方式表可在窄屏上横向滚动。端口历史弹窗按对应观察展示产品证据，不使用当前产品覆盖历史结果。来自扫描目标的内容按文本显示。
 
 高级搜索可使用 `product = cobalt_strike`、`product IN (cobalt_strike, asyncrat_family)`，普通 Web 技术沿用 `tech = nginx` 等查询。XMRig 以「挖矿软件」徽标显示，可用 `product = xmrig` 或 `product = "xmrig@6.24.0"` 搜索。产品识别独立于威胁情报，不需要先导入 IOC；未匹配不能解释为正常。旧索引中退役的普通软件条目会在查询时过滤，物理清理见[服务端重建说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#服务产品识别)。
+
+服务端启用规则包 v12 后，可用 `product = pupy`、`product = withsecure_c3` 或 `product IN (pupy, withsecure_c3)` 查询新增候选。Pupy RAT 显示历史叶证书证据，WithSecure C3 显示 Web Controller 管理页证据，两者均可在端口详情查看研究来源。
 
 `products[]` 是产品匹配列表，`product_identification` 是该次规则分析的状态和来源信息。`suspected` 表示至少有一条 C2 候选。`identified` 表示匹配到 XMRig 服务声明且当前没有 C2 候选。`not_matched` 表示已有证据未命中规则。`insufficient_evidence` 表示证据不足。`coverage=complete` 只针对当前相关观察。`stale` 表示结果落后于较新观察或规则修订。
 

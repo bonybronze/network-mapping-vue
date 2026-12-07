@@ -2,19 +2,15 @@
 
 [功能指南](FEATURES.md) · [前端维护](maintenance-guide.md)
 
-搜索页、任务详情和资产详情的端口表使用 `WebTechnologies.vue` 显示后端返回的 `web`。
-识别在服务端执行，浏览器只展示结果，不从扫描页面中自行推断技术栈。展示标签由「Web 技术栈」
-更名为「技术栈」；后端响应字段仍为 `web`，搜索 DSL 仍为 `tech`，CSV 首列改为「技术栈」。
+搜索页、任务详情和资产详情的端口表根据服务端返回的 `web` 显示「技术栈」列。
+搜索 DSL 使用 `tech`，导出当前页 CSV 时技术栈列的名称为「技术栈」。
 
 ## 搜索页紧凑展示
 
-搜索结果表（`SearchResultsTable.vue`）以紧凑模式展示技术栈与系统线索，**不展开证据**：
-`WebTechnologies.vue` / `OsFingerprint.vue` 传入 `compact`，无识别结果时统一显示 `-`，不再显示
-「未识别到组件 / 非 Web 服务 / 未知 / 暂无识别结果」等状态文案。任务详情与资产详情仍保留
-可展开的证据三角（`compact` 默认关闭，详情页行为与测试不变）。
+搜索结果表使用 `TechStackCell.vue` 显示组件摘要。任务详情和资产详情的端口表使用
+`WebTechnologies.vue` 的紧凑模式。三处无可展示的组件时均显示 `-`。
 
-技术栈项过多或列宽不足时，折叠为单个 daisyUI `badge-soft badge-primary` 徽标（如「nginx 共5条」），
-其 tooltip 自动定位（优先底部、空间不足翻顶部）列出全部技术；屏幕阅读器经 `sr-only` 列表读取完整内容。
+列宽不足时，搜索结果保留放得下的完整组件标签，并显示 daisyUI「共 N 条」徽标。打开徽标的提示框可查看全部组件。
 表格采用 `table-fixed` + `colgroup` 列宽，默认自适应容器宽度（无横向滚动条），支持表头拖拽调整列宽
 （双击重置、可持久化）与表头客户端排序（lucide chevron 图标，三态切换，仅排序当前页）；服务端排序
 下拉保留用于跨页全局排序。扫描时间仅显示年月日，并附 `UTC+8` 短徽标，tooltip 显示 IANA 时区名。
@@ -23,13 +19,11 @@
 来源、许可及维护方式见 [Web 技术标签图标](WEB_TECHNOLOGY_ICONS.md)。未知技术回退为
 通用服务器图标；图标不改变识别结果或搜索语义，也不向第三方发起请求。
 
-展开组件可查看名称、明确版本、置信等级、证据类型、规则 ID、字段路径、观察引用及时间。
-版本冲突不显示为确定版本，`partial` 保留已识别项并提示证据不完整，`stale` 提示可能过期。
-`pending` 隐藏组件明细；旧服务端缺少字段时显示“暂无识别结果”。证据始终通过 Vue 文本插值
-转义，不使用 `v-html` 或执行资源 URL。
+在资产详情展开端口行，可在「技术栈」区查看名称、明确版本、置信等级、证据类型、规则 ID、
+字段路径、观察引用及时间。有多个版本线索时显示版本冲突，`partial` 保留已识别项并提示证据不完整，
+`stale` 提示可能过期。证据通过 Vue 文本插值转义。
 
-任务详情在当前页仍有 `web.status = pending` 的端点时每 30 秒自动刷新，即使扫描执行和
-端点投影已经完成；Web 结果完成后，不再仅因 Web 识别而继续轮询。离开页面会清理定时器。
+任务详情通过任务事件流（SSE）刷新派生结果，收到事件后会有限次补查，以等待结果在索引中可见。
 
 当前结果针对 IP 端点，无法代表该 IP 上所有域名。页面引用 JS/CSS 不代表运行时使用，
 置信度是规则分级。支持范围及未来采集能力以
@@ -55,7 +49,6 @@ pnpm build
 ```
 
 SSR 测试验证证据文本转义、本地图标路径、未知技术回退、版本冲突、截断和过期提示及 pending 状态。
-任务详情生命周期测试覆盖 Web 等待识别时的刷新、识别完成后停止刷新及离开页面时清理定时器。
 本仓库没有独立 MkDocs 配置，文档入口维护在 `docs/README.md`，后端专题同时加入其 MkDocs 导航。
 
 ## 扩展技术目录
@@ -69,9 +62,15 @@ SSR 测试验证证据文本转义、本地图标路径、未知技术回退、�
 MinIO 与 S3、GitLab 与 Git 可分别出现或同时出现，界面不根据产品关系自动补标签。
 组合判定、支持目录和协议范围以服务端技术目录为准；本轮扩展无需更改前端字段或升级扫描器。
 
+### 新增技术栈
+
+服务端规则集 `2026-12-06.9` 支持 OpenSearch REST、Spring Boot Actuator、MediaWiki、Discourse、Moodle、Keycloak、Phoenix LiveView、Blazor、HAProxy Stats、Traefik Dashboard、Shiny、JupyterHub 和 FastAPI 默认文档页识别。可用 `tech = opensearch`、`tech = blazor`、`tech = spring-boot-actuator` 查询。
+
+新增结果沿用技术标签、daisyUI 折叠徽标和端口证据面板。13 项各自加载随控制台发布的品牌或产品家族 SVG。资产详情的证据面板显示置信度、命中规则和版本线索。[图标来源与许可](WEB_TECHNOLOGY_ICONS.md#新增技术栈图标)
+
 ## Elasticsearch 数据库标签
 
-服务端新规则以 category=database 返回 Elasticsearch，现有三个页面共用同一标签组件。使用已安装 @lucide/vue 的 Database 通用符号（ISC）和 daisyUI badge-outline，不使用 Elasticsearch 品牌图标，也不向外部图标服务请求资源。图标继承 currentColor，浅/深主题沿用现有样式。旧服务端没有 category 时保持原标签；不从端口号推断数据库。
+Elasticsearch 和 OpenSearch 使用各自的本地品牌 SVG。缺少图标的 `database` 组件回退到 `@lucide/vue` 的数据库符号（ISC）。搜索页、任务详情和资产详情共享这套映射。
 
 查询使用 `tech = elasticsearch` 或 `tech = "elasticsearch@8.19.0"`。响应只含产品头时不展示版本；多个版本显示冲突，截断/过期状态沿用既有提示。该标签指 HTTP/HTTPS REST 产品证据，不证明无需认证，也不代表已经识别 TCP Transport。
 

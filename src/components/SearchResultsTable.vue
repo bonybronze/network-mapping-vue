@@ -15,6 +15,7 @@ import AssetTags from '@/components/AssetTags.vue'
 import IntelEvidence from '@/components/IntelEvidence.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
 import TechStackCell from '@/components/TechStackCell.vue'
+import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNotice.vue'
 import CellText from '@/components/CellText.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import AssetFavicon from '@/components/AssetFavicon.vue'
@@ -183,6 +184,7 @@ function rowKey(item) {
         </tbody>
       </table>
     </div>
+    <WebTechnologyTrademarkNotice v-if="!hiddenKeys.includes('tech')" :endpoints="displayItems" />
     <ColumnSettingsModal
       ref="columnSettingsRef"
       :columns="columns"

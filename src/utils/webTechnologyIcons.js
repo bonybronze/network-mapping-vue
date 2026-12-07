@@ -67,6 +67,19 @@ const brandedIds = new Set([
   'undertow',
   'varnish',
   'zabbix',
+  'blazor',
+  'discourse',
+  'fastapi',
+  'haproxy-stats',
+  'jupyterhub',
+  'keycloak',
+  'mediawiki',
+  'moodle',
+  'opensearch',
+  'phoenix-liveview',
+  'shiny',
+  'spring-boot-actuator',
+  'traefik-dashboard',
 ])
 
 export function webTechnologyIcon(id) {
