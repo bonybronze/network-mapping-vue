@@ -26,6 +26,7 @@ const moduleFields = [
   { key: 'dns_graph', get label() { return tr('DNS 关系图') }, get description() { return tr('跟踪已有资产的 CNAME、NS、MX、SRV、SOA、SPF 引用，发现新子域和关联根域。') } },
   { key: 'tls_san', get label() { return tr('证书 SAN') }, get description() { return tr('读取范围网段内端点证书中的名称，发现新子域和关联根域。') } },
   { key: 'inventory_query', get label() { return tr('资产查询') }, get description() { return tr('执行范围配置的资产查询，读取命中端点证书中的名称，发现新子域和关联根域。') } },
+  { key: 'federation', get label() { return tr('联测平台') }, get description() { return tr('使用平台配置中已启用的数据源，按根域或网段查询域名及证书中的名称。') } },
   { key: 'web_harvest', get label() { return tr('网页链接') }, get description() { return tr('读取范围网段内端点已保存的页面内容，提取其链接的主机名；外部域名只作为弱关联记录，不会被自动纳入。') } },
 ]
 const activeFields = [
@@ -101,6 +102,17 @@ const budgetFields = [
               <input v-model.number="form.modules[module.key].interval_seconds" type="number" min="300" max="2592000" class="input input-bordered input-sm w-32" :disabled="!form.modules[module.key].enabled" :aria-label="tr('{0}运行周期', [module.label])" />
               <span class="text-xs opacity-60">{{ formatInterval(form.modules[module.key].interval_seconds) }}</span>
             </label>
+          </div>
+          <div v-if="module.key === 'federation' && form.modules.federation.enabled" class="mt-3 grid gap-4 sm:grid-cols-2">
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label :for="`${id}-federation-reserve`">{{ tr('额度保留阈值') }}</label></legend>
+              <input :id="`${id}-federation-reserve`" v-model.number="form.federation.quota_reserve" type="number" min="0" max="1000000" class="input input-bordered w-full" />
+              <p class="label whitespace-normal">{{ tr('按平台额度单位计算，可用额度不足以保留该值时跳过查询。') }}</p>
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend"><label :for="`${id}-federation-pages`">{{ tr('每数据源最大页数') }}</label></legend>
+              <input :id="`${id}-federation-pages`" v-model.number="form.federation.max_pages_per_source" type="number" min="1" max="10" class="input input-bordered w-full" />
+            </fieldset>
           </div>
         </div>
       </div>

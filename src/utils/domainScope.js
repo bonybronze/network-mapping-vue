@@ -43,15 +43,24 @@ export const assetSources = {
   get tls_san() { return tr('证书 SAN') },
   get web_harvest() { return tr('网页链接') },
   get inventory_query() { return tr('资产查询') },
+  get federation() { return tr('联测平台') },
   get bruteforce() { return tr('字典爆破') },
   get permutation() { return tr('变异组合') },
   get reverse_ptr() { return tr('PTR 反查') },
   get related_root() { return tr('关联根域') },
 }
 
-export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest', 'inventory_query']
+export const passiveModules = ['ct_crtsh', 'local_inventory', 'dns_graph', 'tls_san', 'web_harvest', 'inventory_query', 'federation']
 export const activeModules = ['bruteforce', 'permutation', 'reverse_ptr']
 export const scopeModules = [...passiveModules, ...activeModules]
+
+export const federationRunReasons = {
+  get quota_reserved() { return tr('已达到保留额度，跳过查询') },
+  get quota_unknown() { return tr('无法确认剩余额度，跳过查询') },
+  get source_busy() { return tr('数据源正在执行其他发现作业，跳过查询') },
+  get federation_disabled() { return tr('联测平台功能已停用') },
+  get no_federation_source() { return tr('没有已启用且配置凭据的联测数据源') },
+}
 
 export const rootStatuses = {
   get pending() { return tr('待处理') },
@@ -167,11 +176,13 @@ export function defaultScopeForm() {
       tls_san: { enabled: true, interval_seconds: 86400 },
       web_harvest: { enabled: true, interval_seconds: 86400 },
       inventory_query: { enabled: true, interval_seconds: 86400 },
+      federation: { enabled: false, interval_seconds: 86400 },
       bruteforce: { enabled: false, interval_seconds: 604800 },
       permutation: { enabled: false, interval_seconds: 604800 },
       reverse_ptr: { enabled: false, interval_seconds: 604800 },
     },
     active: { authorized: false, wordlist_id: '', qps: 100, max_queries_per_run: 200000 },
+    federation: { quota_reserve: 100, max_pages_per_source: 3 },
     root_inclusion: 'auto', max_auto_roots_per_day: DEFAULT_AUTO_ROOTS_PER_DAY,
     included_roots: [],
     budget: {
@@ -206,6 +217,7 @@ export function scopeToForm(scope) {
       ...base.active, ...config.active,
       wordlist_id: config.active?.wordlist_id || '',
     },
+    federation: { ...base.federation, ...config.federation },
     root_inclusion: config.root_inclusion || base.root_inclusion,
     max_auto_roots_per_day: config.max_auto_roots_per_day ?? base.max_auto_roots_per_day,
     included_roots: config.included_roots || [],
@@ -241,6 +253,10 @@ export function formToPayload(form) {
         qps: integer(form.active.qps),
         max_queries_per_run: integer(form.active.max_queries_per_run),
       },
+      federation: {
+        quota_reserve: form.federation.quota_reserve,
+        max_pages_per_source: form.federation.max_pages_per_source,
+      },
       root_inclusion: form.root_inclusion,
       max_auto_roots_per_day: integer(form.max_auto_roots_per_day),
       included_roots: form.included_roots || [],
@@ -267,6 +283,8 @@ export function validateScopeForm(form) {
   if (config.network_domains && !config.networks.length) errors.push(tr('纳入网段内域名需要配置网段种子'))
   if (config.mode === 'scan' && !config.authorized_cidrs.length) errors.push(tr('端口扫描模式需要配置授权网段'))
   if (!inRange(config.max_auto_roots_per_day, 1, MAX_AUTO_ROOTS_PER_DAY)) errors.push(tr('每日自动纳入根域上限须为 1～{0}', [MAX_AUTO_ROOTS_PER_DAY]))
+  if (!inRange(config.federation.quota_reserve, 0, 1000000)) errors.push(tr('联测平台额度保留阈值须为 0～1000000'))
+  if (!inRange(config.federation.max_pages_per_source, 1, 10)) errors.push(tr('联测平台每数据源最大页数须为 1～10'))
   for (const module of scopeModules) {
     if (!inRange(config.modules[module].interval_seconds, 300, 2592000)) errors.push(tr('模块运行周期须为 300～2592000 秒'))
   }

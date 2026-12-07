@@ -11,7 +11,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DomainScopeForm from '@/components/DomainScopeForm.vue'
 import {
-  assetSources, assetStatusBadges, assetStatuses, buildAssetQuery, formToPayload, jobStatusBadges, jobStatuses,
+  assetSources, assetStatusBadges, assetStatuses, buildAssetQuery, federationRunReasons, formToPayload, jobStatusBadges, jobStatuses,
   parseLines, passiveModules, pendingReasons, relationLabels, rootInclusionModes, rootStatusBadges, rootStatuses, scopeError, scopeModes,
   scopeModules, scopeToForm, sortOptions, validateScopeForm,
 } from '@/utils/domainScope.js'
@@ -51,7 +51,7 @@ const diffSections = [
 ]
 // Config tab state.
 const form = ref(null), formErrors = ref([]), resolvers = ref([])
-const runModules = ref([...passiveModules])
+const runModules = ref(passiveModules.filter(module => module !== 'federation'))
 // Related roots tab state.
 const roots = ref([]), rootsInfo = ref(null), rootsLoading = ref(false), rootStatus = ref('')
 const wordlists = ref([]), wordlistName = ref(''), wordlistInput = ref(null)
@@ -514,7 +514,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
           <section v-if="tab === 'runs'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
             <div v-if="canManage" class="flex flex-wrap items-center gap-3">
               <span class="text-sm opacity-70">{{ tr('立即运行：') }}</span>
-              <label v-for="module in scopeModules" :key="module" class="flex items-center gap-2 text-sm"><input v-model="runModules" type="checkbox" class="checkbox checkbox-sm" :value="module" />{{ moduleLabels[module] }}</label>
+              <label v-for="module in scopeModules" v-show="module !== 'federation' || scope.config.modules?.federation?.enabled" :key="module" class="flex items-center gap-2 text-sm"><input v-model="runModules" type="checkbox" class="checkbox checkbox-sm" :value="module" />{{ moduleLabels[module] }}</label>
               <button type="button" class="btn btn-neutral btn-sm" :disabled="busy || !runModules.length || !scope.enabled" @click="runNow()"><Play class="size-4" />{{ tr('运行') }}</button>
             </div>
             <div class="overflow-x-auto">
@@ -528,7 +528,15 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                     <td><span class="badge badge-sm badge-soft" :class="jobStatusBadges[run.status]">{{ jobStatuses[run.status] || run.status }}</span></td>
                     <td class="text-right tabular-nums">{{ run.summary?.domains ?? '—' }}</td>
                     <td class="text-right tabular-nums">{{ run.summary?.new_domains ?? '—' }}</td>
-                    <td class="text-xs text-warning">{{ run.last_error || (run.summary?.truncated ? tr('结果被截断') : '') }}</td>
+                    <td class="text-xs">
+                      <div class="text-warning">{{ run.last_error || federationRunReasons[run.summary?.skipped] || (run.summary?.truncated ? tr('结果被截断') : '') }}</div>
+                      <div v-for="source in run.module === 'federation' ? run.summary?.sources || [] : []" :key="source.source_id" class="mt-1">
+                        <span class="font-medium">{{ source.name }}</span>
+                        <span v-if="source.remaining != null" class="ml-1 opacity-70">{{ tr('查询前剩余额度 {0}', [source.remaining]) }}</span>
+                        <span v-if="source.reason || source.error_code" class="ml-1 text-warning">{{ federationRunReasons[source.reason] || source.error_code }}</span>
+                        <span v-if="source.pages" class="ml-1 opacity-70">{{ tr('读取 {0} 页', [source.pages]) }}</span>
+                      </div>
+                    </td>
                     <td class="text-xs whitespace-nowrap">{{ formatDateTime(run.updated_at) }}</td>
                   </tr>
                   <tr v-if="!runs.length"><td colspan="8" class="text-center opacity-60">{{ tr('暂无运行记录') }}</td></tr>
