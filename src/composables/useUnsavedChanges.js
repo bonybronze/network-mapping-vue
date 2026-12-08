@@ -29,22 +29,24 @@ export function useUnsavedChanges(isDirty, saveChanges, confirmDialog) {
     if (!hasUnsavedChanges()) return true
 
     const dialog = unref(confirmDialog)
-    const shouldSave = dialog?.ask
-      ? await dialog.ask({ title: tr("未保存的修改"), message: tr("当前页面有未保存的修改。是否保存后离开？"), confirmText: tr("保存后离开") })
-      : window.confirm('当前页面有未保存的修改。是否保存后离开？')
-    if (shouldSave) {
-      try {
-        const saved = await saveChanges()
-        return saved !== false && !hasUnsavedChanges()
-      } catch (error) {
-        console.error('save before leaving failed', error)
-        return false
-      }
+    const choice = dialog?.ask
+      ? await dialog.ask({
+        title: tr('未保存的修改'),
+        message: tr('当前页面有未保存的修改。是否保存后离开？'),
+        confirmText: tr('保存后离开'),
+        discardText: tr('放弃修改并离开'),
+        cancelText: tr('继续编辑'),
+      })
+      : window.confirm(tr('修改尚未保存，确定放弃修改并离开吗？')) ? 'discard' : false
+    if (choice === 'discard') return true
+    if (choice !== true) return false
+    try {
+      const saved = await saveChanges()
+      return saved !== false && !hasUnsavedChanges()
+    } catch (error) {
+      console.error('save before leaving failed', error)
+      return false
     }
-
-    return dialog?.ask
-      ? await dialog.ask({ title: tr("未保存的修改"), message: tr("修改尚未保存，确定放弃修改并离开吗？"), confirmText: tr("放弃修改并离开"), danger: true })
-      : window.confirm('修改尚未保存，确定放弃修改并离开吗？')
   })
 
   return {

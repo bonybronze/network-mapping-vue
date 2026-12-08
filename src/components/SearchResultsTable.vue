@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, ref, watch } from 'vue'
 import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
@@ -78,6 +79,13 @@ function ariaSort(key) {
 function rowKey(item) {
   return `${item.ip_address}-${item.port}-${item.protocol}-${item.scan_time}`
 }
+
+const columnHelp = {
+  os: '根据扫描响应推断的操作系统线索，不能等同于已确认的系统版本。',
+  tech: '根据 HTTP 响应识别的框架与组件；只反映该端点可观察到的证据。',
+  banner: '服务返回的原始问候或响应片段，可能为空或被截断。',
+  asn: 'IP 所属自治系统编号及组织信息，用于了解网络归属。',
+}
 </script>
 
 <template>
@@ -94,7 +102,8 @@ function rowKey(item) {
           <tr>
             <th v-for="column in visibleColumns" :key="column.key" class="relative" :aria-sort="ariaSort(column.key)">
               <button type="button" class="flex w-full items-center gap-1 overflow-hidden" :class="column.key === lastVisibleKey ? 'pr-7' : ''" @click="toggleSort(column.key)">
-                <span class="truncate">{{ column.label }}</span>
+                <HelpTooltip v-if="columnHelp[column.key]" :content="tr(columnHelp[column.key])">{{ column.label }}</HelpTooltip>
+                <span v-else class="truncate">{{ column.label }}</span>
                 <Transition name="sort-chevron" mode="out-in">
                   <component :is="sortIcon(column.key)" :key="sortState(column.key)" class="size-3.5 shrink-0" aria-hidden="true" />
                 </Transition>
@@ -132,7 +141,7 @@ function rowKey(item) {
                     <a class="link block truncate font-mono" :href="`/asset.html?ip=${encodeURIComponent(item.ip_address)}`" target="_blank" rel="noopener noreferrer">{{ item.ip_address }}</a>
                   </AutoTooltip>
                   <div v-if="(item.tags || []).length || item.intel || originLabel(item)" class="flex flex-wrap items-center gap-1">
-                    <AssetTags :tags="item.tags || []" :limit="3" size="xs" />
+                    <AssetTags :tags="item.tags || []" :limit="2" size="xs" />
                     <IntelEvidence :intel="item.intel" :label="tr(&quot;端点情报&quot;)" />
                     <span v-if="originLabel(item)" class="badge badge-outline badge-xs" :title="(item.federation_sources || []).join(', ')">{{ originLabel(item) }}</span>
                   </div>

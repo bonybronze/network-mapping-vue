@@ -1,5 +1,7 @@
 <script setup>
 import { computed } from 'vue'
+import { tr } from '../i18n/index.js'
+import AutoTooltip from './AutoTooltip.vue'
 
 const props = defineProps({
   tags: {
@@ -27,18 +29,21 @@ function tagClass(tag) {
 </script>
 
 <template>
-  <span v-if="tags.length" class="inline-flex flex-wrap items-center gap-1">
-    <span
-      v-for="tag in visibleTags"
-      :key="tag.id"
-      class="badge rounded"
-      :class="[tagClass(tag), size === 'xs' ? 'badge-xs' : 'badge-sm']"
-      :title="tag.description || tag.name"
-    >
-      {{ tag.name }}
-    </span>
-    <span v-if="hiddenCount" class="badge badge-ghost" :class="size === 'xs' ? 'badge-xs' : 'badge-sm'">
-      +{{ hiddenCount }}
-    </span>
+  <span v-if="tags.length" class="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1">
+    <AutoTooltip v-for="tag in visibleTags" :key="tag.id" :content="[tag.name, tag.description].filter(Boolean).join(' — ')" :copyable="false">
+      <span tabindex="0" class="badge rounded max-w-full" :class="[tagClass(tag), size === 'xs' ? 'badge-xs' : 'badge-sm']">
+        <span class="truncate" :class="limit > 0 ? 'max-w-24' : 'max-w-64'">{{ tag.name }}</span>
+      </span>
+    </AutoTooltip>
+    <AutoTooltip v-if="hiddenCount" :copyable="false">
+      <button type="button" class="badge badge-ghost cursor-help" :class="size === 'xs' ? 'badge-xs' : 'badge-sm'" :aria-label="tr('查看全部标签')">
+        +{{ hiddenCount }}
+      </button>
+      <template #content>
+        <ul class="max-h-64 space-y-2 overflow-y-auto">
+          <li v-for="tag in tags" :key="tag.id"><span class="font-medium">{{ tag.name }}</span><p v-if="tag.description" class="opacity-70">{{ tag.description }}</p></li>
+        </ul>
+      </template>
+    </AutoTooltip>
   </span>
 </template>

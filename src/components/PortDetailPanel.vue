@@ -135,11 +135,6 @@ const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length
       <OsFingerprint :value="port.os" />
     </section>
 
-    <section v-if="hasWeb" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
-      <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("技术栈") }}</h4>
-      <WebTechnologies :value="port.web" inline />
-    </section>
-
     <section v-if="hasWebAssets" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
       <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("网页资产") }}</h4>
       <div class="flex items-start gap-3">
@@ -163,6 +158,11 @@ const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length
       :previous="port.last_c2_fingerprint"
       :stale="port.c2_fingerprint_stale"
     />
+
+    <section v-if="hasWeb" class="col-span-full min-w-0 rounded-lg border border-base-300/60 bg-base-100 p-3">
+      <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("技术栈") }}</h4>
+      <WebTechnologies :value="port.web" inline />
+    </section>
 
     <p v-if="!hasAnything" class="text-sm opacity-60 md:col-span-2 xl:col-span-3">{{ tr("暂无可解析的识别证据。") }}</p>
   </div>

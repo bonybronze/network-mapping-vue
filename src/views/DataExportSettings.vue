@@ -138,17 +138,17 @@ onBeforeUnmount(() => controller.abort())
       <fieldset class="card card-border border-base-300 bg-base-100 p-4" :disabled="saving">
         <h2 class="mb-2 font-semibold">{{ tr('导出保存位置') }}</h2>
         <p class="mb-3 text-sm opacity-70">{{ tr('至少选择一个位置。保存位置和批大小仅对新任务生效。') }}</p>
-        <div class="flex flex-wrap items-end gap-4">
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend"><label :for="`${fieldId}-local`">{{ tr('服务器本地') }}</label></legend>
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
             <input :id="`${fieldId}-local`" v-model="form.local" type="checkbox" class="checkbox checkbox-sm">
-          </fieldset>
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend"><label :for="`${fieldId}-s3`">{{ tr('S3 兼容对象存储') }}</label></legend>
+            <span>{{ tr('服务器本地') }}</span>
+          </label>
+          <label class="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
             <input :id="`${fieldId}-s3`" v-model="form.s3" type="checkbox" class="checkbox checkbox-sm" :disabled="!s3Configured && !form.s3">
-          </fieldset>
-          <RouterLink to="/data/export/settings/s3" class="btn btn-outline btn-xs">{{ tr('管理 S3 连接') }}</RouterLink>
-          <button v-if="s3Configured" type="button" class="btn btn-outline btn-xs" :disabled="testing" @click="testStorage">
+            <span>{{ tr('S3 兼容对象存储') }}</span>
+          </label>
+          <RouterLink to="/data/export/settings/s3" class="btn btn-outline btn-sm">{{ tr('管理 S3 连接') }}</RouterLink>
+          <button v-if="s3Configured" type="button" class="btn btn-outline btn-sm" :disabled="testing" @click="testStorage">
             <span v-if="testing" class="loading loading-spinner loading-xs"></span>
             {{ tr('测试连接') }}
           </button>

@@ -504,7 +504,7 @@ onMounted(loadHistory)
         <p class="mt-1 text-xs text-base-content/60">{{ tr("展示 PostgreSQL 表与 Elasticsearch 索引的总大小；每个时间桶采用最后一次容量快照。") }}</p>
       </div>
 
-      <div class="flex flex-wrap items-end justify-end gap-2">
+      <div class="control-row flex flex-wrap items-end justify-end gap-2">
         <details class="dropdown dropdown-end">
           <summary class="btn btn-outline btn-sm min-w-36">{{ tr("存储对象") }} {{ selectedItems.length }}/{{ availableStorageItems.length }}</summary>
           <div class="dropdown-content z-20 mt-2 w-80 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">

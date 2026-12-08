@@ -4,7 +4,8 @@ import { Check, Copy } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 
 // Auto-positioning, interactive tooltip styled with daisyUI tokens. Teleported to
-// <body> and only mounted while open, so it never contributes to page scroll
+// the nearest dialog (or <body>) and mounted while open, so it stays in the
+// native dialog top layer and never contributes to page scroll
 // height and is never clipped by overflow containers. Picks the side with room
 // (prefers bottom, then top / right / left), clamps to the viewport, draws an
 // arrow toward the trigger and fades/slides on show/hide.
@@ -28,6 +29,7 @@ const ARROW = 8
 const HIDE_DELAY = 220
 const trigger = ref(null)
 const panel = ref(null)
+const teleportTarget = ref('body')
 const hovered = ref(false)
 const copied = ref(false)
 const pos = reactive({ left: 0, top: 0 })
@@ -116,6 +118,7 @@ function scheduleHide() {
 function show() {
   if (props.disabled) return
   cancelHide()
+  teleportTarget.value = trigger.value?.closest('dialog') || 'body'
   hovered.value = true
   updatePosition()
   addListeners()
@@ -170,14 +173,14 @@ onBeforeUnmount(() => {
   >
     <slot></slot>
   </span>
-  <Teleport to="body">
+  <Teleport :to="teleportTarget">
     <Transition name="auto-tip">
       <div
         v-if="visible"
         :id="panelId"
         ref="panel"
         role="tooltip"
-        class="fixed z-[70] max-w-sm whitespace-normal break-words rounded-box border border-base-300 bg-base-100 p-3 text-xs shadow-xl"
+        class="fixed z-[70] max-w-[min(24rem,calc(100vw-1.5rem))] whitespace-normal break-words rounded-box border border-base-300 bg-base-100 p-3 text-xs shadow-xl"
         :style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
         @mouseenter="cancelHide"
         @mouseleave="scheduleHide"

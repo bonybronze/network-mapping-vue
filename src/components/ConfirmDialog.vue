@@ -1,11 +1,12 @@
 <script setup>
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, useId } from 'vue'
 import { tr } from '../i18n/index.js'
 
 // Promise-based daisyUI confirmation modal for dangerous operations.
-// ask() resolves true only when the user presses the confirm button; Esc,
+// ask() resolves true for confirm, 'discard' for the optional discard action; Esc,
 // backdrop clicks and the cancel button resolve false. A new ask() supersedes
 // any still-pending one (resolved as cancelled).
+const titleId = useId()
 const dialogRef = ref(null)
 const options = ref({ title: '', message: '', confirmText: '', danger: false })
 let resolver = null
@@ -24,6 +25,8 @@ function ask(next = {}) {
     message: next.message || '',
     confirmText: next.confirmText || tr("确认"),
     danger: Boolean(next.danger),
+    discardText: next.discardText || '',
+    cancelText: next.cancelText || tr('取消'),
   }
   dialogRef.value?.showModal()
   return new Promise((resolve) => { resolver = resolve })
@@ -33,6 +36,13 @@ function confirm() {
   settle(true)
   dialogRef.value?.close()
 }
+
+function discard() {
+  settle('discard')
+  dialogRef.value?.close()
+}
+
+onBeforeUnmount(() => settle(false))
 
 function cancel() {
   settle(false)
@@ -51,12 +61,13 @@ defineExpose({ ask })
 </script>
 
 <template>
-  <dialog ref="dialogRef" class="modal" @close="onClose">
+  <dialog ref="dialogRef" class="modal" :aria-labelledby="titleId" @cancel.prevent="cancel" @close="onClose">
     <div class="modal-box w-[calc(100vw-2rem)] max-w-md">
-      <h3 class="text-lg font-bold break-words">{{ options.title }}</h3>
+      <h3 :id="titleId" class="text-lg font-bold break-words">{{ options.title }}</h3>
       <p v-if="options.message" class="py-3 text-sm opacity-70 break-words">{{ options.message }}</p>
-      <div class="modal-action">
-        <button type="button" class="btn btn-ghost" @click="cancel">{{ tr("取消") }}</button>
+      <div class="modal-action flex-wrap">
+        <button type="button" class="btn btn-ghost" @click="cancel">{{ options.cancelText }}</button>
+        <button v-if="options.discardText" type="button" class="btn btn-outline btn-error" @click="discard">{{ options.discardText }}</button>
         <button type="button" class="btn transition-colors" :class="options.danger ? 'btn-error' : 'btn-neutral'" @click="confirm">{{ options.confirmText }}</button>
       </div>
     </div>

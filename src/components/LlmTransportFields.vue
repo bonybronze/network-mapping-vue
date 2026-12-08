@@ -21,7 +21,7 @@ function addHeader() { model.value.headers.push({ name: '', value: '', configure
     <p v-if="['auto', 'fixed'].includes(model.session_mode)" class="text-xs opacity-60">{{ tr("OpenCode 兼容头可用 x-opencode-session；session 用于路由与缓存，对话历史由应用发送。") }}</p>
     <div class="flex flex-wrap items-end justify-between gap-3">
       <label class="form-control min-w-0 text-sm">{{ tr("自定义请求头") }}<select v-model="model.headers_mode" class="select select-bordered mt-1 w-full"><option v-if="!global" value="merge">{{ tr("与全局合并，同名覆盖") }}</option><option value="replace">{{ tr("使用此处的请求头") }}</option><option value="disabled">{{ tr("禁用额外请求头") }}</option></select></label>
-      <button v-if="model.headers_mode !== 'disabled'" type="button" class="btn btn-outline btn-sm" @click="addHeader">{{ tr("添加请求头") }}</button>
+      <button v-if="model.headers_mode !== 'disabled'" type="button" class="btn btn-outline" @click="addHeader">{{ tr("添加请求头") }}</button>
     </div>
     <div v-if="model.headers_mode !== 'disabled'" class="space-y-2">
       <div v-for="(header, index) in model.headers" :key="index" class="flex min-w-0 flex-wrap items-center gap-2">
