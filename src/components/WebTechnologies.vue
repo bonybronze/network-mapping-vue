@@ -1,7 +1,7 @@
 <script setup>
 import { tr } from '../i18n/index.js'
 
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { webLabel } from '@/utils/webDetection'
 import { formatDateTime } from '../i18n/time.js'
 import WebTechnologyLabel from '@/components/WebTechnologyLabel.vue'
@@ -11,6 +11,25 @@ import WebTechnologyLabel from '@/components/WebTechnologyLabel.vue'
 const props = defineProps({ value: { type: Object, default: null }, compact: { type: Boolean, default: false }, inline: { type: Boolean, default: false } })
 const label = computed(() => webLabel(props.value))
 const technologies = computed(() => ['identified', 'partial'].includes(props.value?.status) && Array.isArray(props.value?.technologies) ? props.value.technologies.slice(0, 64) : [])
+const evidenceGrid = ref(null)
+const evidenceColumns = ref(1)
+
+function measureEvidenceColumns() {
+  if (!props.inline || !evidenceGrid.value) return
+  const tracks = getComputedStyle(evidenceGrid.value).gridTemplateColumns.split(/\s+/)
+  evidenceColumns.value = tracks.filter(track => parseFloat(track) > 0).length || 1
+}
+
+watch([evidenceGrid, () => props.inline, () => technologies.value.length], ([grid, inline], _previous, onCleanup) => {
+  if (!inline || !grid) return
+  measureEvidenceColumns()
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(measureEvidenceColumns)
+    observer.observe(grid)
+    onCleanup(() => observer.disconnect())
+  }
+}, { flush: 'post' })
+
 const confidence = { get high() { return tr("高") }, get medium() { return tr("中") }, get low() { return tr("低") } }
 const usage = { get referenced_resource() { return tr("页面引用资源") }, get response_marker() { return tr("响应特征") }, get multiple_evidence_types() { return tr("多种证据") } }
 </script>
@@ -43,8 +62,9 @@ const usage = { get referenced_resource() { return tr("页面引用资源") }, g
       <p v-else-if="!technologies.length">{{ tr("现有证据不足以识别框架或组件。") }}</p>
       <p v-if="value.truncated" class="text-warning">{{ tr("采集或解析存在截断，结果可能不完整。") }}</p>
       <p v-if="value.observed_at != null" class="opacity-60">{{ tr("证据时间：") }}{{ formatDateTime(new Date(value.observed_at)) }}</p>
-      <ul v-if="technologies.length" class="space-y-3">
-        <li v-for="technology in technologies" :key="technology.id" class="border-t border-base-300 pt-2">
+      <ul v-if="technologies.length" ref="evidenceGrid" :class="inline ? 'technology-evidence-grid' : 'space-y-3'">
+        <li v-for="(technology, index) in technologies" :key="technology.id" class="min-w-0"
+          :class="inline ? { 'technology-evidence-column': index % evidenceColumns !== 0, 'technology-evidence-row': index >= evidenceColumns } : 'border-t border-base-300 pt-2'">
           <p class="font-medium"><WebTechnologyLabel :technology="technology" /> <span class="font-normal opacity-60">{{ tr("置信度") }}{{ confidence[technology.confidence] || technology.confidence }} · {{ usage[technology.usage] || technology.usage }}</span></p>
           <p v-if="technology.version_conflict" class="text-warning">{{ tr("存在多个版本线索，请查看证据。") }}</p>
           <div v-for="(item, index) in technology.evidence?.slice(0, 8) || []" :key="index" class="mt-2">
@@ -60,3 +80,19 @@ const usage = { get referenced_resource() { return tr("页面引用资源") }, g
   </component>
   <span v-else class="text-xs opacity-50">{{ label }}</span>
 </template>
+
+<style scoped>
+.technology-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.technology-evidence-column {
+  border-inline-start: 1px solid var(--color-base-300);
+  padding-inline-start: 1rem;
+}
+.technology-evidence-row {
+  border-top: 1px solid var(--color-base-300);
+  padding-top: 1rem;
+}
+</style>

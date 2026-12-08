@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Play, Settings2, Trash2, EllipsisVertical } from '@lucide/vue'
 import { tr } from '@/i18n'
@@ -14,6 +14,8 @@ import DomainQuickDiscovery from '@/components/DomainQuickDiscovery.vue'
 import DomainDiscoverySettings from './DomainDiscoverySettings.vue'
 import { defaultScopeForm, formToPayload, scopeError, scopeModes, validateScopeForm } from '@/utils/domainScope.js'
 
+const actionMenuPrefix = useId()
+const openActionId = ref(null)
 const route = useRoute(), router = useRouter()
 const tab = ref(route.params.domain ? 'quick' : 'scopes')
 const isAdmin = inject('isAdmin', ref(false))
@@ -109,6 +111,15 @@ async function remove(scope) {
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 
+function actionMenuId(scope) {
+  return `${actionMenuPrefix}-scope-${scope.id}`
+}
+
+function onActionToggle(event, scopeId) {
+  if (event.newState === 'open') openActionId.value = scopeId
+  else if (openActionId.value === scopeId) openActionId.value = null
+}
+
 function seedSummary(scope) {
   const items = [...(scope.config.domains || []), ...(scope.config.networks || [])]
   return { first: items.slice(0, 2).join('、'), more: Math.max(0, items.length - 2) }
@@ -189,9 +200,14 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                 <td class="text-right tabular-nums"><span :class="{ 'text-success': scope.assets?.new_24h }">{{ scope.assets ? `+${scope.assets.new_24h}` : '—' }}</span></td>
                 <td class="text-xs whitespace-nowrap">{{ formatDateTime(scope.updated_at) }}</td>
                 <td class="text-right">
-                  <div v-if="canManage" class="dropdown dropdown-end">
-                    <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" :aria-label="tr('{0}的操作', [scope.name])"><EllipsisVertical class="size-4" /></button>
-                    <ul tabindex="0" class="dropdown-content menu z-10 w-40 rounded-box border border-base-300 bg-base-100 p-1 shadow">
+                  <div v-if="canManage" class="inline-flex">
+                    <button type="button" class="btn btn-ghost btn-xs btn-square"
+                      :popovertarget="actionMenuId(scope)" :style="{ anchorName: `--${actionMenuId(scope)}` }"
+                      :aria-label="tr('{0}的操作', [scope.name])" :aria-expanded="openActionId === scope.id" :aria-controls="actionMenuId(scope)"><EllipsisVertical class="size-4" /></button>
+                    <ul :id="actionMenuId(scope)" popover="auto"
+                      class="scope-actions dropdown dropdown-end menu w-40 rounded-box border border-base-300 bg-base-100 p-1 text-base-content shadow-lg"
+                      :style="{ positionAnchor: `--${actionMenuId(scope)}` }" :aria-label="tr('{0}的操作', [scope.name])"
+                      @toggle="onActionToggle($event, scope.id)" @click="$event.currentTarget.hidePopover()">
                       <li><button type="button" :disabled="busy || !scope.enabled || scope.config.mode === 'paused'" @click="runNow(scope)"><Play class="size-4" />{{ tr('立即运行') }}</button></li>
                       <li><router-link :to="{ path: `/domain-discovery/scopes/${scope.id}`, query: { tab: 'config' } }"><Settings2 class="size-4" />{{ tr('配置') }}</router-link></li>
                       <li><button type="button" class="text-error" :disabled="busy" @click="remove(scope)"><Trash2 class="size-4" />{{ tr('删除') }}</button></li>
@@ -235,3 +251,11 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
     </dialog>
   </main>
 </template>
+
+<style scoped>
+.scope-actions {
+  margin: 0.25rem 0;
+  max-inline-size: calc(100vw - 1.5rem);
+  position-try-fallbacks: flip-block, flip-inline;
+}
+</style>
