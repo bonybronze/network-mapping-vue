@@ -35,6 +35,7 @@ function finiteNumber(value) {
 // for that column (null sorts last in both directions).
 export const sortKeys = {
   ip: (item) => (item.ip_address ? ipSortKey(item.ip_address) : null),
+  domains: (item) => item.domains?.[0] || null,
   port: (item) => (item.port == null || item.port === '' ? null : finiteNumber(item.port)),
   protocol: (item) => item.protocol || null,
   service: (item) => (item.service ? serviceLabel(item.service) : null),

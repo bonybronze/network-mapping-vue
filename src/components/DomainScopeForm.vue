@@ -133,10 +133,6 @@ const budgetFields = [
           </div>
         </div>
         <template v-if="activeOn">
-          <label class="flex items-start gap-3">
-            <input v-model="form.active.authorized" type="checkbox" class="checkbox checkbox-sm mt-0.5" />
-            <span class="text-sm">{{ tr('我确认已获得对本范围根域的书面授权，同意对其执行主动 DNS 枚举') }}</span>
-          </label>
           <div class="grid gap-4 md:grid-cols-3">
             <fieldset class="fieldset">
               <legend class="fieldset-legend"><label :for="`${id}-wordlist`">{{ tr('爆破字典') }}</label></legend>
@@ -173,7 +169,7 @@ const budgetFields = [
       </div>
       <div v-if="form.included_roots?.length" class="text-sm">
         <span class="opacity-70">{{ tr('已纳入的关联根域：') }}</span>
-        <span v-for="root in form.included_roots" :key="root" class="badge badge-outline badge-sm ml-1 font-mono">{{ root }}</span>
+        <span class="font-mono">{{ form.included_roots.slice(0, 2).join(', ') }}{{ form.included_roots.length > 2 ? '…' : '' }}</span> <span class="opacity-70">{{ tr('共 {0} 个', [form.included_roots.length]) }}</span>
       </div>
     </template>
 

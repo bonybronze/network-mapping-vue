@@ -196,10 +196,17 @@ function documentFor(namespace) {
   if (namespace === 'domain_discovery') {
     return { ...settings.domain_discovery, shared_infrastructure: linesToList(cidrText.domainShared) }
   }
+  if (namespace === 'discovery_evidence_limits') {
+    return { ...savedDocuments[namespace], ...settings[namespace] }
+  }
   return clone(settings[namespace])
 }
 
 function loadDraft(namespace, document) {
+  if (namespace === 'discovery_evidence_limits') {
+    settings[namespace] = Object.fromEntries(limitFields.map(({ key, initial }) => [key, document[key] ?? initial]))
+    return
+  }
   settings[namespace] = namespace === 'monitor' ? normalizeMonitor({ ...clone(defaults.monitor), ...clone(document) }) : { ...clone(defaults[namespace]), ...clone(document) }
   if (namespace === 'automatic_target') {
     settings.automatic_target.search_generation = { ...clone(defaults.automatic_target.search_generation), ...clone(document.search_generation || {}) }
@@ -220,7 +227,9 @@ function loadDraft(namespace, document) {
 function applyDocument(namespace, document, revision) {
   loadDraft(namespace, document)
   revisions[namespace] = revision
-  savedDocuments[namespace] = documentFor(namespace)
+  savedDocuments[namespace] = namespace === 'discovery_evidence_limits'
+    ? { ...clone(document), ...settings[namespace] }
+    : documentFor(namespace)
   changeReasons[namespace] = ''
   delete conflicts[namespace]
 }

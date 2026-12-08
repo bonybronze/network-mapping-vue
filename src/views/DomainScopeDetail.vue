@@ -54,13 +54,27 @@ const form = ref(null), formErrors = ref([]), resolvers = ref([])
 const runModules = ref(passiveModules.filter(module => module !== 'federation'))
 // Related roots tab state.
 const roots = ref([]), rootsInfo = ref(null), rootsLoading = ref(false), rootStatus = ref('')
+const rootsPage = ref(1), runsPage = ref(1)
+const rootsTotal = ref(0), runsTotal = ref(0), pendingRoots = ref(0)
+const runsLoading = ref(false)
+const pageSize = 20
+let rootsVersion = 0, runsVersion = 0
 const wordlists = ref([]), wordlistName = ref(''), wordlistInput = ref(null)
 
 const canManage = computed(() => Boolean(scope.value?.can_manage))
 const rootInclusionLabel = computed(() => rootInclusionModes[scope.value?.config?.root_inclusion] || '')
 const resolving = computed(() => ['resolve', 'scan'].includes(scope.value?.config?.mode))
+const dnsResolutionWarning = computed(() => {
+  switch (scope.value?.dns_resolution_blocker) {
+    case 'scope_disabled': return tr('该范围已停用，DNS 解析任务暂停调度。')
+    case 'maintenance': return tr('系统正在维护，DNS 解析任务暂停调度。')
+    case 'discovery_disabled': return tr('域名发现全局调度已关闭，DNS 解析任务暂停调度。')
+    case 'resolver_unavailable': return tr('该范围配置的 DNS 解析器不可用，DNS 解析任务暂停调度。')
+    case 'no_dns_scanner': return tr('当前没有可为该范围接单的在线 DNS 扫描器，候选域名正在等待验证。')
+    default: return ''
+  }
+})
 const moduleLabels = computed(() => Object.fromEntries(scopeModules.map(module => [module, assetSources[module]])))
-const pendingRoots = computed(() => roots.value.filter(root => root.status === 'pending').length)
 const page = computed(() => cursors.value.length)
 const latestModules = computed(() => scopeModules.map(module => ({
   module, enabled: scope.value?.config?.modules?.[module]?.enabled,
@@ -88,10 +102,16 @@ async function loadOverview() {
 }
 
 async function loadRuns() {
+  const version = ++runsVersion
+  runsLoading.value = true
   try {
-    const { data } = await http.get(`/api/domain-scopes/${id.value}/runs`, { signal: requests.signal })
-    if (!disposed) runs.value = data.data
-  } catch (e) { fail(e) }
+    const { data } = await http.get(`/api/domain-scopes/${id.value}/runs`, { signal: requests.signal, params: { page: runsPage.value, page_size: pageSize } })
+    if (disposed || version !== runsVersion) return
+    runs.value = data.data.items
+    runsTotal.value = data.data.total
+    const last = Math.max(1, Math.ceil(runsTotal.value / pageSize))
+    if (runsPage.value > last) { runsPage.value = last; return loadRuns() }
+  } catch (e) { if (version === runsVersion) fail(e) } finally { if (version === runsVersion) runsLoading.value = false }
 }
 
 let assetVersion = 0
@@ -139,13 +159,18 @@ async function loadDiff() {
 }
 
 async function loadRoots() {
+  const version = ++rootsVersion
   rootsLoading.value = true
   try {
-    const { data } = await http.get(`/api/domain-scopes/${id.value}/related-roots`, { signal: requests.signal, params: { status: rootStatus.value || undefined } })
-    if (disposed) return
+    const { data } = await http.get(`/api/domain-scopes/${id.value}/related-roots`, { signal: requests.signal, params: { status: rootStatus.value || undefined, page: rootsPage.value, page_size: pageSize } })
+    if (disposed || version !== rootsVersion) return
     roots.value = data.data.items
+    rootsTotal.value = data.data.total
+    pendingRoots.value = data.data.pending
     rootsInfo.value = { policy: data.data.policy, quotaUsed: data.data.quota_used }
-  } catch (e) { fail(e) } finally { if (!disposed) rootsLoading.value = false }
+    const last = Math.max(1, Math.ceil(rootsTotal.value / pageSize))
+    if (rootsPage.value > last) { rootsPage.value = last; return loadRoots() }
+  } catch (e) { if (version === rootsVersion) fail(e) } finally { if (version === rootsVersion) rootsLoading.value = false }
 }
 
 async function decideRoot(root, action) {
@@ -184,8 +209,9 @@ async function resolveSelected() {
   busy.value = true
   try {
     const { data } = await http.post(`/api/domain-scopes/${id.value}/assets/resolve`, { domains: selected.value }, { signal: requests.signal })
-    notice.value = tr('已将 {0} 个域名加入解析队列。', [data.data.queued])
+    notice.value = tr('已将 {0} 个域名标记为待解析。', [data.data.queued])
     selected.value = []
+    await loadScope()
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 
@@ -304,6 +330,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
 
         <div v-if="error" class="alert alert-error alert-soft" role="alert">{{ error }}</div>
         <div v-if="notice" class="alert alert-info alert-soft" role="status">{{ notice }}<button type="button" class="btn btn-ghost btn-xs ml-auto" :aria-label="tr('关闭')" @click="notice = ''"><X class="size-3.5" /></button></div>
+        <div v-if="dnsResolutionWarning" class="alert alert-warning alert-soft text-sm" role="status">{{ dnsResolutionWarning }}</div>
         <div v-if="scope?.config.mode === 'scan' && !scope.port_follow_up_enabled" class="alert alert-warning alert-soft text-sm" role="status">{{ tr('平台「DNS 后续扫描」策略未开启，端口扫描不会执行。请管理员在运行时设置中开启并配置授权网段。') }}</div>
         <div v-if="scope?.legacy" class="alert alert-info alert-soft text-sm" role="status">{{ tr('该范围由旧版「自动域名发现」配置迁移而来。') }}</div>
 
@@ -363,7 +390,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                     <hr v-if="index < Math.min(scope.activity.recent_tasks.length, 6) - 1" />
                   </li>
                 </ul>
-                <p v-else class="text-sm opacity-60">{{ resolving ? tr('等待调度生成解析任务。') : tr('当前模式不生成扫描任务。') }}</p>
+                <p v-else-if="!dnsResolutionWarning" class="text-sm opacity-60">{{ resolving ? tr('等待调度生成解析任务。') : tr('当前模式不生成扫描任务。') }}</p>
               </div>
             </div>
           </section>
@@ -373,7 +400,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
             <form class="flex flex-wrap items-end gap-2" @submit.prevent="search">
               <label class="input input-bordered input-sm min-w-64 grow font-mono">
                 <Search class="size-4 opacity-50" />
-                <input v-model="filters.query" type="search" :aria-label="tr('域名资产查询')" :placeholder="tr('admin 或 domain = &quot;*.example.com&quot; AND confidence >= 60')" />
+                <input v-model="filters.query" type="search" :aria-label="tr('域名资产查询')" :placeholder="tr('admin 或 domain.suffix = &quot;example.com&quot; AND confidence >= 60')" />
               </label>
               <select v-model="filters.status" class="select select-bordered select-sm w-auto" :aria-label="tr('状态')"><option value="">{{ tr('全部状态') }}</option><option v-for="(label, key) in assetStatuses" :key="key" :value="key">{{ label }}</option></select>
               <select v-model="filters.source" class="select select-bordered select-sm w-auto" :aria-label="tr('来源')"><option value="">{{ tr('全部来源') }}</option><option v-for="(label, key) in assetSources" :key="key" :value="key">{{ label }}</option></select>
@@ -390,7 +417,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <div class="collapse-content space-y-1 opacity-80">
                 <p>{{ tr('字段：domain、suffix、label、status、source、confidence、depth、first_seen、last_seen、last_resolved、ip、cname、authorized。') }}</p>
                 <p>{{ tr('操作符：= != ~（包含）!~ > >= < <= IN (…) NOT IN、EXISTS(字段)，用 AND / OR / NOT 与括号组合；直接输入关键词按域名包含匹配。') }}</p>
-                <p class="font-mono">domain = "*.example.com" AND status = resolved · ip = 203.0.113.0/24 · first_seen >= now-7d · source IN (ct_crtsh, local_inventory)</p>
+                <p class="font-mono">domain.suffix = "example.com" AND status = resolved · ip = 203.0.113.0/24 · first_seen >= now-7d · source IN (ct_crtsh, local_inventory)</p>
               </div>
             </div>
             <div v-if="assetsError" class="alert alert-error alert-soft text-sm" role="alert">{{ assetsError }}</div>
@@ -440,7 +467,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <span v-else>{{ tr('当前策略为{0}：强关系根域会自动纳入，今日已自动纳入 {1} / {2} 个，扩展深度上限 {3}。', [rootInclusionLabel, rootsInfo.quotaUsed, rootsInfo.policy.max_auto_roots_per_day, rootsInfo.policy.max_depth]) }}</span>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-              <select v-model="rootStatus" class="select select-bordered select-sm" :aria-label="tr('状态筛选')" @change="loadRoots">
+              <select v-model="rootStatus" class="select select-bordered select-sm" :aria-label="tr('状态筛选')" @change="rootsPage = 1; loadRoots()">
                 <option value="">{{ tr('全部状态') }}</option>
                 <option v-for="(label, key) in rootStatuses" :key="key" :value="key">{{ label }}</option>
               </select>
@@ -475,6 +502,13 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div v-if="rootsTotal > pageSize" class="flex items-center justify-between text-sm">
+              <span>{{ tr('第 {0} 页', [rootsPage]) }} · {{ tr('共 {0} 个', [rootsTotal]) }}</span>
+              <div class="join">
+                <button type="button" class="btn btn-sm join-item" :disabled="rootsLoading || rootsPage <= 1" @click="rootsPage--; loadRoots()">{{ tr('上一页') }}</button>
+                <button type="button" class="btn btn-sm join-item" :disabled="rootsLoading || rootsPage * pageSize >= rootsTotal" @click="rootsPage++; loadRoots()">{{ tr('下一页') }}</button>
+              </div>
             </div>
           </section>
 
@@ -544,6 +578,13 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
                   <tr v-if="!runs.length"><td colspan="8" class="text-center opacity-60">{{ tr('暂无运行记录') }}</td></tr>
                 </tbody>
               </table>
+            </div>
+            <div v-if="runsTotal > pageSize" class="flex items-center justify-between text-sm">
+              <span>{{ tr('第 {0} 页', [runsPage]) }} · {{ tr('共 {0} 个', [runsTotal]) }}</span>
+              <div class="join">
+                <button type="button" class="btn btn-sm join-item" :disabled="runsLoading || runsPage <= 1" @click="runsPage--; loadRuns()">{{ tr('上一页') }}</button>
+                <button type="button" class="btn btn-sm join-item" :disabled="runsLoading || runsPage * pageSize >= runsTotal" @click="runsPage++; loadRuns()">{{ tr('下一页') }}</button>
+              </div>
             </div>
           </section>
 

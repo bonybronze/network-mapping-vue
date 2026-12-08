@@ -75,6 +75,10 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 完整语法、字段表、标签和跨端点语义参见服务端仓库的
 [资产搜索语法与 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md)。
 
+测绘结果的「域名」列与 IP 资产详情的「域名」区展示当前 `A` 或 `AAAA` 记录指向该 IP 的名称。点击名称可以按 `domain` 查询。
+
+测绘搜索和域名资产搜索都支持 `domain.suffix = "example.com"`，匹配根域和所有层级的子域。测绘搜索可将后缀和端口条件组合，例如 `domain.suffix = "example.com" AND port = 443`。
+
 ### 搜索统计
 
 搜索框下方的标签行右端提供「测绘／统计」单选组。首次打开时默认测绘，之后沿用同一
