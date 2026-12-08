@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
@@ -213,7 +214,7 @@ onMounted(load)
     </div>
     <fieldset v-else class="space-y-4" :disabled="saving || clearing">
       <fieldset class="fieldset min-w-0 w-full">
-        <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`">{{ tr("代理方式") }}</label></legend>
+        <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`"><HelpTooltip :content="tr('决定出站连接使用直连、系统代理还是自定义代理。')">{{ tr("代理方式") }}</HelpTooltip></label></legend>
         <select :id="`${formFieldId}-mode`" v-model="form.proxy_mode" class="select select-bordered w-full">
           <option value="system">{{ tr("沿用系统环境代理（HTTPS_PROXY 等）") }}</option>
           <option value="direct">{{ tr("直接连接") }}</option>
@@ -241,7 +242,7 @@ onMounted(load)
       <p v-if="customUrlRequired" class="text-xs text-warning">{{ tr("指定代理模式需要填写代理地址。") }}</p>
 
       <fieldset class="fieldset min-w-0 w-full">
-        <legend class="fieldset-legend"><label :for="`${formFieldId}-test`">{{ tr("测试目标") }}</label></legend>
+        <legend class="fieldset-legend"><label :for="`${formFieldId}-test`"><HelpTooltip :content="tr('仅用于测试连接，不保存。支持 HTTP 和 HTTPS 地址。')">{{ tr("测试目标") }}</HelpTooltip></label></legend>
         <input
           :id="`${formFieldId}-test`"
           v-model="testUrl"

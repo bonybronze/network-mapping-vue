@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import ServiceLabel from '@/components/ServiceLabel.vue'
@@ -533,6 +534,11 @@ onMounted(() => {
   loadAsset()
 })
 
+const columnHelp = {
+  os: '根据扫描响应推断的操作系统线索，不能等同于已确认的系统版本。',
+  tech: '根据 HTTP 响应识别的框架与组件；只反映该端点可观察到的证据。',
+  banner: '服务返回的原始问候或响应片段，可能为空或被截断。',
+}
 </script>
 
 <template>
@@ -672,14 +678,15 @@ onMounted(() => {
           <div v-else class="overflow-x-auto">
             <table class="table table-fixed w-full min-w-[1080px]">
               <colgroup>
-                <col v-for="column in visiblePortColumns" :key="column.key" :style="{ width: `${PORT_COLUMN_WIDTHS[column.key]}px` }">
+                <col v-for="column in visiblePortColumns" :key="column.key" :style="{ width: column.key === 'tech' && visiblePortColumns.at(-1)?.key === 'tech' ? undefined : `${PORT_COLUMN_WIDTHS[column.key]}px` }">
                 <col style="width: 120px">
               </colgroup>
               <thead>
                 <tr>
                   <th v-for="column in visiblePortColumns" :key="column.key" :aria-sort="portAriaSort(column.key)">
                     <button type="button" class="flex w-full items-center gap-1 overflow-hidden" @click="togglePortSort(column.key)">
-                      <span class="truncate">{{ column.label }}</span>
+                      <HelpTooltip v-if="columnHelp[column.key]" :content="tr(columnHelp[column.key])">{{ column.label }}</HelpTooltip>
+                      <span v-else class="truncate">{{ column.label }}</span>
                       <Transition name="sort-chevron" mode="out-in">
                         <component :is="portSortIcon(column.key)" :key="portSortState(column.key)" class="size-3.5 shrink-0" aria-hidden="true" />
                       </Transition>

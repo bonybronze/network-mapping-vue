@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId } from 'vue'
@@ -592,33 +593,33 @@ onBeforeUnmount(() => { runsDisposed = true; ++runsRequest })
             <span class="fieldset-label">{{ tr("跟随策略的数据源用此值；Hunter 超 30 天扣权益积分，Shodan 搜索仅覆盖近 30 天。") }}</span>
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-blocking-timeout`">{{ tr("阻塞等待上限（秒）") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-blocking-timeout`"><HelpTooltip :content="tr('阻塞模式最多等待多久；超时后可在联测记录查看进度。')">{{ tr("阻塞等待上限（秒）") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-blocking-timeout`" type="number" class="input input-bordered input-sm w-full" min="5" max="120" v-model.number="policy.blocking_timeout_seconds" />
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-cooldown`">{{ tr("同查询冷却（秒）") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-cooldown`"><HelpTooltip :content="tr('同一查询在冷却期内复用已有结果，减少重复调用。')">{{ tr("同查询冷却（秒）") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-cooldown`" type="number" class="input input-bordered input-sm w-full" min="0" max="86400" v-model.number="policy.cooldown_seconds" />
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-records`">{{ tr("单 run 记录上限") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-records`"><HelpTooltip :content="tr('限制一次联测运行可获取的记录数量。')">{{ tr("单 run 记录上限") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-max-records`" type="number" class="input input-bordered input-sm w-full" min="10" max="5000" v-model.number="policy.max_records_per_run" />
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-concurrent`">{{ tr("并发 run 上限") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-concurrent`"><HelpTooltip :content="tr('限制同时执行的联测运行数量。')">{{ tr("并发 run 上限") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-max-concurrent`" type="number" class="input input-bordered input-sm w-full" min="1" max="16" v-model.number="policy.max_concurrent_runs" />
           </fieldset>
         </div>
 
         <div v-if="policy.dispatch_mode" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-dispatch`">{{ tr("调用策略") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-dispatch`"><HelpTooltip :content="tr('控制多个数据源按什么顺序或组合参与联测。')">{{ tr("调用策略") }}</HelpTooltip></label></legend>
             <select :id="`${formFieldId}-policy-dispatch`" class="select select-bordered select-sm w-full" v-model="policy.dispatch_mode">
               <option value="priority">{{ tr("首选优先") }}</option>
               <option value="all_platforms">{{ tr("每个平台查询一个源") }}</option>
             </select>
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-preferred`">{{ tr("首选数据源") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-preferred`"><HelpTooltip :content="tr('优先调用的数据源；实际行为取决于调用策略。')">{{ tr("首选数据源") }}</HelpTooltip></label></legend>
             <select :id="`${formFieldId}-policy-preferred`" class="select select-bordered select-sm w-full" v-model="policy.preferred_source_id">
               <option :value="null">{{ tr("按配置顺序") }}</option>
               <option v-if="policy.preferred_source_id && !enabledSources.some(source => source.id === policy.preferred_source_id)" :value="policy.preferred_source_id" disabled>{{ tr("首选数据源不可用") }}</option>
@@ -626,21 +627,21 @@ onBeforeUnmount(() => { runsDisposed = true; ++runsRequest })
             </select>
           </fieldset>
           <fieldset v-if="policy.dispatch_mode === 'priority'" class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-platforms`">{{ tr("平台数上限") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-platforms`"><HelpTooltip :content="tr('限制一次联测最多使用多少个平台。')">{{ tr("平台数上限") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-max-platforms`" type="number" min="1" max="4" class="input input-bordered input-sm w-full" v-model.number="policy.max_platforms_per_run" />
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-requests`">{{ tr("单次联测请求上限") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-max-requests`"><HelpTooltip :content="tr('限制一次联测对外部数据源发起的请求总数。')">{{ tr("单次联测请求上限") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-max-requests`" type="number" min="1" max="200" class="input input-bordered input-sm w-full" v-model.number="policy.max_requests_per_run" />
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-run-timeout`">{{ tr("联测请求总时限（秒）") }}</label></legend>
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-policy-run-timeout`"><HelpTooltip :content="tr('限制一次联测允许使用的总时间。')">{{ tr("联测请求总时限（秒）") }}</HelpTooltip></label></legend>
             <input :id="`${formFieldId}-policy-run-timeout`" type="number" min="10" max="600" class="input input-bordered input-sm w-full" v-model.number="policy.run_timeout_seconds" />
           </fieldset>
         </div>
 
         <fieldset class="rounded border border-base-300 p-3">
-          <legend class="px-1 text-sm font-medium">{{ tr("触发字段（不选 = 任意字段）") }}</legend>
+          <legend class="px-1 text-sm font-medium"><HelpTooltip :content="tr('只有涉及所选字段的搜索才触发联测；不选则不限制字段。')">{{ tr("触发字段（不选 = 任意字段）") }}</HelpTooltip></legend>
           <div class="flex flex-wrap gap-3">
             <label v-for="(label, field) in FIELD_LABELS" :key="field" class="flex cursor-pointer items-center gap-1 text-sm">
               <input type="checkbox" class="checkbox checkbox-sm" :checked="policy.trigger_fields.includes(field)" @change="toggleTriggerField(field)" />
@@ -650,7 +651,7 @@ onBeforeUnmount(() => { runsDisposed = true; ++runsRequest })
         </fieldset>
 
         <fieldset class="rounded border border-base-300 p-3">
-          <legend class="px-1 text-sm font-medium">{{ tr("入库策略（可选）") }}</legend>
+          <legend class="px-1 text-sm font-medium"><HelpTooltip :content="tr('决定联测结果是否保存为本地资产，并参与后续搜索。')">{{ tr("入库策略（可选）") }}</HelpTooltip></legend>
           <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label class="flex cursor-pointer items-center gap-3 text-sm">
               {{ tr("联测数据入库") }}

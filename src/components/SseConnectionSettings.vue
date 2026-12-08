@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { tr, uiText } from '../i18n/index.js'
 import AppAlert from '@/components/AppAlert.vue'
@@ -122,7 +123,7 @@ onMounted(load)
     </div>
     <fieldset v-else-if="saved" :disabled="saving || loadFailed || conflict" class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div class="fieldset min-w-0 w-full">
-        <label :for="`${formFieldId}-per-session`" class="fieldset-legend">{{ tr("每会话连接上限") }}</label>
+        <label :for="`${formFieldId}-per-session`" class="fieldset-legend"><HelpTooltip :content="tr('同一登录会话可同时打开的实时事件连接数，多个标签页共享。')">{{ tr("每会话连接上限") }}</HelpTooltip></label>
         <input
           :id="`${formFieldId}-per-session`"
           v-model.number="limits.per_session"
@@ -134,7 +135,7 @@ onMounted(load)
         />
       </div>
       <div class="fieldset min-w-0 w-full">
-        <label :for="`${formFieldId}-per-instance`" class="fieldset-legend">{{ tr("每实例连接总上限") }}</label>
+        <label :for="`${formFieldId}-per-instance`" class="fieldset-legend"><HelpTooltip :content="tr('当前服务实例允许所有会话同时打开的实时事件连接总数。')">{{ tr("每实例连接总上限") }}</HelpTooltip></label>
         <input
           :id="`${formFieldId}-per-instance`"
           v-model.number="limits.per_instance"

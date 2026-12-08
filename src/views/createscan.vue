@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, inject, onMounted, ref, watch, useId } from 'vue'
@@ -587,7 +588,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
         </fieldset>
 
         <fieldset class="fieldset min-w-0 w-full" :disabled="scanSettingsLoading">
-          <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`">{{ tr("扫描模式") }}</label></legend>
+          <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`"><HelpTooltip :content="tr('决定执行端口发现、服务识别、漏洞扫描或仅 DNS 查询。')">{{ tr("扫描模式") }}</HelpTooltip></label></legend>
           <select :id="`${formFieldId}-mode`" v-model="scanProfile" class="select w-full" :aria-describedby="`${formFieldId}-mode-help`">
             <option v-if="!scanProfile" value="" disabled>{{ tr("未选择") }}</option>
             <option v-for="profile in availableProfiles" :key="profile.value" :value="profile.value" :disabled="profile.domainOnly && !isDnsTask">
@@ -643,7 +644,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
           </summary>
           <div class="collapse-content space-y-4">
             <fieldset v-if="hasUdp || (hasTcp && ['service_inventory', 'vulnerability_scan'].includes(scanProfile))" class="fieldset rounded-lg bg-base-200/50 p-3">
-              <legend class="fieldset-legend">{{ tr("服务识别参数") }}</legend>
+              <legend class="fieldset-legend"><HelpTooltip :content="tr('控制服务探测使用的协议及参数；仅对支持的扫描模式生效。')">{{ tr("服务识别参数") }}</HelpTooltip></legend>
               <details v-if="hasTcp && supportsTransportChoice" ref="tcpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
                 <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 TCP 协议（可选）") }}</summary>
                 <div class="collapse-content">
@@ -685,13 +686,13 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                 <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
                 <div class="collapse-content">
                   <div class="grid gap-3 sm:grid-cols-2">
-                    <label class="fieldset"><span class="label">{{ tr("TLS 服务名 / SNI（可选）") }}</span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
-                    <label v-if="hasTcp" class="fieldset"><span class="label">{{ tr("DoH 路径") }}</span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
-                    <label class="fieldset sm:col-span-2"><span class="label">{{ tr("额外受信 CA（PEM，可选）") }}</span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
+                    <label class="fieldset"><span class="label"><HelpTooltip :content="tr('TLS 握手时使用的服务名，用于证书校验；连接仍固定到目标 IP。')">{{ tr("TLS 服务名 / SNI（可选）") }}</HelpTooltip></span><input v-model="probeServerName" class="input input-sm w-full" maxlength="253" placeholder="dns.example.com" /><span class="text-xs opacity-60">{{ tr("用于证书校验，连接固定到目标 IP。") }}</span></label>
+                    <label v-if="hasTcp" class="fieldset"><span class="label"><HelpTooltip :content="tr('DNS over HTTPS 服务的请求路径，通常为 /dns-query。')">{{ tr("DoH 路径") }}</HelpTooltip></span><input v-model="dohPath" class="input input-sm w-full" maxlength="256" placeholder="/dns-query" /></label>
+                    <label class="fieldset sm:col-span-2"><span class="label"><HelpTooltip :content="tr('额外信任的公开 CA 证书，使用 PEM 格式；无需提交私钥。')">{{ tr("额外受信 CA（PEM，可选）") }}</HelpTooltip></span><textarea v-model="probeCaPem" class="textarea w-full font-mono text-xs" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----"></textarea><span class="text-xs opacity-60">{{ tr("仅接受公开 CA 证书；默认验证证书，不提交客户端私钥。") }}</span></label>
                   </div>
                   <div v-if="hasTcp" class="grid gap-3 sm:grid-cols-3">
-                    <label class="fieldset"><span class="label">Modbus Unit ID</span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
-                    <label class="fieldset"><span class="label">{{ tr("S7 TSAP（十进制）") }}</span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
+                    <label class="fieldset"><span class="label"><HelpTooltip :content="tr('Modbus 请求中的设备单元标识符，范围 0–255。')">Modbus Unit ID</HelpTooltip></span><input v-model.number="modbusUnitId" type="number" min="0" max="255" class="input input-sm w-full" /></label>
+                    <label class="fieldset"><span class="label"><HelpTooltip :content="tr('S7 连接使用的目标传输服务访问点。默认 258 对应 0x0102。')">{{ tr("S7 TSAP（十进制）") }}</HelpTooltip></span><input v-model.number="s7Tsap" type="number" min="0" max="65535" class="input input-sm w-full" /><span class="text-xs opacity-60">{{ tr("默认 258（0x0102），不枚举机架或插槽。") }}</span></label>
                     <label class="fieldset"><span class="label">{{ tr("MQTT 协议版本") }}</span><select v-model.number="mqttVersion" class="select select-sm w-full"><option :value="4">3.1.1</option><option :value="5">5.0</option></select></label>
                   </div>
                   <p v-if="udpTls" class="text-xs opacity-60">{{ tr("HTTP/3、QUIC 和 DTLS 通过握手确认服务。证书签发给域名时请填写 TLS 服务名。") }}</p>

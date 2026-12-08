@@ -245,3 +245,12 @@ html[data-theme] .apexmaps {
 /* Message catalogs and prose do not contain utility classes. */
 @source not "./i18n/en.json";
 @source not "../docs";
+
+/* Status chips keep their text on one line in crowded flex rows. Hosts that
+   display user text provide their own truncation and full-content tooltip. */
+.badge {
+    flex-shrink: 0;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+}

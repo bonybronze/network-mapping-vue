@@ -1,4 +1,5 @@
 <script setup>
+import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, useId } from 'vue'
 import { tr } from '@/i18n'
 import { MAX_AUTO_ROOTS_PER_DAY, formatInterval, parseLines, parseQueryLines, rootInclusionModes, scopeModes } from '@/utils/domainScope.js'
@@ -55,7 +56,7 @@ const budgetFields = [
           <input :id="`${id}-name`" v-model="form.name" class="input input-bordered w-full" maxlength="128" required :placeholder="tr('例如：主站资产')" />
         </fieldset>
         <fieldset class="fieldset">
-          <legend class="fieldset-legend"><label :for="`${id}-mode`">{{ tr('运行模式') }}</label></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-mode`"><HelpTooltip :content="tr('选择仅发现、继续解析 DNS 或进一步扫描端口；暂停模式停止运行。')">{{ tr('运行模式') }}</HelpTooltip></label></legend>
           <select :id="`${id}-mode`" v-model="form.mode" class="select select-bordered w-full">
             <option v-for="(label, key) in scopeModes" :key="key" :value="key">{{ label }}</option>
           </select>
@@ -68,12 +69,12 @@ const budgetFields = [
       </label>
       <div class="grid gap-4 md:grid-cols-2">
         <fieldset class="fieldset">
-          <legend class="fieldset-legend"><label :for="`${id}-domains`">{{ tr('根域') }}</label><span class="badge badge-ghost badge-sm">{{ domainCount }}</span></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-domains`"><HelpTooltip :content="tr('作为发现边界的基础域名，每行一个，例如 example.com。')">{{ tr('根域') }}</HelpTooltip></label><span class="badge badge-ghost badge-sm">{{ domainCount }}</span></legend>
           <textarea :id="`${id}-domains`" v-model="form.domains" class="textarea textarea-bordered h-32 w-full font-mono text-sm" placeholder="example.com&#10;example.org"></textarea>
           <p class="label whitespace-normal">{{ tr('每行一个，也可用逗号分隔。根域及其所有子域都在范围内。') }}</p>
         </fieldset>
         <fieldset class="fieldset">
-          <legend class="fieldset-legend"><label :for="`${id}-networks`">{{ tr('网段种子') }}</label><span class="badge badge-ghost badge-sm">{{ networkCount }}</span></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-networks`"><HelpTooltip :content="tr('用于查找关联域名的 IP 或 CIDR 网段；不是直接扫描目标。')">{{ tr('网段种子') }}</HelpTooltip></label><span class="badge badge-ghost badge-sm">{{ networkCount }}</span></legend>
           <textarea :id="`${id}-networks`" v-model="form.networks" class="textarea textarea-bordered h-32 w-full font-mono text-sm" placeholder="203.0.113.0/24"></textarea>
           <label class="label mt-1 cursor-pointer gap-2 whitespace-normal">
             <input v-model="form.network_domains" type="checkbox" class="checkbox checkbox-sm" />
@@ -81,7 +82,7 @@ const budgetFields = [
           </label>
         </fieldset>
         <fieldset class="fieldset md:col-span-2">
-          <legend class="fieldset-legend"><label :for="`${id}-queries`">{{ tr('资产查询种子') }}</label><span class="badge badge-ghost badge-sm">{{ queryCount }}</span></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-queries`"><HelpTooltip :content="tr('用资产查询表达式补充域名发现入口，每行一条查询。')">{{ tr('资产查询种子') }}</HelpTooltip></label><span class="badge badge-ghost badge-sm">{{ queryCount }}</span></legend>
           <textarea :id="`${id}-queries`" v-model="form.inventory_queries" class="textarea textarea-bordered h-24 w-full font-mono text-sm" placeholder="tls.subject ~ &quot;Example Inc&quot;&#10;tag = &quot;生产环境&quot; AND port = 443"></textarea>
           <p class="label whitespace-normal">{{ tr('每行一条搜索语句，在你自己的资产库中执行，命中端点证书里的名称作为种子；范围外的根域按纳入策略处理，请确认语句只命中属于你的资产。') }}</p>
         </fieldset>
@@ -105,12 +106,12 @@ const budgetFields = [
           </div>
           <div v-if="module.key === 'federation' && form.modules.federation.enabled" class="mt-3 grid gap-4 sm:grid-cols-2">
             <fieldset class="fieldset">
-              <legend class="fieldset-legend"><label :for="`${id}-federation-reserve`">{{ tr('额度保留阈值') }}</label></legend>
+              <legend class="fieldset-legend"><label :for="`${id}-federation-reserve`"><HelpTooltip :content="tr('外部数据源剩余额度低于此值时停止使用，避免耗尽额度。')">{{ tr('额度保留阈值') }}</HelpTooltip></label></legend>
               <input :id="`${id}-federation-reserve`" v-model.number="form.federation.quota_reserve" type="number" min="0" max="1000000" class="input input-bordered w-full" />
               <p class="label whitespace-normal">{{ tr('按平台额度单位计算，可用额度不足以保留该值时跳过查询。') }}</p>
             </fieldset>
             <fieldset class="fieldset">
-              <legend class="fieldset-legend"><label :for="`${id}-federation-pages`">{{ tr('每数据源最大页数') }}</label></legend>
+              <legend class="fieldset-legend"><label :for="`${id}-federation-pages`"><HelpTooltip :content="tr('限制单次运行从每个外部数据源读取的页数。')">{{ tr('每数据源最大页数') }}</HelpTooltip></label></legend>
               <input :id="`${id}-federation-pages`" v-model.number="form.federation.max_pages_per_source" type="number" min="1" max="10" class="input input-bordered w-full" />
             </fieldset>
           </div>
@@ -142,11 +143,11 @@ const budgetFields = [
               </select>
             </fieldset>
             <fieldset class="fieldset">
-              <legend class="fieldset-legend"><label :for="`${id}-qps`">{{ tr('每任务 QPS') }}</label></legend>
+              <legend class="fieldset-legend"><label :for="`${id}-qps`"><HelpTooltip :content="tr('单个爆破任务每秒允许发起的 DNS 查询数。')">{{ tr('每任务 QPS') }}</HelpTooltip></label></legend>
               <input :id="`${id}-qps`" v-model.number="form.active.qps" type="number" min="1" max="1000" class="input input-bordered w-full" />
             </fieldset>
             <fieldset class="fieldset">
-              <legend class="fieldset-legend"><label :for="`${id}-queries`">{{ tr('单次运行查询预算') }}</label></legend>
+              <legend class="fieldset-legend"><label :for="`${id}-queries`"><HelpTooltip :content="tr('限制一次域名爆破运行允许消耗的 DNS 查询数量。')">{{ tr('单次运行查询预算') }}</HelpTooltip></label></legend>
               <input :id="`${id}-queries`" v-model.number="form.active.max_queries_per_run" type="number" min="1" max="1000000" class="input input-bordered w-full" />
               <p class="label whitespace-normal">{{ tr('每个名称按 A 与 AAAA 各计一次查询，超出部分被截断。') }}</p>
             </fieldset>
@@ -155,14 +156,14 @@ const budgetFields = [
       </div>
       <div class="grid gap-4 md:grid-cols-2">
         <fieldset class="fieldset">
-          <legend class="fieldset-legend"><label :for="`${id}-inclusion`">{{ tr('关联根域纳入策略') }}</label></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-inclusion`"><HelpTooltip :content="tr('控制发现的关联根域需要人工确认，还是自动纳入后续发现。')">{{ tr('关联根域纳入策略') }}</HelpTooltip></label></legend>
           <select :id="`${id}-inclusion`" v-model="form.root_inclusion" class="select select-bordered w-full">
             <option v-for="(label, key) in rootInclusionModes" :key="key" :value="key">{{ label }}</option>
           </select>
           <p class="label whitespace-normal">{{ tr('与范围强关联的范围外根域（同证书、解析到授权网段等）按此策略纳入；端口扫描始终只针对授权网段。') }}</p>
         </fieldset>
         <fieldset class="fieldset">
-          <legend class="fieldset-legend"><label :for="`${id}-quota`">{{ tr('每日自动纳入上限') }}</label></legend>
+          <legend class="fieldset-legend"><label :for="`${id}-quota`"><HelpTooltip :content="tr('限制每天自动加入范围的关联根域数量。')">{{ tr('每日自动纳入上限') }}</HelpTooltip></label></legend>
           <input :id="`${id}-quota`" v-model.number="form.max_auto_roots_per_day" type="number" min="1" :max="MAX_AUTO_ROOTS_PER_DAY" class="input input-bordered w-full" :disabled="form.root_inclusion === 'manual'" />
           <p class="label whitespace-normal">{{ tr('每个范围每 24 小时最多自动纳入的根域数（1～{0}），超出部分转为待处理。', [MAX_AUTO_ROOTS_PER_DAY]) }}</p>
         </fieldset>
