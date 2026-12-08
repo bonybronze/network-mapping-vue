@@ -352,7 +352,7 @@ useResourceEvents(() => ['sources', 'jobs', 'articles'].includes(tab.value) ? `/
         <div v-for="(header, index) in sourceForm.request_config.headers" :key="index" class="flex min-w-0 flex-wrap items-end gap-2">
           <label class="form-control min-w-0 flex-1 basis-40 text-sm">{{ tr("名称") }}<input v-model="header.name" required maxlength="256" class="input input-bordered mt-1 w-full" placeholder="User-Agent" @input="header.configured = false" /></label>
           <label class="form-control min-w-0 flex-1 basis-48 text-sm">{{ tr("值") }}<input v-model="header.value" type="password" autocomplete="new-password" :required="!header.configured" maxlength="8192" class="input input-bordered mt-1 w-full" :placeholder="header.configured ? tr(&quot;已保存，留空保留&quot;) : tr(&quot;请求头值&quot;)" /></label>
-          <button type="button" class="btn btn-ghost btn-sm" :aria-label="tr(&quot;删除请求头 {0}&quot;, [index + 1])" @click="sourceForm.request_config.headers.splice(index, 1)">{{ tr("删除") }}</button>
+          <button type="button" class="btn btn-ghost" :aria-label="tr(&quot;删除请求头 {0}&quot;, [index + 1])" @click="sourceForm.request_config.headers.splice(index, 1)">{{ tr("删除") }}</button>
         </div>
         <p class="text-xs opacity-65">{{ tr("应用于来源同步和文章正文抓取。代理地址明文显示，可直接修改；请求头值加密保存，留空保留，删除后保存即可清除。跨站跳转不会转发自定义请求头。") }}</p>
       </fieldset>

@@ -291,8 +291,8 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
             </div>
             <p class="mt-1 text-xs opacity-65">{{ tr('默认只影响最新。查看旧详情不会自动重算；存量更新只读取实际保存结果的投影及对应证据。') }}</p>
             <div v-if="publishMode !== 'new_only'" class="mt-3 flex flex-wrap items-end gap-3">
-              <label><span class="label">{{ tr('每页投影数') }}</span><input v-model.number="pageSize" type="number" min="64" max="2000" class="input input-sm w-28" /></label>
-              <label><span class="label">{{ tr('批次间隔（毫秒）') }}</span><input v-model.number="delayMs" type="number" min="0" max="10000" class="input input-sm w-32" /></label>
+              <label class="grid gap-2"><span class="label">{{ tr('每页投影数') }}</span><input v-model.number="pageSize" type="number" min="64" max="2000" class="input input-sm w-28" /></label>
+              <label class="grid gap-2"><span class="label">{{ tr('批次间隔（毫秒）') }}</span><input v-model.number="delayMs" type="number" min="0" max="10000" class="input input-sm w-32" /></label>
               <button type="button" class="btn btn-outline btn-sm" :disabled="busy || conflict || ['queued', 'running', 'paused'].includes(status.backfill?.status)" @click="startBackfill">{{ tr('按已发布版本更新存量') }}</button>
             </div>
           </fieldset>

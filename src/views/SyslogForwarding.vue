@@ -760,7 +760,7 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
             <h2 class="font-semibold">{{ tr("转发统计") }}</h2>
             <p class="mt-1 text-xs text-base-content/60">{{ tr("百分位为区间内最差分钟值；发送耗时指本地写入完成耗时。") }}</p>
           </div>
-          <div class="flex flex-wrap items-end justify-end gap-2">
+          <div class="control-row flex flex-wrap items-end justify-end gap-2">
             <fieldset class="fieldset min-w-0 w-36">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-stats-window`">{{ tr("时间范围") }}</label></legend>
               <select :id="`${formFieldId}-stats-window`" v-model="statsWindow" class="select select-bordered select-sm w-full" @change="loadStats">
@@ -931,14 +931,14 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
               <input :id="`${formFieldId}-target-port`" v-model.number="targetDraft.port" type="number" min="1" max="65535" class="input input-bordered w-full" />
             </fieldset>
           </div>
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="control-row grid items-end gap-4 sm:grid-cols-2">
             <fieldset class="fieldset w-full">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-target-protocol`">{{ tr("协议") }}</label></legend>
               <select :id="`${formFieldId}-target-protocol`" v-model="targetDraft.protocol" class="select select-bordered w-full" @change="onDraftProtocolChange">
                 <option v-for="item in protocolOptions" :key="item.value" :value="item.value">{{ item.label }}（{{ tr("默认端口") }} {{ item.defaultPort }}）</option>
               </select>
             </fieldset>
-            <label class="label cursor-pointer justify-start gap-2 self-end pb-3">
+            <label class="label min-h-10 cursor-pointer justify-start gap-2">
               <input v-model="targetDraft.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
               <span class="label-text">{{ tr("启用该目标") }}</span>
             </label>
@@ -958,12 +958,12 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
               <legend class="fieldset-legend"><label :for="`${formFieldId}-target-ca`">{{ tr("自定义 CA 文件（可选，PEM/DER）") }}</label></legend>
               <input :id="`${formFieldId}-target-ca`" v-model="targetDraft.tls.caFile" type="text" class="input input-bordered w-full" :placeholder="tr(&quot;留空使用系统根证书&quot;)" />
             </fieldset>
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="control-row grid items-end gap-4 sm:grid-cols-2">
               <fieldset class="fieldset w-full">
                 <legend class="fieldset-legend"><label :for="`${formFieldId}-target-tls-name`">{{ tr("TLS 服务器名（可选）") }}</label></legend>
                 <input :id="`${formFieldId}-target-tls-name`" v-model="targetDraft.tls.serverName" type="text" class="input input-bordered w-full" />
               </fieldset>
-              <label class="label cursor-pointer justify-start gap-2 self-end pb-3">
+              <label class="label min-h-10 cursor-pointer justify-start gap-2">
                 <input v-model="targetDraft.tls.verify" type="checkbox" class="toggle toggle-sm" />
                 <span class="label-text">{{ tr("校验证书") }}</span>
               </label>

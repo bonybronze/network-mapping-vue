@@ -178,7 +178,7 @@ useResourceEvents(() => `/api/scanner/${props.scanner.scanner_id}/diagnostic-job
 
       <div class="space-y-2">
         <h4 class="font-medium text-sm">{{ tr("错误记录") }}</h4>
-        <form class="flex flex-wrap items-end gap-2" @submit.prevent="filterErrors">
+        <form class="control-row flex flex-wrap items-end gap-2" @submit.prevent="filterErrors">
           <fieldset class="fieldset min-w-0 w-full sm:w-auto"><legend class="fieldset-legend"><label :for="`${formFieldId}-1`" class="opacity-70">{{ tr("级别") }}</label></legend><select :id="`${formFieldId}-1`" v-model="level" class="select select-bordered select-sm w-full"><option value="">{{ tr("全部") }}</option><option value="ERROR">{{ tr("错误") }}</option><option value="WARN">{{ tr("警告") }}</option></select></fieldset>
           <fieldset class="fieldset min-w-0 w-full sm:w-auto flex-1 min-w-40"><legend class="fieldset-legend"><label :for="`${formFieldId}-2`" class="opacity-70">{{ tr("错误码") }}</label></legend><input :id="`${formFieldId}-2`" v-model="errorCode" maxlength="128" class="input input-bordered input-sm w-full" :placeholder="tr(&quot;按错误码筛选&quot;)" /></fieldset>
           <button class="btn btn-sm" :disabled="loading" type="submit">{{ tr("查询") }}</button>

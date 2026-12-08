@@ -397,7 +397,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
 
           <!-- 域名资产 -->
           <section v-if="tab === 'assets'" class="card border border-base-300 bg-base-100 p-4 space-y-3">
-            <form class="flex flex-wrap items-end gap-2" @submit.prevent="search">
+            <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
               <label class="input input-bordered input-sm min-w-64 grow font-mono">
                 <Search class="size-4 opacity-50" />
                 <input v-model="filters.query" type="search" :aria-label="tr('域名资产查询')" :placeholder="tr('admin 或 domain.suffix = &quot;example.com&quot; AND confidence >= 60')" />
@@ -592,7 +592,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
           <section v-if="tab === 'config' && form" class="card border border-base-300 bg-base-100 p-4 space-y-4">
             <p v-if="!canManage" class="alert alert-info alert-soft text-sm">{{ tr('你可以查看该范围，但没有修改权限。') }}</p>
             <DomainScopeForm v-model="form" :resolvers="resolvers" :wordlists="wordlists" :readonly="!canManage" />
-            <div v-if="canManage" class="flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3">
+            <div v-if="canManage" class="control-row flex flex-wrap items-end gap-3 rounded-box border border-base-300 p-3">
               <fieldset class="fieldset">
                 <legend class="fieldset-legend"><label :for="`${fieldId}-wordlist-name`">{{ tr('上传爆破字典') }}</label></legend>
                 <input :id="`${fieldId}-wordlist-name`" v-model="wordlistName" class="input input-bordered input-sm w-56" maxlength="128" :placeholder="tr('字典名称（默认取文件名）')" />

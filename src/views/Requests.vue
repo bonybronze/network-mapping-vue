@@ -414,7 +414,7 @@ onMounted(loadAll)
 
     <div class="card border border-base-300 bg-base-100 shadow-sm">
       <div class="card-body gap-4 p-4">
-        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-8">
+        <div class="control-row grid items-end gap-3 md:grid-cols-2 xl:grid-cols-8">
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("时间范围") }}</label></legend>
             <select :id="`${formFieldId}-1`" v-model="filters.window" class="select select-bordered w-full" @change="ensureValidGranularity">
@@ -435,8 +435,8 @@ onMounted(loadAll)
               <option v-for="method in methodOptions" :key="method" :value="method">{{ method || tr("全部方法") }}</option>
             </select>
           </fieldset>
-          <input v-model.trim="filters.path" class="input input-bordered w-full self-end mb-1" :placeholder="tr(&quot;路径（模糊匹配）&quot;)" @keyup.enter="applyFilters" />
-          <input v-model.trim="filters.status" type="number" class="input input-bordered w-full self-end mb-1" :placeholder="tr(&quot;状态码&quot;)" @keyup.enter="applyFilters" />
+          <input v-model.trim="filters.path" class="input input-bordered w-full" :placeholder="tr(&quot;路径（模糊匹配）&quot;)" @keyup.enter="applyFilters" />
+          <input v-model.trim="filters.status" type="number" class="input input-bordered w-full" :placeholder="tr(&quot;状态码&quot;)" @keyup.enter="applyFilters" />
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-4`">{{ tr("错误类型") }}</label></legend>
             <select :id="`${formFieldId}-4`" v-model="filters.error_type" class="select select-bordered w-full">
@@ -444,9 +444,9 @@ onMounted(loadAll)
               <option v-for="(label, value) in errorTypeLabels" :key="value" :value="value">{{ label }}</option>
             </select>
           </fieldset>
-          <input v-model.trim="filters.reason_code" class="input input-bordered w-full self-end mb-1" :placeholder="tr(&quot;具体原因代码&quot;)" @keyup.enter="applyFilters" />
-          <input v-model.trim="filters.request_id" class="input input-bordered w-full self-end mb-1" :placeholder="tr(&quot;请求 ID (UUID)&quot;)" @keyup.enter="applyFilters" />
-          <label class="flex cursor-pointer items-center gap-2 self-end pb-3">
+          <input v-model.trim="filters.reason_code" class="input input-bordered w-full" :placeholder="tr(&quot;具体原因代码&quot;)" @keyup.enter="applyFilters" />
+          <input v-model.trim="filters.request_id" class="input input-bordered w-full" :placeholder="tr(&quot;请求 ID (UUID)&quot;)" @keyup.enter="applyFilters" />
+          <label class="flex min-h-10 cursor-pointer items-center gap-2">
             <input v-model="filters.only_errors" type="checkbox" class="checkbox checkbox-sm" />
             <span class="text-sm">{{ tr("仅看错误") }}</span>
           </label>

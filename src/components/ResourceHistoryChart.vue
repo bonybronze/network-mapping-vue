@@ -309,7 +309,7 @@ onMounted(loadHistory)
         <p class="mt-1 text-xs text-base-content/60">{{ tr("展示各时间桶内 CPU、内存、磁盘及（配置时）Swap 使用率的平均值，Tooltip 同时显示峰值。") }}</p>
       </div>
 
-      <div class="flex flex-wrap items-end justify-end gap-2">
+      <div class="control-row flex flex-wrap items-end justify-end gap-2">
         <fieldset class="fieldset min-w-0 w-36">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("时间范围") }}</label></legend>
           <select :id="`${formFieldId}-1`" v-model="range" class="select select-bordered select-sm w-full" :disabled="loading" @change="handleRangeChange">

@@ -169,7 +169,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
       <div v-if="isAdmin" class="card border border-base-300 bg-base-100 p-5">
         <h2 class="font-semibold">{{ tr("手动生成") }}</h2>
         <p class="mt-1 text-sm text-base-content/60">{{ tr("留空日期生成上一完整周期；指定日期生成该日期所在的完整周或月。生成后会通知已订阅的渠道，也可在详情页手动发送。") }}</p>
-        <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="generate">
+        <form class="control-row mt-4 flex flex-wrap items-end gap-3" @submit.prevent="generate">
           <fieldset class="fieldset min-w-0 w-full sm:w-auto"><legend class="fieldset-legend"><label :for="`${formFieldId}-1`" class="opacity-60">{{ tr("周期") }}</label></legend><select :id="`${formFieldId}-1`" v-model="generation.period_type" class="select select-bordered w-full"><option value="daily">{{ tr("日报") }}</option><option value="weekly">{{ tr("周报") }}</option><option value="monthly">{{ tr("月报") }}</option></select></fieldset>
           <fieldset class="fieldset min-w-0 w-full sm:w-auto"><legend class="fieldset-legend"><label :for="`${formFieldId}-2`" class="opacity-60">{{ tr("周期内日期（可选）") }}</label></legend><input :id="`${formFieldId}-2`" v-model="generation.date" type="date" class="input input-bordered w-full" /></fieldset>
           <button class="btn btn-neutral" :disabled="generating"><span v-if="generating" class="loading loading-spinner loading-xs" />{{ tr("生成报告") }}</button>
@@ -200,7 +200,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
         </div>
       </div>
       <div class="card border border-base-300 bg-base-100 p-5">
-        <div class="mb-4 flex items-center justify-between"><h2 class="font-semibold">{{ tr("历史报告") }}</h2><select v-model="filter" class="select select-bordered select-sm" :aria-label="tr(&quot;筛选报告类型&quot;)"><option value="">{{ tr("全部周期") }}</option><option value="daily">{{ tr("日报") }}</option><option value="weekly">{{ tr("周报") }}</option><option value="monthly">{{ tr("月报") }}</option></select></div>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 class="shrink-0 font-semibold">{{ tr("历史报告") }}</h2><select v-model="filter" class="select select-bordered select-sm w-auto max-w-full" :aria-label="tr(&quot;筛选报告类型&quot;)"><option value="">{{ tr("全部周期") }}</option><option value="daily">{{ tr("日报") }}</option><option value="weekly">{{ tr("周报") }}</option><option value="monthly">{{ tr("月报") }}</option></select></div>
         <div v-if="loading" class="grid min-h-48 place-items-center"><span class="loading loading-spinner loading-lg" /></div>
         <EmptyState v-else-if="error" type="error" :title="tr(&quot;列表加载失败&quot;)" :message="error" />
         <EmptyState v-else-if="!reports.length" :title="tr(&quot;暂无报告&quot;)" :message="isAdmin ? tr(&quot;生成上一周或上一月的报告，或启用自动报告计划。&quot;) : tr(&quot;订阅报告后，这里会显示对应周期的已归档报告。&quot;)" />

@@ -254,3 +254,9 @@ html[data-theme] .apexmaps {
     overflow-wrap: normal;
     word-break: normal;
 }
+
+/* In a labeled control row, align the visible inputs/buttons rather than the
+   fieldset's invisible block padding. Works with both flex and grid hosts. */
+.control-row > .fieldset {
+    padding-block: 0;
+}
