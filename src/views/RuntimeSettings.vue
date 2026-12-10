@@ -588,7 +588,7 @@ onMounted(loadAll)
           <template v-else-if="activeItem.key === 'automatic_target'">
             <router-link to="/task-generation" class="btn btn-outline btn-sm self-start">{{ tr('管理扫描器任务生成策略') }}</router-link>
             <section class="space-y-3 rounded-lg border border-base-300 p-4">
-              <p class="text-sm opacity-70">{{ tr('扫描器独立策略共用这些上限。每日任务和地址预算为 0 表示不限，非零值按 UTC 自然日累计；队列上限仍然生效。') }}</p>
+              <p class="text-sm opacity-70">{{ tr('扫描器独立策略共用这些上限。每日任务和地址预算为 0 表示不限，非零值按系统设置中的时区逐日累计；队列上限仍然生效。') }}</p>
               <div class="grid gap-3 md:grid-cols-3">
                 <fieldset class="fieldset"><label for="policy-scanner-daily-tasks" class="fieldset-legend">{{ tr('平台每日策略任务上限') }}</label><input id="policy-scanner-daily-tasks" v-model.number="settings.automatic_target.scanner_daily_task_limit" type="number" min="0" max="100000" class="input w-full" /></fieldset>
                 <fieldset class="fieldset"><label for="policy-scanner-daily-addresses" class="fieldset-legend">{{ tr('平台每日策略地址上限') }}</label><input id="policy-scanner-daily-addresses" v-model.number="settings.automatic_target.scanner_daily_address_limit" type="number" min="0" max="1073741824" class="input w-full" /></fieldset>

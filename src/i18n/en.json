@@ -5881,6 +5881,6 @@
   "目标网段和包含 ASN 至少填写一项。": "Enter at least one target network or included ASN.",
   "使用平台授权网段": "Use platform-authorized networks",
   "每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。": "One CIDR per line; optional. Enter target networks or included ASNs. ASN-only policies filter platform-authorized networks.",
-  "0 表示不限；非零预算按 UTC 自然日累计，该扫描器各地址族共用。": "0 means unlimited. Nonzero budgets are counted per UTC day and shared by both address families of this scanner.",
-  "扫描器独立策略共用这些上限。每日任务和地址预算为 0 表示不限，非零值按 UTC 自然日累计；队列上限仍然生效。": "Independent scanner policies share these limits. Daily task and address budgets of 0 are unlimited; nonzero values are counted per UTC day. The queue limit still applies."
+  "0 表示不限；非零预算按系统设置中的时区逐日累计，该扫描器各地址族共用。": "0 means unlimited. Nonzero budgets are counted per calendar day in the system time zone and shared by both address families of this scanner.",
+  "扫描器独立策略共用这些上限。每日任务和地址预算为 0 表示不限，非零值按系统设置中的时区逐日累计；队列上限仍然生效。": "Independent scanner policies share these limits. Daily task and address budgets of 0 are unlimited; nonzero values are counted per calendar day in the system time zone. The queue limit still applies."
 }
