@@ -4,7 +4,7 @@ export const generationDefaults = {
   cidrs: [], excluded_cidrs: [], asns: [], excluded_asns: [], locations: [], excluded_locations: [],
   strategy: 'smart_refresh', scan_profile: 'port_only', ports: '80,443', priority: 0,
   ipv4_task_prefix: 24, ipv6_task_prefix: 120, pending_low_watermark: 2, pending_high_watermark: 5,
-  interval_seconds: 30, daily_task_limit: 100, daily_address_limit: 25600,
+  interval_seconds: 30, daily_task_limit: 0, daily_address_limit: 0,
   repeat_after_seconds: 604800, failure_backoff_seconds: 300, change_refresh_seconds: 3600,
   max_data_age_days: 120,
 }
@@ -40,7 +40,7 @@ export function generationPayload(form) {
     }))
     if (document[key].some(l => !/^[A-Z]{2}$/.test(l.country) || (l.region && !/^[A-Z0-9-]{1,8}$/.test(l.region)) || (l.city_id != null && (!Number.isInteger(l.city_id) || l.city_id < 1 || l.city_id > 4294967295)))) throw new Error(tr('请填写两位国家代码、有效行政区代码和城市 GeoNames ID。'))
   }
-  if (!document.cidrs.length) throw new Error(tr('请填写至少一个目标网段。'))
+  if (!document.cidrs.length && !document.asns.length) throw new Error(tr('目标网段和包含 ASN 至少填写一项。'))
   if (!form.name.trim()) throw new Error(tr('请填写策略名称。'))
   return { name: form.name.trim(), document, expected_revision: form.revision }
 }

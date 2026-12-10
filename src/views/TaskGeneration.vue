@@ -30,8 +30,8 @@ const numericFields = [
   { key: 'pending_low_watermark', label: '队列低水位', min: 0, max: 100, help: '待执行任务低于此值时补充队列，IPv4 与 IPv6 分别计数。' },
   { key: 'pending_high_watermark', label: '队列高水位', min: 1, max: 100, help: '每个地址族补充后的待执行任务上限。' },
   { key: 'interval_seconds', label: '生成检查间隔（秒）', min: 5, max: 86400 },
-  { key: 'daily_task_limit', label: '每日任务预算', min: 1, max: 10000, help: '按 UTC 自然日累计，该扫描器各地址族共用预算。' },
-  { key: 'daily_address_limit', label: '每日地址预算', min: 1, max: 16777216 },
+  { key: 'daily_task_limit', label: '每日任务预算', min: 0, max: 10000, help: '0 表示不限；非零预算按 UTC 自然日累计，该扫描器各地址族共用。' },
+  { key: 'daily_address_limit', label: '每日地址预算', min: 0, max: 16777216, help: '0 表示不限；非零预算按 UTC 自然日累计，该扫描器各地址族共用。' },
   { key: 'repeat_after_seconds', label: '正常刷新周期（秒）', min: 30, max: 315360000 },
   { key: 'change_refresh_seconds', label: '变化复查周期（秒）', min: 30, max: 86400 },
   { key: 'failure_backoff_seconds', label: '失败退避基数（秒）', min: 30, max: 86400 },
@@ -175,7 +175,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
           <details v-if="scanner.effective_policy" class="rounded-box border border-base-300 p-3 text-sm">
             <summary class="cursor-pointer break-words font-medium">{{ tr('当前生效条件') }} · {{ scanner.effective_policy.name }} · v{{ scanner.effective_policy.revision }}</summary>
             <div class="mt-3 grid min-w-0 gap-2 break-words sm:grid-cols-2">
-              <p>{{ tr('目标网段') }}：{{ scanner.effective_policy.document.cidrs.join(', ') }}</p>
+              <p>{{ tr('目标网段') }}：{{ scanner.effective_policy.document.cidrs.join(', ') || tr('使用平台授权网段') }}</p>
               <p>{{ tr('包含 ASN') }}：{{ scanner.effective_policy.document.asns.map(n => `AS${n}`).join(', ') || tr('不限制') }}</p>
               <p>{{ tr('包含地区') }}：{{ scanner.effective_policy.document.locations.map(l => [l.country, l.region, l.city_id].filter(Boolean).join(' / ')).join(', ') || tr('不限制') }}</p>
               <p>{{ tr('端口') }}：{{ scanner.effective_policy.document.ports }}</p>
@@ -206,7 +206,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
           <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="card-title">{{ editor.id ? tr('编辑策略') : tr('新建策略') }}</h2><button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="discardEditor">{{ tr('关闭编辑') }}</button></div>
           <fieldset class="fieldset"><label :for="`${fieldId}-name`" class="fieldset-legend">{{ tr('策略名称') }}</label><input :id="`${fieldId}-name`" v-model="editor.name" required maxlength="80" class="input w-full" :disabled="saving" /></fieldset>
           <div class="grid gap-4 md:grid-cols-2">
-            <fieldset class="fieldset"><label :for="`${fieldId}-cidrs`" class="fieldset-legend">{{ tr('目标网段') }}</label><textarea :id="`${fieldId}-cidrs`" v-model="editor.cidrsText" class="textarea min-h-28 w-full font-mono" placeholder="192.0.2.0/24" required :disabled="saving"></textarea><p class="text-xs opacity-60">{{ tr('每行一个 CIDR，最终范围与平台授权网段取交集。') }}</p></fieldset>
+            <fieldset class="fieldset"><label :for="`${fieldId}-cidrs`" class="fieldset-legend">{{ tr('目标网段') }}</label><textarea :id="`${fieldId}-cidrs`" v-model="editor.cidrsText" class="textarea min-h-28 w-full font-mono" placeholder="192.0.2.0/24" :disabled="saving"></textarea><p class="text-xs opacity-60">{{ tr('每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。') }}</p></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-excluded`" class="fieldset-legend">{{ tr('排除网段') }}</label><textarea :id="`${fieldId}-excluded`" v-model="editor.excludedText" class="textarea min-h-28 w-full font-mono" :disabled="saving"></textarea></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-asns`" class="fieldset-legend"><HelpTooltip :content="tr('使用所选数据源的 ASN 归属。多个值以逗号或空白分隔，留空不限制。')">{{ tr('包含 ASN') }}</HelpTooltip></label><input :id="`${fieldId}-asns`" v-model="editor.asnsText" class="input w-full" placeholder="AS64512, AS64513" :disabled="saving" /></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-excluded-asns`" class="fieldset-legend">{{ tr('排除 ASN') }}</label><input :id="`${fieldId}-excluded-asns`" v-model="editor.excludedAsnsText" class="input w-full" :disabled="saving" /></fieldset>

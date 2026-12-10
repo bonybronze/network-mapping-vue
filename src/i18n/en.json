@@ -5877,5 +5877,10 @@
   "平台策略队列上限": "Platform policy queue limit",
   "扫描器独立策略共用这些上限，按 UTC 自然日累计。全局任务池的水位单独配置。": "Independent scanner policies share these limits, counted per UTC day. The global task pool has separate watermarks.",
   "当前生效条件": "Currently effective conditions",
-  "不限制": "Unrestricted"
+  "不限制": "Unrestricted",
+  "目标网段和包含 ASN 至少填写一项。": "Enter at least one target network or included ASN.",
+  "使用平台授权网段": "Use platform-authorized networks",
+  "每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。": "One CIDR per line; optional. Enter target networks or included ASNs. ASN-only policies filter platform-authorized networks.",
+  "0 表示不限；非零预算按 UTC 自然日累计，该扫描器各地址族共用。": "0 means unlimited. Nonzero budgets are counted per UTC day and shared by both address families of this scanner.",
+  "扫描器独立策略共用这些上限。每日任务和地址预算为 0 表示不限，非零值按 UTC 自然日累计；队列上限仍然生效。": "Independent scanner policies share these limits. Daily task and address budgets of 0 are unlimited; nonzero values are counted per UTC day. The queue limit still applies."
 }
