@@ -73,6 +73,7 @@ const defaults = {
   scanner_health: scannerHealthDefaults,
   scan_routing: { enabled: true, preference_seconds: 15, candidate_limit: 64, feedback_max_age_hours: 168 },
   automatic_target: {
+    scanner_daily_task_limit: 1000, scanner_daily_address_limit: 1048576, scanner_max_pending_tasks: 1000,
     search_generation: {
       enabled: false, stale_after_days: 7, cooldown_minutes: 1440,
       max_pending_tasks: 100, per_user_hourly_limit: 20,
@@ -585,6 +586,15 @@ onMounted(loadAll)
             </section>
           </template>
           <template v-else-if="activeItem.key === 'automatic_target'">
+            <router-link to="/task-generation" class="btn btn-outline btn-sm self-start">{{ tr('管理扫描器任务生成策略') }}</router-link>
+            <section class="space-y-3 rounded-lg border border-base-300 p-4">
+              <p class="text-sm opacity-70">{{ tr('扫描器独立策略共用这些上限，按 UTC 自然日累计。全局任务池的水位单独配置。') }}</p>
+              <div class="grid gap-3 md:grid-cols-3">
+                <fieldset class="fieldset"><label for="policy-scanner-daily-tasks" class="fieldset-legend">{{ tr('平台每日策略任务上限') }}</label><input id="policy-scanner-daily-tasks" v-model.number="settings.automatic_target.scanner_daily_task_limit" type="number" min="1" max="100000" class="input w-full" /></fieldset>
+                <fieldset class="fieldset"><label for="policy-scanner-daily-addresses" class="fieldset-legend">{{ tr('平台每日策略地址上限') }}</label><input id="policy-scanner-daily-addresses" v-model.number="settings.automatic_target.scanner_daily_address_limit" type="number" min="1" max="1073741824" class="input w-full" /></fieldset>
+                <fieldset class="fieldset"><label for="policy-scanner-max-pending" class="fieldset-legend">{{ tr('平台策略队列上限') }}</label><input id="policy-scanner-max-pending" v-model.number="settings.automatic_target.scanner_max_pending_tasks" type="number" min="1" max="10000" class="input w-full" /></fieldset>
+              </div>
+            </section>
             <div class="alert alert-warning alert-soft text-sm" role="status">{{ tr("自动扫描会创建实际任务。只允许填写已获得明确授权的网段；启用前请复核范围、端口和优先级。") }}</div>
             <section class="space-y-3 rounded-lg border border-base-300 p-4">
               <div>

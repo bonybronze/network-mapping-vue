@@ -345,6 +345,7 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
           <div class="card bg-base-100 card-border border-base-300 p-4">
             <h3 class="font-semibold mb-3">{{ tr("扫描器管理") }}</h3>
             <div class="grid gap-3">
+              <router-link :to="{ name: 'scanner-generation', params: { id: scannerId } }" class="btn btn-outline">{{ tr('任务生成策略') }}</router-link>
               <router-link :to="{ name: 'scanner-configuration', params: { id: scannerId } }" class="btn btn-outline"> {{ tr("扫描配置") }} </router-link>
               <input v-model="editForm.name" class="input input-bordered w-full" :placeholder="tr(&quot;名称&quot;)" :disabled="actionLoading" />
               <input v-model="editForm.location" class="input input-bordered w-full" :placeholder="tr(&quot;位置&quot;)" :disabled="actionLoading" />
