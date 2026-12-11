@@ -30,6 +30,7 @@ nav:
   - 文档首页: README.md
   - 更新日志: CHANGELOG.md
   - 功能指南: FEATURES.md
+  - 任务生成策略: TASK_GENERATION.md
   - 前端维护: maintenance-guide.md
   - 语言切换与文档维护: LOCALIZATION.md
   - 外观主题: theme-guide.md

@@ -240,7 +240,7 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
           </svg>
         </label>
 
-        <div class="px-4">{{ navbarTitle }}</div>
+        <div class="min-w-0 flex-1 truncate px-1 text-sm sm:px-4 sm:text-base" :title="navbarTitle">{{ navbarTitle }}</div>
 
         <div class="ml-auto mr-2.5 flex items-center gap-2">
           <NotificationBell v-if="unrestricted" />

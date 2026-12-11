@@ -28,6 +28,7 @@ const route = useRoute()
 const router = useRouter()
 const taskId = computed(() => String(route.params.taskid || ''))
 const task = ref(null)
+const scannerGeneration = computed(() => task.value?.generation_metadata?.task_generation)
 const automaticDomain = computed(() => task.value?.generation_metadata?.automatic_domain)
 const loading = ref(false)
 const errorMessage = ref('')
@@ -450,6 +451,11 @@ onBeforeUnmount(() => {
       <span>{{ projectionNotice }}</span>
     </div>
     <p class="text-sm opacity-70 mb-4 break-words"><span v-if="task.task_source === 'search'" class="badge badge-info badge-soft badge-sm mr-2">{{ tr("搜索生成") }}</span>{{ tr("备注：") }}{{ taskRemark }}</p>
+    <div v-if="scannerGeneration" class="mb-4 space-y-1 rounded-box border border-base-300 p-3 text-sm">
+      <p>{{ tr('扫描器策略生成') }} · {{ tr('策略版本') }} v{{ scannerGeneration.policy_revision }}</p>
+      <router-link :to="{ name: 'scanner-generation', params: { id: scannerGeneration.scanner_id } }" class="link">{{ tr('查看扫描器生成设置') }}</router-link>
+      <p class="break-all text-xs opacity-60">{{ tr('数据快照') }}：{{ scannerGeneration.snapshot }}</p>
+    </div>
     <p v-if="automaticDomain?.rule" class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span>{{ automaticDomain.rule.source === 'inventory' ? tr('域名自动发现 · 自动枚举') : tr('域名自动发现 · 根域 {0}', [automaticDomain.rule.root]) }}</span>
       <router-link v-if="automaticDomain.dns_task_id" :to="'/task/' + automaticDomain.dns_task_id" class="link link-neutral">{{ tr('源 DNS 任务') }}</router-link>
