@@ -77,7 +77,19 @@ async function discardEditor() {
 async function edit(policy = null, copy = false) {
   if (editor.value && !await discardEditor()) return
   advanced.value = false
-  editor.value = generationForm(policy, defaults.value)
+  let formDefaults = defaults.value
+  if (!policy) {
+    try {
+      const response = await http.get('/api/config/scan')
+      const ports = response.data?.data?.defaultScanPorts
+      if (typeof ports !== 'string' || !ports.trim()) throw new Error('missing default ports')
+      formDefaults = { ...defaults.value, ports: ports.trim().replace(/\s*([,-])\s*/g, '$1') }
+    } catch {
+      notify('warning', tr('无法读取扫描默认设置'), tr('请检查并手动填写目标端口。'))
+      formDefaults = { ...defaults.value, ports: '' }
+    }
+  }
+  editor.value = generationForm(policy, formDefaults)
   if (copy) { editor.value.id = null; editor.value.revision = 0; editor.value.name = `${editor.value.name} ${tr('副本')}`.slice(0, 80) }
   editorSaved.value = copy ? '' : JSON.stringify(editor.value)
 }
@@ -231,7 +243,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
           </div>
           <div class="grid gap-4 md:grid-cols-3">
             <fieldset class="fieldset"><label :for="`${fieldId}-strategy`" class="fieldset-legend">{{ tr('生成算法') }}</label><select :id="`${fieldId}-strategy`" v-model="editor.document.strategy" class="select w-full" :disabled="saving"><option value="smart_refresh">{{ tr('智能刷新') }}</option><option value="sequential_subnet">{{ tr('顺序覆盖') }}</option></select></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-profile`" class="fieldset-legend">{{ tr('扫描配置') }}</label><select :id="`${fieldId}-profile`" v-model="editor.document.scan_profile" class="select w-full" :disabled="saving"><option value="port_only">{{ tr('端口发现') }}</option><option value="service_inventory">{{ tr('服务盘点') }}</option></select></fieldset>
+            <fieldset class="fieldset"><label :for="`${fieldId}-profile`" class="fieldset-legend">{{ tr('扫描配置') }}</label><select :id="`${fieldId}-profile`" v-model="editor.document.scan_profile" class="select w-full" :disabled="saving"><option value="port_only">{{ tr('仅端口') }}</option><option value="service_inventory">{{ tr('服务识别') }}</option></select></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-ports`" class="fieldset-legend">{{ tr('端口') }}</label><input :id="`${fieldId}-ports`" v-model="editor.document.ports" class="input w-full" required :disabled="saving" /></fieldset>
           </div>
           <div class="flex justify-end border-t border-base-300 pt-3 mt-3"><button type="button" class="btn btn-ghost btn-sm" :aria-expanded="advanced" @click="advanced = !advanced">{{ tr('高级设置') }} <span aria-hidden="true">{{ advanced ? '−' : '+' }}</span></button></div>
