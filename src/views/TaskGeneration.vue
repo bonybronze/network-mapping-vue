@@ -266,7 +266,15 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
           </Transition>
           <p class="text-sm opacity-60">{{ tr('预览不会创建任务、推进游标或占用预算。保存新版本不会自动修改现有绑定。') }}</p>
           <div v-if="previewError" class="alert alert-error break-words" role="alert">{{ previewError }}</div>
-          <div v-if="preview" class="space-y-2 rounded-box border border-base-300 p-4 text-sm"><p class="font-semibold">{{ tr('匹配地址：{0}；任务：{1}；网段：{2}', [preview.total_addresses, preview.total_tasks, preview.block_count]) }}</p><p v-if="preview.total_tasks === '0'" class="text-warning">{{ tr('无匹配目标，请检查授权范围与筛选条件。') }}</p><p class="break-all opacity-60">{{ tr('数据快照') }}：{{ preview.snapshot }}</p><ul class="list-inside list-disc font-mono"><li v-for="sample in preview.samples" :key="sample">{{ sample }}</li></ul></div>
+          <div v-if="preview" class="space-y-2 rounded-box border border-base-300 p-4 text-sm">
+            <p class="break-words font-semibold">{{ tr('完整匹配结果：{0} 个地址；{1} 个任务；{2} 个网段', [preview.total_addresses, preview.total_tasks, preview.block_count]) }}</p>
+            <p v-if="preview.total_tasks === '0'" class="text-warning">{{ tr('无匹配目标，请检查授权范围与筛选条件。') }}</p>
+            <p class="break-all opacity-60">{{ tr('数据快照') }}：{{ preview.snapshot }}</p>
+            <template v-if="preview.samples?.length">
+              <p class="opacity-70">{{ tr('下方仅展示 {0} 个任务目标样例（最多 10 个），完整匹配总量见上方统计。', [preview.samples.length]) }}</p>
+              <ul class="list-inside list-disc break-all font-mono"><li v-for="sample in preview.samples" :key="sample">{{ sample }}</li></ul>
+            </template>
+          </div>
           <div class="flex flex-wrap items-center justify-end gap-3"><button type="button" class="btn btn-outline" :disabled="saving || previewing" @click="previewPolicy"><span v-if="previewing" class="loading loading-spinner loading-xs"></span>{{ tr('预览匹配范围') }}</button><button type="button" class="btn btn-ghost" :disabled="saving" @click="discardEditor">{{ tr('取消') }}</button><button type="submit" class="btn btn-neutral" :disabled="saving || !editorDirty">{{ tr('保存新版本') }}</button><button v-if="editingPolicy?.bindings" type="button" class="btn btn-secondary" :disabled="saving || !editorDirty" @click="savePolicy(true)">{{ tr('保存并应用到绑定扫描器') }}</button></div>
         </div>
       </form>

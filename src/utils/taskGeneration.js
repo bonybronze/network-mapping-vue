@@ -6,7 +6,7 @@ export const generationDefaults = {
   ipv4_task_prefix: 24, ipv6_task_prefix: 120, pending_low_watermark: 2, pending_high_watermark: 5,
   interval_seconds: 30, daily_task_limit: 0, daily_address_limit: 0,
   repeat_after_seconds: 604800, failure_backoff_seconds: 300, change_refresh_seconds: 3600,
-  max_data_age_days: 120,
+  max_data_age_days: 240,
 }
 
 export function generationForm(policy = null, defaults = generationDefaults) {
