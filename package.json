@@ -38,7 +38,7 @@
     "test:i18n": "node --test src/i18n/*.test.js",
     "test:domain-scopes": "node --test src/utils/domainScope.test.js src/components/DomainQuickDiscovery.test.js",
     "test:resource-events": "node --test src/utils/resourceEvents.test.js src/utils/historyUpdates.test.js",
-    "test:generation": "node --test src/utils/taskGeneration.test.js"
+    "test:generation": "node --test src/utils/taskGeneration.test.js src/views/TaskGeneration.test.js"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

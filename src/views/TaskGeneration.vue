@@ -41,7 +41,7 @@ const numericFields = [
   { key: 'priority', label: '任务优先级', min: 0, max: 4 },
 ]
 const locationGroups = [{ key: 'locations', label: '包含地区' }, { key: 'excluded_locations', label: '排除地区' }]
-let disposed = false, loadVersion = 0, previewVersion = 0
+let disposed = false, loadVersion = 0, previewVersion = 0, editorOpenVersion = 0
 function notify(type, title, description = '') { alerts.value.unshift({ id: crypto.randomUUID(), type, title, description, timeout: type === 'error' ? 12000 : 7000 }) }
 function dataOf(response) { if (response.data?.success !== true) throw new Error(tr('任务生成服务响应无效')); return response.data.data }
 function errorText(error) { return error.response?.data?.message || error.message || tr('操作失败，请稍后重试') }
@@ -70,12 +70,28 @@ async function load({ silent = false } = {}) {
 }
 
 async function discardEditor() {
-  if (editorDirty.value && !await confirmDialog.value.ask({ message: tr('放弃尚未保存的策略修改？'), confirmText: tr('放弃修改'), danger: true })) return false
+  if (saving.value) return false
+  const version = ++editorOpenVersion
+  if (editorDirty.value) {
+    const choice = await confirmDialog.value.ask({
+      title: tr('未保存的修改'),
+      message: tr('当前页面有未保存的修改。是否保存后离开？'),
+      confirmText: tr('保存后离开'),
+      discardText: tr('放弃修改并离开'),
+      cancelText: tr('继续编辑'),
+    })
+    if (disposed || version !== editorOpenVersion) return false
+    if (choice === true) {
+      if (!await savePolicy()) return false
+    } else if (choice !== 'discard') return false
+  }
+  if (disposed || version !== editorOpenVersion) return false
   editor.value = null; preview.value = null; previewError.value = ''; previewVersion++
   return true
 }
 async function edit(policy = null, copy = false) {
-  if (editor.value && !await discardEditor()) return
+  if (saving.value || (editor.value && !await discardEditor())) return
+  const version = ++editorOpenVersion
   advanced.value = false
   let formDefaults = defaults.value
   if (!policy) {
@@ -85,10 +101,12 @@ async function edit(policy = null, copy = false) {
       if (typeof ports !== 'string' || !ports.trim()) throw new Error('missing default ports')
       formDefaults = { ...defaults.value, ports: ports.trim().replace(/\s*([,-])\s*/g, '$1') }
     } catch {
+      if (disposed || version !== editorOpenVersion) return
       notify('warning', tr('无法读取扫描默认设置'), tr('请检查并手动填写目标端口。'))
       formDefaults = { ...defaults.value, ports: '' }
     }
   }
+  if (disposed || version !== editorOpenVersion) return
   editor.value = generationForm(policy, formDefaults)
   if (copy) { editor.value.id = null; editor.value.revision = 0; editor.value.name = `${editor.value.name} ${tr('副本')}`.slice(0, 80) }
   editorSaved.value = copy ? '' : JSON.stringify(editor.value)
@@ -163,8 +181,8 @@ watch(() => binding.value?.policy_id, (id, previous) => {
   if (id && previous !== undefined && id !== previous) binding.value.policy_revision = policies.value.find(p => p.id === id)?.revision || null
 })
 watch(editor, () => { previewVersion++; previewing.value = false; preview.value = null; previewError.value = '' }, { deep: true })
-watch(scannerId, () => { editor.value = null; binding.value = null; load() }, { immediate: true })
-onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
+watch(scannerId, () => { editorOpenVersion++; editor.value = null; binding.value = null; load() }, { immediate: true })
+onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++; editorOpenVersion++ })
 </script>
 
 <template>

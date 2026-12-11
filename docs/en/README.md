@@ -3,6 +3,7 @@
 This is the English entry point for the web component. The first translated pages cover deployment and language support. Advanced topics currently remain in Chinese and are linked explicitly below.
 
 - [Deployment and verification](DEPLOYMENT.md)
+- [Task generation policies](TASK_GENERATION.md)
 - [Language selection and documentation maintenance](LOCALIZATION.md)
 - [Complete Chinese documentation](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/README.md)
 - [Change log (Chinese)](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/CHANGELOG.md)
