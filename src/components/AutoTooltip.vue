@@ -4,7 +4,7 @@ import { Check, Copy } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 
 // Auto-positioning, interactive tooltip styled with daisyUI tokens. Teleported to
-// the nearest dialog (or <body>) and mounted while open, so it stays in the
+// the nearest dialog or modal (or <body>) and mounted while open, so it stays in the
 // native dialog top layer and never contributes to page scroll
 // height and is never clipped by overflow containers. Picks the side with room
 // (prefers bottom, then top / right / left), clamps to the viewport, draws an
@@ -118,7 +118,7 @@ function scheduleHide() {
 function show() {
   if (props.disabled) return
   cancelHide()
-  teleportTarget.value = trigger.value?.closest('dialog') || 'body'
+  teleportTarget.value = trigger.value?.closest('dialog, .modal') || 'body'
   hovered.value = true
   updatePosition()
   addListeners()

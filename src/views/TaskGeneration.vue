@@ -19,6 +19,8 @@ const policies = ref([]), defaults = ref(structuredClone(generationDefaults)), s
 const binding = ref(null), bindingSaved = ref(''), bindingRevision = ref(0)
 const editor = ref(null), editorSaved = ref(''), preview = ref(null), previewing = ref(false), previewError = ref('')
 const confirmDialog = ref(null), alerts = ref([])
+const advanced = ref(false)
+const policyDropdown = ref(null)
 const bindingDirty = computed(() => binding.value && JSON.stringify(binding.value) !== bindingSaved.value)
 const editorDirty = computed(() => editor.value && JSON.stringify(editor.value) !== editorSaved.value)
 const dirty = computed(() => bindingDirty.value || editorDirty.value)
@@ -74,6 +76,7 @@ async function discardEditor() {
 }
 async function edit(policy = null, copy = false) {
   if (editor.value && !await discardEditor()) return
+  advanced.value = false
   editor.value = generationForm(policy, defaults.value)
   if (copy) { editor.value.id = null; editor.value.revision = 0; editor.value.name = `${editor.value.name} ${tr('副本')}`.slice(0, 80) }
   editorSaved.value = copy ? '' : JSON.stringify(editor.value)
@@ -96,6 +99,11 @@ async function savePolicy(apply = false) {
     return true
   } catch (error) { notify('error', tr('保存失败'), errorText(error)); return false }
   finally { saving.value = false }
+}
+
+function choosePolicy(id) {
+  binding.value.policy_id = id
+  policyDropdown.value.open = false
 }
 
 async function saveBinding() {
@@ -148,7 +156,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-7xl min-w-0 space-y-6 p-4 md:p-6">
+  <div class="page-shell space-y-6">
     <ConfirmDialog ref="confirmDialog" />
     <AppAlert v-for="alert in alerts" :key="alert.id" v-bind="alert" @close="alerts = alerts.filter(a => a.id !== alert.id)" />
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -164,8 +172,17 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
           <h2 class="card-title">{{ tr('扫描器任务生成') }}</h2>
           <div class="control-row flex flex-wrap items-end gap-3">
             <fieldset class="fieldset min-w-48"><label :for="`${fieldId}-mode`" class="fieldset-legend">{{ tr('生成模式') }}</label><select :id="`${fieldId}-mode`" v-model="binding.mode" class="select w-full" :disabled="saving"><option value="global">{{ tr('使用全局自动任务池') }}</option><option value="custom">{{ tr('使用指定生成策略') }}</option><option value="disabled">{{ tr('关闭自动任务') }}</option></select></fieldset>
-            <fieldset v-if="binding.mode === 'custom'" class="fieldset min-w-0 basis-56 flex-1"><label :for="`${fieldId}-policy`" class="fieldset-legend">{{ tr('绑定策略') }}</label><select :id="`${fieldId}-policy`" v-model="binding.policy_id" class="select min-w-0 max-w-full w-full appearance-none truncate" :title="selectedPolicy?.name" :disabled="saving"><option :value="null">{{ tr('请选择生成策略') }}</option><option v-for="policy in policies" :key="policy.id" :value="policy.id">{{ policy.name }} · v{{ policy.revision }}</option></select></fieldset>
-            <button class="btn btn-primary" :disabled="saving || !bindingDirty" @click="saveBinding">{{ tr('保存扫描器设置') }}</button>
+            <fieldset v-if="binding.mode === 'custom'" class="fieldset min-w-0 basis-56 flex-1">
+              <span :id="`${fieldId}-policy-label`" class="fieldset-legend">{{ tr('绑定策略') }}</span>
+              <details ref="policyDropdown" class="dropdown w-full" @keydown.esc="policyDropdown.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (policyDropdown.open = false)">
+                <summary class="select select-bordered w-full min-w-0" :aria-labelledby="`${fieldId}-policy-label`" :aria-disabled="saving" @click="saving && $event.preventDefault()"><span class="block min-w-0 truncate" :title="selectedPolicy?.name">{{ selectedPolicy ? `${selectedPolicy.name} · v${selectedPolicy.revision}` : tr('请选择生成策略') }}</span></summary>
+                <ul class="dropdown-content menu z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+                  <li><button type="button" :disabled="saving" @click="choosePolicy(null)">{{ tr('请选择生成策略') }}</button></li>
+                  <li v-for="policy in policies" :key="policy.id"><button type="button" class="break-all" :class="{ 'menu-active': policy.id === binding.policy_id }" :disabled="saving" @click="choosePolicy(policy.id)">{{ policy.name }} · v{{ policy.revision }}</button></li>
+                </ul>
+              </details>
+            </fieldset>
+            <button class="btn btn-neutral" :disabled="saving || !bindingDirty" @click="saveBinding">{{ tr('保存扫描器设置') }}</button>
           </div>
           <template v-if="binding.mode === 'custom'">
             <div class="flex flex-wrap items-center gap-3 text-sm"><span>{{ tr('绑定版本') }}：v{{ binding.policy_revision || '—' }}</span><button v-if="selectedPolicy && selectedPolicy.revision !== binding.policy_revision" class="btn btn-outline btn-sm" :disabled="saving" @click="binding.policy_revision = selectedPolicy.revision">{{ tr('使用最新版本') }}</button><span class="opacity-60">{{ tr('策略保存新版本后，当前绑定保持原版本，直到显式应用。') }}</span></div>
@@ -189,7 +206,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
       </section>
 
       <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body gap-4">
-        <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="card-title">{{ tr('策略库') }}</h2><button class="btn btn-primary btn-sm" :disabled="saving" @click="edit()">{{ tr('新建策略') }}</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="card-title">{{ tr('策略库') }}</h2><button class="btn btn-neutral btn-sm" :disabled="saving" @click="edit()">{{ tr('新建策略') }}</button></div>
         <p class="text-sm opacity-70">{{ tr('ASN 与地理条件仅筛选平台授权网段。多 ASN 取并集，ASN 与地区取交集，排除条件优先。') }}</p>
         <EmptyState v-if="!policies.length" :title="tr('暂无生成策略')" :message="tr('创建策略后，可在扫描器详情中绑定并启用。')" />
         <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -201,9 +218,10 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
         </div>
       </div></section>
 
-      <form v-if="editor" class="card border border-base-300 bg-base-100 shadow-sm" @submit.prevent="savePolicy()">
-        <div class="card-body gap-5">
-          <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="card-title">{{ editor.id ? tr('编辑策略') : tr('新建策略') }}</h2><button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="discardEditor">{{ tr('关闭编辑') }}</button></div>
+      <div v-if="editor" class="modal modal-open" role="dialog" aria-modal="true" :aria-label="editor.id ? tr('编辑策略') : tr('新建策略')">
+      <form class="modal-box w-11/12 max-w-4xl max-h-[85vh] overflow-y-auto" @submit.prevent="savePolicy()" @invalid.capture="advanced = true">
+        <div class="flex flex-col gap-5">
+          <h2 class="card-title">{{ editor.id ? tr('编辑策略') : tr('新建策略') }}</h2>
           <fieldset class="fieldset"><label :for="`${fieldId}-name`" class="fieldset-legend">{{ tr('策略名称') }}</label><input :id="`${fieldId}-name`" v-model="editor.name" required maxlength="80" class="input w-full" :disabled="saving" /></fieldset>
           <div class="grid gap-4 md:grid-cols-2">
             <fieldset class="fieldset"><label :for="`${fieldId}-cidrs`" class="fieldset-legend">{{ tr('目标网段') }}</label><textarea :id="`${fieldId}-cidrs`" v-model="editor.cidrsText" class="textarea min-h-28 w-full font-mono" placeholder="192.0.2.0/24" :disabled="saving"></textarea><p class="text-xs opacity-60">{{ tr('每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。') }}</p></fieldset>
@@ -211,6 +229,14 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
             <fieldset class="fieldset"><label :for="`${fieldId}-asns`" class="fieldset-legend"><HelpTooltip :content="tr('使用所选数据源的 ASN 归属。多个值以逗号或空白分隔，留空不限制。')">{{ tr('包含 ASN') }}</HelpTooltip></label><input :id="`${fieldId}-asns`" v-model="editor.asnsText" class="input w-full" placeholder="AS64512, AS64513" :disabled="saving" /></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-excluded-asns`" class="fieldset-legend">{{ tr('排除 ASN') }}</label><input :id="`${fieldId}-excluded-asns`" v-model="editor.excludedAsnsText" class="input w-full" :disabled="saving" /></fieldset>
           </div>
+          <div class="grid gap-4 md:grid-cols-3">
+            <fieldset class="fieldset"><label :for="`${fieldId}-strategy`" class="fieldset-legend">{{ tr('生成算法') }}</label><select :id="`${fieldId}-strategy`" v-model="editor.document.strategy" class="select w-full" :disabled="saving"><option value="smart_refresh">{{ tr('智能刷新') }}</option><option value="sequential_subnet">{{ tr('顺序覆盖') }}</option></select></fieldset>
+            <fieldset class="fieldset"><label :for="`${fieldId}-profile`" class="fieldset-legend">{{ tr('扫描配置') }}</label><select :id="`${fieldId}-profile`" v-model="editor.document.scan_profile" class="select w-full" :disabled="saving"><option value="port_only">{{ tr('端口发现') }}</option><option value="service_inventory">{{ tr('服务盘点') }}</option></select></fieldset>
+            <fieldset class="fieldset"><label :for="`${fieldId}-ports`" class="fieldset-legend">{{ tr('端口') }}</label><input :id="`${fieldId}-ports`" v-model="editor.document.ports" class="input w-full" required :disabled="saving" /></fieldset>
+          </div>
+          <div class="flex justify-end border-t border-base-300 pt-3 mt-3"><button type="button" class="btn btn-ghost btn-sm" :aria-expanded="advanced" @click="advanced = !advanced">{{ tr('高级设置') }} <span aria-hidden="true">{{ advanced ? '−' : '+' }}</span></button></div>
+          <Transition name="advanced">
+            <div v-show="advanced" class="advanced-content space-y-4">
           <section v-for="group in locationGroups" :key="group.key" class="space-y-3 rounded-box border border-base-300 p-4">
             <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold">{{ tr(group.label) }}</h3><button type="button" class="btn btn-outline btn-sm" :disabled="saving || editor.document[group.key].length >= 64" @click="editor.document[group.key].push({ country: '', region: null, city_id: null })">{{ tr('添加地理条件') }}</button></div>
             <p class="text-sm opacity-60">{{ tr('同一行的条件取交集，不同行取并集。地理归属未知时不匹配包含条件。') }}</p>
@@ -221,22 +247,27 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++ })
               <button type="button" class="btn btn-ghost text-error" :disabled="saving" @click="editor.document[group.key].splice(index, 1)">{{ tr('移除') }}</button>
             </div>
           </section>
-          <div class="grid gap-4 md:grid-cols-3">
-            <fieldset class="fieldset"><label :for="`${fieldId}-strategy`" class="fieldset-legend">{{ tr('生成算法') }}</label><select :id="`${fieldId}-strategy`" v-model="editor.document.strategy" class="select w-full" :disabled="saving"><option value="smart_refresh">{{ tr('智能刷新') }}</option><option value="sequential_subnet">{{ tr('顺序覆盖') }}</option></select></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-profile`" class="fieldset-legend">{{ tr('扫描配置') }}</label><select :id="`${fieldId}-profile`" v-model="editor.document.scan_profile" class="select w-full" :disabled="saving"><option value="port_only">{{ tr('端口发现') }}</option><option value="service_inventory">{{ tr('服务盘点') }}</option></select></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-ports`" class="fieldset-legend">{{ tr('端口') }}</label><input :id="`${fieldId}-ports`" v-model="editor.document.ports" class="input w-full" required :disabled="saving" /></fieldset>
-          </div>
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <fieldset v-for="field in numericFields" :key="field.key" class="fieldset min-w-0"><label :for="`${fieldId}-${field.key}`" class="fieldset-legend"><HelpTooltip v-if="field.help" :content="tr(field.help)">{{ tr(field.label) }}</HelpTooltip><span v-else>{{ tr(field.label) }}</span></label><input :id="`${fieldId}-${field.key}`" v-model.number="editor.document[field.key]" type="number" :min="field.min" :max="field.max" step="1" required class="input w-full" :disabled="saving" /></fieldset>
           </div>
-          <div class="flex flex-wrap items-center gap-3"><button type="button" class="btn btn-outline" :disabled="saving || previewing" @click="previewPolicy"><span v-if="previewing" class="loading loading-spinner loading-xs"></span>{{ tr('预览匹配范围') }}</button><button type="submit" class="btn btn-primary" :disabled="saving || !editorDirty">{{ tr('保存新版本') }}</button><button v-if="editingPolicy?.bindings" type="button" class="btn btn-secondary" :disabled="saving || !editorDirty" @click="savePolicy(true)">{{ tr('保存并应用到绑定扫描器') }}</button></div>
+            </div>
+          </Transition>
           <p class="text-sm opacity-60">{{ tr('预览不会创建任务、推进游标或占用预算。保存新版本不会自动修改现有绑定。') }}</p>
           <div v-if="previewError" class="alert alert-error break-words" role="alert">{{ previewError }}</div>
           <div v-if="preview" class="space-y-2 rounded-box border border-base-300 p-4 text-sm"><p class="font-semibold">{{ tr('匹配地址：{0}；任务：{1}；网段：{2}', [preview.total_addresses, preview.total_tasks, preview.block_count]) }}</p><p v-if="preview.total_tasks === '0'" class="text-warning">{{ tr('无匹配目标，请检查授权范围与筛选条件。') }}</p><p class="break-all opacity-60">{{ tr('数据快照') }}：{{ preview.snapshot }}</p><ul class="list-inside list-disc font-mono"><li v-for="sample in preview.samples" :key="sample">{{ sample }}</li></ul></div>
+          <div class="flex flex-wrap items-center justify-end gap-3"><button type="button" class="btn btn-outline" :disabled="saving || previewing" @click="previewPolicy"><span v-if="previewing" class="loading loading-spinner loading-xs"></span>{{ tr('预览匹配范围') }}</button><button type="button" class="btn btn-ghost" :disabled="saving" @click="discardEditor">{{ tr('取消') }}</button><button type="submit" class="btn btn-neutral" :disabled="saving || !editorDirty">{{ tr('保存新版本') }}</button><button v-if="editingPolicy?.bindings" type="button" class="btn btn-secondary" :disabled="saving || !editorDirty" @click="savePolicy(true)">{{ tr('保存并应用到绑定扫描器') }}</button></div>
         </div>
       </form>
+      </div>
 
       <section v-if="scanner?.runs?.length" class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body"><h2 class="card-title">{{ tr('最近生成记录') }}</h2><div class="overflow-x-auto"><table class="table table-sm"><thead><tr><th>{{ tr('时间') }}</th><th>{{ tr('地址族') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('生成任务') }}</th><th>{{ tr('地址数') }}</th><th>{{ tr('跳过重复') }}</th></tr></thead><tbody><tr v-for="run in scanner.runs" :key="run.id"><td class="whitespace-nowrap">{{ formatDateTime(run.created_at) }}</td><td>{{ run.address_family }}</td><td>{{ generationStatus(run.status) }}</td><td>{{ run.generated }}</td><td>{{ run.addresses }}</td><td>{{ run.skipped_recent }}</td></tr></tbody></table></div></div></section>
     </template>
   </div>
 </template>
+
+<style scoped>
+.advanced-content { display: grid; grid-template-rows: 1fr; }
+.advanced-enter-active, .advanced-leave-active { transition: opacity 220ms ease, transform 220ms ease; }
+.advanced-enter-from, .advanced-leave-to { opacity: 0; transform: translateY(-0.5rem); }
+@media (prefers-reduced-motion: reduce) { .advanced-enter-active, .advanced-leave-active { transition: none; } }
+</style>
