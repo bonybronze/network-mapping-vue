@@ -1,4 +1,5 @@
 <script setup>
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -109,6 +110,7 @@ const defaults = {
 defaults.monitor = normalizeMonitor(defaults.monitor)
 
 const alerts = ref([])
+const pendingGroups = ref(0)
 const activeTab = ref('requests')
 const loading = reactive(Object.fromEntries(namespaces.map(({ key }) => [key, false])))
 const saving = reactive(Object.fromEntries(namespaces.map(({ key }) => [key, false])))
@@ -433,6 +435,7 @@ async function saveNamespace(namespace) {
 }
 
 async function saveAllChanges() {
+  if (pendingGroups.value) return false
   for (const { key } of namespaces) {
     if (isDirty(key)) {
       if (['monitor', 'scanner_health'].includes(key)) { requestSave(key); return false }
@@ -664,11 +667,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticAuthorized">{{ tr("授权 IPv4 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" class="textarea textarea-bordered font-mono min-h-28" placeholder="198.51.100.0/24"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" kind="ip" family="ipv4" :disabled="navigationDisabled" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticExcluded">{{ tr("排除 IPv4 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" class="textarea textarea-bordered font-mono min-h-28" placeholder="198.51.100.128/25"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" kind="ip" family="ipv4" :disabled="navigationDisabled" />
                   </fieldset>
                 </div>
               </section>
@@ -698,11 +701,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Authorized">{{ tr("授权 IPv6 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" class="textarea textarea-bordered font-mono min-h-28" placeholder="2001:db8::/32"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" kind="ip" family="ipv6" :disabled="navigationDisabled" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Excluded">{{ tr("排除 IPv6 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" class="textarea textarea-bordered font-mono min-h-28" placeholder="2001:db8:1::/48"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" kind="ip" family="ipv6" :disabled="navigationDisabled" />
                   </fieldset>
                 </div>
               </section>
@@ -715,7 +718,7 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-settings-automatic-target-common-ports">{{ tr("常用端口") }}</label></legend>
-                  <input id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" type="text" class="input input-bordered" placeholder="80,443,8080" />
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" kind="port" :disabled="navigationDisabled" />
                   <p class="label whitespace-normal opacity-60">{{ tr("以逗号分隔，可使用范围，例如 8000-8100。") }}</p>
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
@@ -785,7 +788,7 @@ onMounted(loadAll)
           <template v-else-if="activeItem.key === 'dns_follow_up'">
             <fieldset class="fieldset rounded-lg border border-base-300 p-4">
               <legend class="fieldset-legend"><label for="dns-excluded-domains">{{ tr("DNS 域名排除（每行一条）") }}</label></legend>
-              <textarea id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" class="textarea textarea-bordered min-h-28 w-full font-mono" placeholder="example.com&#10;*.private.example.org"></textarea>
+              <GroupValueInput @pending="pendingGroups += $event" input-id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" kind="domain" :maximum="256" :disabled="navigationDisabled" />
               <p class="text-xs opacity-60">{{ tr("最多 256 条；普通域名精确排除，*.example.com 排除所有层级子域但不包含根域。适用于搜索、手工及 OpenAPI DNS 任务，与下方解析后扫描开关独立。已排队目标会被阻止，运行中任务在心跳时收到取消指令。") }}</p>
             </fieldset>
             <div class="alert alert-warning alert-soft text-sm" role="status">{{ tr("此策略允许 DNS 解析结果创建端口扫描任务。必须将范围限制在已授权的 CIDR 内，排除项优先。") }}</div>
@@ -813,11 +816,11 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsAuthorized">{{ tr("授权 CIDR") }}</label></legend>
-                  <textarea id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" class="textarea textarea-bordered font-mono min-h-28"></textarea>
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" :maximum="256" kind="ip" :disabled="navigationDisabled" />
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsExcluded">{{ tr("排除 CIDR") }}</label></legend>
-                  <textarea id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" class="textarea textarea-bordered font-mono min-h-28"></textarea>
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" :maximum="256" kind="ip" :disabled="navigationDisabled" />
                 </fieldset>
               </div>
             </section>
@@ -876,7 +879,7 @@ onMounted(loadAll)
             </div>
             <fieldset class="fieldset">
               <legend class="fieldset-legend"><label for="domain-runtime-shared">{{ tr('共享基础设施排除表（追加）') }}</label></legend>
-              <textarea id="domain-runtime-shared" v-model="cidrText.domainShared" class="textarea textarea-bordered min-h-28 w-full font-mono" placeholder="cdn.example.net&#10;mail.provider.org"></textarea>
+              <GroupValueInput @pending="pendingGroups += $event" input-id="domain-runtime-shared" v-model="cidrText.domainShared" :maximum="1000" kind="domain" :disabled="navigationDisabled" />
               <p class="label">{{ tr('每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。') }}</p>
             </fieldset>
             <p v-if="validationError('domain_discovery')" class="text-sm text-error" role="alert">{{ validationError('domain_discovery') }}</p>
@@ -971,7 +974,7 @@ onMounted(loadAll)
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-ghost btn-sm rounded-lg" :disabled="loading[activeItem.key] || navigationDisabled" @click="loadNamespace(activeItem.key)">{{ tr("重新加载") }}</button>
-            <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="!isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
+            <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
               <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
             </button>
           </div>

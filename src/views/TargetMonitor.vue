@@ -1,5 +1,5 @@
 <script setup>
-import { DEFAULT_SCAN_PORTS } from '@/utils/scanDefaults'
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
@@ -22,6 +22,7 @@ const rules = ref([]), alerts = ref([]), recipients = ref([])
 const monitorUserEnabled = ref(false), isAdmin = ref(false)
 const loading = ref(false), loadFailed = ref(false), busy = ref(false)
 const activeTab = ref('rules')
+const pendingGroups = ref(0)
 const editor = ref(null), form = ref(ruleForm()), savedForm = ref('')
 const confirmDialog = ref(null)
 const historyDialog = ref(null), historyRule = ref(null), activeRun = ref(null)
@@ -98,7 +99,14 @@ async function loadRecipients() {
   } catch { recipients.value = [] }
 }
 
+let otherTargets = ''
+function switchTargets() {
+  const previous = form.value.targets_text
+  form.value.targets_text = otherTargets
+  otherTargets = previous
+}
 function openEditor(rule) {
+  otherTargets = ''
   form.value = ruleForm(rule)
   customHours.value = Math.min(720, Math.max(1, Math.round((form.value.interval_seconds || 86400) / 3600)))
   savedForm.value = JSON.stringify(form.value)
@@ -111,7 +119,7 @@ async function closeEditor(force = false) {
   savedForm.value = ''
 }
 async function saveRule() {
-  if (busy.value) return false
+  if (pendingGroups.value || busy.value) return false
   const problem = validateRule(form.value)
   if (problem) { notify('warning', tr("请检查监控规则"), problem); return false }
   busy.value = true
@@ -374,21 +382,21 @@ onBeforeUnmount(() => { disposed = true; ++rulesVersion; ++runsVersion; ++change
       </div>
     </section>
     <dialog ref="editor" class="modal" @cancel.prevent="closeEditor()">
-      <form class="modal-box space-y-5" @submit.prevent="saveRule">
+      <form :key="savedForm" class="modal-box space-y-5" @submit.prevent="saveRule">
         <h2 class="text-lg font-semibold">{{ form.id ? tr("编辑监控规则") : tr("添加监控规则") }}</h2>
         <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-name`">{{ tr("规则名称") }}</label></legend><input :id="`${formFieldId}-name`" v-model="form.name" class="input input-bordered w-full" maxlength="80" required autocomplete="off" :placeholder="tr(&quot;例如：核心网段监控&quot;)" /></fieldset>
-        <fieldset><legend class="mb-2 text-sm">{{ tr("目标类型") }}</legend><div class="flex flex-wrap gap-4"><label class="flex items-center gap-2 text-sm"><input v-model="form.target_type" :name="`${formFieldId}-target-type`" type="radio" value="ip" class="radio radio-sm" />{{ tr("IP / CIDR") }}</label><label class="flex items-center gap-2 text-sm"><input v-model="form.target_type" :name="`${formFieldId}-target-type`" type="radio" value="domain" class="radio radio-sm" />{{ tr("域名") }}</label></div></fieldset>
-        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-targets`">{{ tr("监控目标（每行一个或逗号分隔，最多 64 个）") }}</label></legend><textarea :id="`${formFieldId}-targets`" v-model="form.targets_text" class="textarea textarea-bordered w-full" rows="4" required :placeholder="form.target_type === 'domain' ? 'example.com' : '192.0.2.0/24'" /></fieldset>
+        <fieldset><legend class="mb-2 text-sm">{{ tr("目标类型") }}</legend><div class="flex flex-wrap gap-4"><label class="flex items-center gap-2 text-sm"><input v-model="form.target_type" :name="`${formFieldId}-target-type`" type="radio" value="ip" @change="switchTargets" class="radio radio-sm" />{{ tr("IP / CIDR") }}</label><label class="flex items-center gap-2 text-sm"><input v-model="form.target_type" :name="`${formFieldId}-target-type`" type="radio" value="domain" @change="switchTargets" class="radio radio-sm" />{{ tr("域名") }}</label></div></fieldset>
+        <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-targets`">{{ tr("监控目标（每行一个或逗号分隔，最多 64 个）") }}</label></legend><GroupValueInput @pending="pendingGroups += $event" :key="form.target_type" :input-id="`${formFieldId}-targets`" v-model="form.targets_text" :kind="form.target_type" :maximum="64" :disabled="busy" /></fieldset>
         <template v-if="form.target_type === 'ip'">
-          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-ports`">{{ tr("端口表达式") }}</label></legend><input :id="`${formFieldId}-ports`" v-model="form.ports" class="input input-bordered w-full" autocomplete="off" :placeholder="DEFAULT_SCAN_PORTS" /></fieldset>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-ports`">{{ tr("端口表达式") }}</label></legend><GroupValueInput @pending="pendingGroups += $event" :input-id="`${formFieldId}-ports`" v-model="form.ports" kind="port" :disabled="busy" /></fieldset>
           <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-profile`">{{ tr("扫描模式") }}</label></legend><select :id="`${formFieldId}-profile`" v-model="form.scan_profile" class="select select-bordered w-full"><option v-for="profile in monitorProfiles" :key="profile.value" :value="profile.value">{{ profile.label }}</option></select></fieldset>
         </template>
         <p v-else class="text-xs opacity-60">{{ tr("域名规则固定使用“仅 DNS”模式，监控解析地址集合的变化。") }}</p>
         <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-interval`">{{ tr("监控周期") }}</label></legend><select :id="`${formFieldId}-interval`" v-model="intervalSelection" class="select select-bordered w-full"><option v-for="preset in intervalPresets" :key="preset.value" :value="String(preset.value)">{{ preset.label }}</option><option value="custom">{{ tr("自定义") }}</option></select></fieldset>
         <fieldset v-if="intervalSelection === 'custom'" class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-custom-hours`">{{ tr("自定义周期（小时，1–720）") }}</label></legend><input :id="`${formFieldId}-custom-hours`" v-model.number="customHours" type="number" min="1" max="720" class="input input-bordered w-full" /></fieldset>
-        <fieldset v-if="isAdmin"><legend class="mb-2 text-sm">{{ tr("站内通知收件人") }}</legend><p class="mb-2 text-xs opacity-60">{{ tr("不选择时仅通知规则创建者。") }}</p><label v-for="user in recipients" :key="user.id" class="mb-2 flex items-center gap-2 text-sm"><input v-model="form.recipient_ids" :value="user.id" type="checkbox" class="checkbox checkbox-sm" />{{ user.username }}</label></fieldset>
+        <fieldset v-if="isAdmin"><legend class="mb-2 text-sm">{{ tr("站内通知收件人") }}</legend><p class="mb-2 text-xs opacity-60">{{ tr("不选择时仅通知规则创建者。") }}</p><GroupValueInput @pending="pendingGroups += $event" v-model="form.recipient_ids" kind="user" :users="recipients" :disabled="busy" /></fieldset>
         <label class="flex items-center gap-2 text-sm"><input v-model="form.enabled" type="checkbox" class="toggle toggle-neutral" />{{ tr("启用规则") }}</label>
-        <div class="modal-action"><button type="button" class="btn btn-sm" :disabled="busy" @click="closeEditor()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="busy">{{ busy ? tr("正在保存…") : tr("保存规则") }}</button></div>
+        <div class="modal-action"><button type="button" class="btn btn-sm" :disabled="busy" @click="closeEditor()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="busy || pendingGroups > 0">{{ busy ? tr("正在保存…") : tr("保存规则") }}</button></div>
       </form>
     </dialog>
     <dialog ref="historyDialog" class="modal" @cancel.prevent="closeHistory">

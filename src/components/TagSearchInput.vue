@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
 const props = defineProps({
+  inputId: String,
   items: { type: Array, default: () => [] },
   search: { type: String, default: '' },
   placeholder: { type: String, required: true },
@@ -11,7 +12,7 @@ const props = defineProps({
   maxlength: { type: Number, default: 80 },
 })
 const emit = defineEmits(['update:search', 'remove', 'enter', 'focus', 'blur'])
-const id = useId()
+const id = props.inputId || useId()
 const open = ref(false)
 const root = ref(null), searchInput = ref(null)
 let pointerDown = false
