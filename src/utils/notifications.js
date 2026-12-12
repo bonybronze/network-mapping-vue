@@ -66,8 +66,8 @@ export function defaultNotificationPrefs() {
   }
 }
 export function validateNotificationPrefs(prefs) {
-  if (!Number.isInteger(prefs.inboxRetentionDays) || prefs.inboxRetentionDays < 7 || prefs.inboxRetentionDays > 365) return tr("站内通知保留天数须在 7 至 365 之间。")
-  if (!Number.isInteger(prefs.inboxMaxPerUser) || prefs.inboxMaxPerUser < 100 || prefs.inboxMaxPerUser > 10000) return tr("每用户站内通知上限须在 100 至 10000 之间。")
+  if (!Number.isInteger(prefs.inboxRetentionDays) || prefs.inboxRetentionDays < 7 || prefs.inboxRetentionDays > 3650) return tr("站内通知保留天数须在 7 至 3650 之间。")
+  if (!Number.isInteger(prefs.inboxMaxPerUser) || prefs.inboxMaxPerUser < 100 || prefs.inboxMaxPerUser > 1000000) return tr("每用户站内通知上限须在 100 至 1000000 之间。")
   return ''
 }
 export function eventLabel(value) {

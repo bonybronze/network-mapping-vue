@@ -26,16 +26,24 @@ const namespaces = [
   { key: 'dns_resolvers', get title() { return tr("DNS 解析服务器") }, get description() { return tr("维护创建域名扫描任务时可选择的常用 DNS 解析服务器。") } },
   { key: 'domain_discovery', get title() { return tr('域名发现全局限额') }, get description() { return tr('管理发现范围的全局并发、任务上限与共享基础设施排除表。') } },
   { key: 'discovery_evidence_limits', get title() { return tr('发现与证据上限') }, get description() { return tr('管理域名发现容量和技术证据摘录大小。') } },
+  { key: 'platform_capacity', get title() { return tr('平台业务容量') }, get description() { return tr('管理账号配置组、用户组成员和通知渠道的数量上限。') } },
   { key: 'statistics_cache', get title() { return tr("统计缓存") }, get description() { return tr("配置统计分组上限、缓存容量和有效期，查看实例状态。") } },
   { key: 'report_mail', get title() { return tr("报告邮件") }, get description() { return tr("配置报告详情地址、远程趋势图片和扫描器展示数量。") } },
   { key: 'analytics_snapshot', get title() { return tr("分析模式与快照") }, get description() { return tr("选择分析数据的读取模式与后台快照处理间隔。") } },
 ]
 
 const namespaceGroups = [
+  { get title() { return tr('平台管理') }, keys: ['platform_capacity'] },
   { get title() { return tr("日志与监控") }, keys: ['requests', 'monitor', 'scanner_health'] },
   { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'domain_discovery', 'discovery_evidence_limits'] },
   { get title() { return tr("数据分析") }, keys: ['analytics_snapshot', 'statistics_cache', 'report_mail'] },
 ].map((group) => ({ ...group, items: group.keys.map((key) => namespaces.find((item) => item.key === key)) }))
+
+const capacityFields = [
+  { key: 'groups_per_account', initial: 500, get label() { return tr('每账号配置组上限') } },
+  { key: 'members_per_group', initial: 2000, get label() { return tr('每组指定用户上限') } },
+  { key: 'notification_channels', initial: 32, get label() { return tr('全平台通知渠道上限') } },
+]
 
 const limitFields = [
   { key: 'discovery_names', min: 1, max: 20000, initial: 10000, get label() { return tr('每次发现名称数') } },
@@ -104,6 +112,7 @@ const defaults = {
   dns_resolvers: { resolvers: [] },
   report_mail: { public_base_url: '', remote_images_enabled: false, image_lifetime_days: 365, scanner_row_limit: 20 },
   analytics_snapshot: { mode: 'realtime', interval_minutes: 30 },
+  platform_capacity: Object.fromEntries(capacityFields.map(({ key, initial }) => [key, initial])),
   statistics_cache: cacheDefaults,
 }
 
@@ -330,6 +339,12 @@ async function loadCatalogue() {
 }
 
 function validationError(namespace) {
+  if (namespace === 'platform_capacity') {
+    for (const { key, label } of capacityFields) {
+      const value = settings[namespace][key]
+      if (!Number.isInteger(value) || value < 0 || value > 4294967295) return tr('{0}必须是 {1}–{2} 的整数。', [label, 0, 4294967295])
+    }
+  }
   if (namespace === 'discovery_evidence_limits') {
     const limits = settings[namespace]
     for (const { key, label, min, max } of limitFields) {
@@ -897,6 +912,17 @@ onMounted(loadAll)
             <p class="text-xs opacity-60">{{ tr('新领取的发现作业和新处理的技术证据使用最新设置。') }}</p>
             <button type="button" class="btn btn-ghost btn-sm" @click="loadDraft('discovery_evidence_limits', defaults.discovery_evidence_limits)">{{ tr('载入默认值') }}</button>
           </section>
+          <section v-else-if="activeItem.key === 'platform_capacity'" class="space-y-3 rounded-lg border border-base-300 p-4">
+            <p class="text-sm opacity-70">{{ tr('0 表示该项不限。降低上限不会删除已有数据。用户组上限仅适用于指定成员，不影响所有用户模式。') }}</p>
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <fieldset v-for="field in capacityFields" :key="field.key" class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label :for="`capacity-${field.key}`">{{ field.label }}</label></legend>
+                <input :id="`capacity-${field.key}`" v-model.number="settings.platform_capacity[field.key]" type="number" min="0" max="4294967295" step="1" class="input input-bordered w-full" />
+                <p class="label">{{ tr('默认值 {0}', [field.initial]) }}</p>
+              </fieldset>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" @click="loadDraft('platform_capacity', defaults.platform_capacity)">{{ tr('载入默认值') }}</button>
+          </section>
           <StatisticsCachePanel v-else-if="activeItem.key === 'statistics_cache'" v-model="settings.statistics_cache" :revision="revisions.statistics_cache" :dirty="isDirty('statistics_cache')" @cleared="(data) => applyDocument('statistics_cache', data.document, data.revision)" />
           <template v-else-if="activeItem.key === 'report_mail'">
             <section class="space-y-3 rounded-lg border border-base-300 p-4">
@@ -980,7 +1006,7 @@ onMounted(loadAll)
           </div>
         </div>
 
-        <details v-if="(policyNamespace || ['discovery_evidence_limits', 'domain_discovery'].includes(activeItem.key)) && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
+        <details v-if="(policyNamespace || ['discovery_evidence_limits', 'domain_discovery', 'platform_capacity', 'statistics_cache'].includes(activeItem.key)) && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
           <summary class="collapse-title text-sm font-medium">{{ tr("配置历史") }}</summary>
           <div class="collapse-content">
             <div class="flex flex-wrap items-center justify-between gap-2">

@@ -9,12 +9,18 @@ const props = defineProps({ modelValue: { type: Array, default: () => [] }, user
 const emit = defineEmits(['update:modelValue'])
 const search = ref(''), items = ref([]), loading = ref(false), error = ref(''), offset = ref(0), hasMore = ref(false)
 const known = ref(new Map()), focused = ref(false), loaded = ref(false), resultQuery = ref('')
-const selectedItems = computed(() => props.modelValue.map(id => ({ value: id, label: known.value.get(id)?.username || `#${id}`, deleted: known.value.get(id)?.deleted })))
+const maximum = ref(null)
+const full = computed(() => maximum.value > 0 && props.modelValue.length >= maximum.value)
+const tagStart = ref(0)
+const tagLimit = 100
+watch(() => props.modelValue.length, length => {
+  if (tagStart.value >= length) tagStart.value = Math.floor(Math.max(0, length - 1) / tagLimit) * tagLimit
+})
+const selectedItems = computed(() => props.modelValue.slice(tagStart.value, tagStart.value + tagLimit).map(id => ({ value: id, label: known.value.get(id)?.username || `#${id}`, deleted: known.value.get(id)?.deleted })))
 function selectUser(user) {
-  if (props.disabled || modelFull() || props.modelValue.includes(user.id)) return
+  if (props.disabled || full.value || props.modelValue.includes(user.id)) return
   toggle(user, true)
 }
-function modelFull() { return props.modelValue.length >= 2000 }
 function selectFirst() {
   const user = items.value.find(item => !props.modelValue.includes(item.id))
   if (user && !loading.value && !error.value) selectUser(user)
@@ -45,6 +51,10 @@ function toggle(user, checked) {
 }
 function activate() {
   focused.value = true
+  // The server rechecks membership quotas on each save.
+  if (maximum.value === null) http.get('/api/config/runtime/platform_capacity').then(response => {
+    if (!disposed) maximum.value = response.data?.data?.document?.members_per_group ?? 0
+  }).catch(() => { if (!disposed) maximum.value = null })
   if (!loaded.value || resultQuery.value !== search.value.trim()) load(offset.value)
 }
 function suspend() { focused.value = false; clearTimeout(timer); controller?.abort(); sequence++; loading.value = false }
@@ -59,15 +69,22 @@ onBeforeUnmount(() => { disposed = true; sequence++; controller?.abort(); clearT
       <div v-else-if="loading" class="grid h-48 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>
       <div v-else class="h-48 space-y-1 overflow-y-auto">
         <p v-if="!items.length" class="p-3 text-sm opacity-60">{{ tr('没有符合条件的用户') }}</p>
-        <button v-for="user in items" :key="user.id" type="button" class="flex min-h-10 w-full items-center gap-3 rounded px-2 text-left hover:bg-base-200 disabled:opacity-50" :disabled="disabled || modelValue.includes(user.id) || modelFull()" @click="selectUser(user)">
+        <button v-for="user in items" :key="user.id" type="button" class="flex min-h-10 w-full items-center gap-3 rounded px-2 text-left hover:bg-base-200 disabled:opacity-50" :disabled="disabled || full || modelValue.includes(user.id)" @click="selectUser(user)">
           <span class="min-w-0 flex-1 truncate text-sm" :title="user.username">{{ user.username }}</span>
           <span v-if="modelValue.includes(user.id)" aria-hidden="true">✓</span>
           <span v-if="user.disabled || user.locked" class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap">{{ user.disabled ? tr('已禁用') : tr('登录锁定') }}</span>
         </button>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span>{{ tr('已选 {0} 个用户', [modelValue.length]) }}</span>
+        <span>{{ tr('已选 {0} 个用户', [modelValue.length]) }}<template v-if="maximum"> / {{ maximum }}</template></span>
         <div class="flex gap-2"><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || offset === 0" @click="load(Math.max(0, offset - 20))">{{ tr('上一页') }}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || !hasMore" @click="load(offset + 20)">{{ tr('下一页') }}</button></div>
       </div>
   </TagSearchInput>
+  <div v-if="modelValue.length > tagLimit" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+    <span>{{ tr('已选 {0} 个用户', [modelValue.length]) }} · {{ tagStart + 1 }}–{{ tagStart + selectedItems.length }}</span>
+    <div class="flex gap-2">
+      <button type="button" class="btn btn-ghost btn-xs" :disabled="disabled || !tagStart" @click="tagStart -= tagLimit">{{ tr('上一页') }}</button>
+      <button type="button" class="btn btn-ghost btn-xs" :disabled="disabled || tagStart + tagLimit >= modelValue.length" @click="tagStart += tagLimit">{{ tr('下一页') }}</button>
+    </div>
+  </div>
 </template>
