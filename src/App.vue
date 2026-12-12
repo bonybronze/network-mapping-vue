@@ -4,7 +4,7 @@ import { tr } from './i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Bell, BookOpenText, Radar } from '@lucide/vue'
+import { Bell, BookOpenText, Group, Radar } from '@lucide/vue'
 import http, { clearSessionToken } from './utils/http'
 import ReLoginModal from './components/ReLoginModal.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -670,7 +670,7 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
         <ul v-if="access && activeSettingsTab === 'user'" class="menu w-full grow">
           <li>
             <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr('组配置')" to="/user/groups">
-              <span class="my-1.5 inline-block size-4 text-center" aria-hidden="true">▦</span>
+              <Group class="my-1.5 inline-block size-4" aria-hidden="true" />
               <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr('组配置') }}</span>
             </router-link>
           </li>

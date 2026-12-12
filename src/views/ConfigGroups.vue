@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { tr } from '../i18n/index.js'
 import { formatDateTime } from '../i18n/time.js'
 import AppAlert from '../components/AppAlert.vue'
@@ -16,6 +16,7 @@ const fieldId = useId()
 const access = inject('access', ref(null))
 const isAdmin = computed(() => access.value?.role === 1)
 const kinds = computed(() => isAdmin.value ? [...groupKinds, 'user'] : groupKinds)
+const editorDialog = ref(null)
 const confirmDialog = ref(null), formRef = ref(null), selectorRef = ref(null), alerts = ref([])
 const items = ref([]), loading = ref(true), failed = ref(false), busy = ref(false), offset = ref(0), hasMore = ref(false)
 const search = ref(''), kind = ref(''), editor = ref(null), saved = ref(''), formError = ref('')
@@ -80,6 +81,11 @@ async function remove(group) {
   finally { busy.value = false }
 }
 useUnsavedChanges(dirty, save, confirmDialog)
+watch(editor, async value => {
+  await nextTick()
+  if (value && !editorDialog.value?.open) editorDialog.value?.showModal()
+  else if (!value && editorDialog.value?.open) editorDialog.value.close()
+})
 watch(previewKind, () => { selection.value = [] })
 watch(isAdmin, admin => {
   if (!admin) {
@@ -95,16 +101,17 @@ load()
 <template>
   <div class="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
     <header class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-2xl font-bold">{{ tr('组配置') }}</h1><p class="mt-1 text-sm opacity-60">{{ tr('保存常用配置集合，组随当前账号保存，可在支持的位置重复选择。') }}</p></div><button class="btn btn-neutral" :disabled="busy" @click="edit()">{{ tr('新建组') }}</button></header>
-    <section v-if="editor" class="card border border-base-300 bg-base-100 shadow-sm">
+    <dialog ref="editorDialog" class="modal" :aria-labelledby="`${fieldId}-title`" @cancel.prevent="closeEditor">
+      <section v-if="editor" class="modal-box w-[calc(100vw-2rem)] max-w-3xl p-0">
       <form ref="formRef" class="card-body gap-4" @submit.prevent="save">
-        <h2 class="card-title">{{ editor.id ? tr('编辑组') : tr('新建组') }}</h2>
+        <h2 :id="`${fieldId}-title`" class="card-title">{{ editor.id ? tr('编辑组') : tr('新建组') }}</h2>
         <div class="grid gap-4 md:grid-cols-2">
           <fieldset class="fieldset min-w-0"><label :for="`${fieldId}-name`" class="fieldset-legend">{{ tr('组名称') }}</label><input :id="`${fieldId}-name`" v-model="editor.name" class="input w-full" maxlength="80" required :disabled="busy" /></fieldset>
           <fieldset class="fieldset min-w-0"><label :for="`${fieldId}-kind`" class="fieldset-legend">{{ tr('组类型') }}</label><select :id="`${fieldId}-kind`" v-model="editor.kind" class="select w-full" :disabled="busy || Boolean(editor.id)"><option v-for="type in kinds" :key="type" :value="type">{{ groupKindLabel(type) }}</option></select><p v-if="editor.id" class="text-xs opacity-60">{{ tr('创建后不能修改组类型。') }}</p></fieldset>
         </div>
         <fieldset class="fieldset"><label :for="`${fieldId}-description`" class="fieldset-legend">{{ tr('说明') }}</label><textarea :id="`${fieldId}-description`" v-model="editor.description" class="textarea min-h-20 w-full" maxlength="500" :disabled="busy"></textarea></fieldset>
         <template v-if="editor.kind === 'user'">
-          <fieldset class="fieldset"><label :for="`${fieldId}-mode`" class="fieldset-legend"><HelpTooltip :content="tr('所有用户在使用时自动匹配，不保存成员名单；指定用户按用户 ID 保存。')">{{ tr('成员模式') }}</HelpTooltip></label><select :id="`${fieldId}-mode`" v-model="editor.user_mode" class="select w-full sm:max-w-sm" :disabled="busy"><option value="selected">{{ tr('指定用户') }}</option><option value="all">{{ tr('所有用户') }}</option></select></fieldset>
+          <fieldset class="fieldset"><legend class="fieldset-legend"><HelpTooltip :content="tr('所有用户在使用时自动匹配，不保存成员名单；指定用户按用户 ID 保存。')">{{ tr('成员模式') }}</HelpTooltip></legend><label class="flex cursor-pointer items-center gap-2"><input type="checkbox" class="checkbox" :checked="editor.user_mode === 'all'" :disabled="busy" @change="editor.user_mode = $event.target.checked ? 'all' : 'selected'" />{{ tr('所有用户') }}</label></fieldset>
           <p v-if="editor.user_mode === 'all'" class="rounded-box bg-base-200 p-4 text-sm">{{ tr('自动匹配所有未删除的平台用户，新用户无需加入组。系统账号除外；禁用和锁定状态由具体使用功能判断。') }}</p>
           <GroupUserPicker v-else v-model="editor.user_ids" :users="editor.users" :disabled="busy" />
           <p class="text-xs opacity-60">{{ tr('用户组是通用用户集合，不会授予成员任何权限。') }}</p>
@@ -121,7 +128,9 @@ load()
         <p v-if="formError" class="text-sm text-error" role="alert">{{ formError }}</p>
         <div class="flex flex-wrap gap-2"><button class="btn btn-neutral" type="submit" :disabled="busy"><span v-if="busy" class="loading loading-spinner loading-xs"></span>{{ tr('保存') }}</button><button class="btn btn-ghost" type="button" :disabled="busy" @click="closeEditor">{{ tr('关闭编辑') }}</button></div>
       </form>
-    </section>
+      </section>
+      <div class="modal-backdrop" @click="closeEditor"></div>
+    </dialog>
     <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body gap-4">
       <form class="flex flex-wrap items-center gap-3" @submit.prevent="load(0)">
         <label class="sr-only" :for="`${fieldId}-search`">{{ tr('搜索组名称') }}</label><input :id="`${fieldId}-search`" v-model="search" class="input w-full sm:w-64" type="search" maxlength="80" :placeholder="tr('搜索组名称')" />
