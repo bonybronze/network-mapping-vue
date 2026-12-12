@@ -4701,7 +4701,7 @@
   "已重新加载最新策略，请核对后再保存。": "The latest policy has been reloaded; review before saving again.",
   "策略加载失败": "Failed to load policy",
   "联测中": "Running",
-  "共 {0} 条": "{0} total",
+  "共 {0} 条": "{0} entries in total",
   "共 {0} 个数据源": "{0} sources",
   "暂无联测记录": "No federation runs yet",
   "搜索触发或手动联测后，记录将显示在这里。": "Runs triggered by search or started manually will appear here.",
@@ -6007,5 +6007,7 @@
   "登录白名单合并前最多允许 10000 条地址": "Login allowlists can contain at most 10,000 entries before merging",
   "登录白名单处理失败，请稍后重试": "Failed to process the login allowlist. Try again later",
   "服务端尚不支持登录 IP 组引用，请先升级服务端。": "The server does not support login IP group references yet. Upgrade the server first.",
-  "登录白名单组配置无效，后续登录将被拒绝；请调整或移除 IP 组后保存。": "The login allowlist group configuration is invalid. Future logins will be denied. Adjust or remove IP groups and save."
+  "登录白名单组配置无效，后续登录将被拒绝；请调整或移除 IP 组后保存。": "The login allowlist group configuration is invalid. Future logins will be denied. Adjust or remove IP groups and save.",
+  "{0}条": "{0} entries",
+  "聚焦搜索框后加载组。": "Focus the search box to load groups."
 }

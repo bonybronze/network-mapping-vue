@@ -8,17 +8,17 @@ const actions = source.slice(source.indexOf('function addEntries('), source.inde
 function setup(get = async () => ({ data: { items: [], has_more: false } })) {
   const props = { modelValue: '', groupIds: [], disabled: false, maximumEntries: 64, maximumGroups: 50, allowGroups: true }
   const context = vm.createContext({
-    props, ipBatch, ipValues, AbortController, known: { value: new Map() },
+    props, ipBatch, ipValues, AbortController, clearTimeout, timer: null, GROUP_OPTION_PREVIEW_LIMIT: 50, known: { value: new Map() },
     values: { get value() { return ipValues(props.modelValue) } },
     search: { value: '' }, batch: { get value() { return ipBatch(context.search.value) } },
     canSearch: { get value() { return props.allowGroups && context.search.value.trim().length <= 80 && (ipBatch(context.search.value)?.length || 0) <= 1 } },
     items: { value: [] }, loading: { value: false }, error: { value: '' }, entryError: { value: '' },
     selectedSearch: { value: { query: '', ids: [] } }, resultQuery: { value: '' }, offset: { value: 0 }, hasMore: { value: false },
-    disposed: false, sequence: 0, controller: null,
+    disposed: false, sequence: 0, controller: null, focused: { value: true }, loaded: { value: false },
     emit: (event, value) => { if (event === 'update:modelValue') props.modelValue = value; if (event === 'update:groupIds') props.groupIds = Array.from(value) },
     http: { get }, groupData: response => response.data, groupError: error => error.message, tr: text => text,
   })
-  vm.runInContext(`${actions}; this.actions = { addEntries, choose, remove, commitPending, enter, load }`, context)
+  vm.runInContext(`${actions}; this.actions = { addEntries, choose, remove, commitPending, enter, load, activate, suspend }`, context)
   return { props, context, ...context.actions }
 }
 test('single IP and CIDR entry, batch, canonical deduplication, invalid and limit handling', () => {
@@ -56,4 +56,21 @@ test('stale results cannot replace the current page or be selected and missing g
   state.context.search.value = 'different'; assert.equal(state.choose({ id: 'two' }), false)
   const failed = setup(async () => { throw new Error('unavailable') }); await failed.load()
   assert.equal(failed.addEntries(['::1']), true); assert.equal(failed.props.modelValue, '::1/128')
+})
+
+
+test('inactive pickers never query and focusing reuses the loaded page after blur', async () => {
+  let requests = 0
+  const state = setup(async () => { requests++; return { data: { items: [], has_more: false } } })
+  state.context.focused.value = false
+  await state.load()
+  assert.equal(requests, 0)
+  state.activate()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests, 1)
+  state.suspend()
+  await state.load()
+  assert.equal(requests, 1)
+  state.activate()
+  assert.equal(requests, 1)
 })

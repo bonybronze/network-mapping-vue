@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { groupForm, groupPayload, groupSummary, groupError } from './configGroups.js'
+import { groupForm, groupPayload, groupSummary, groupOptionSummary, groupError } from './configGroups.js'
 import { i18n } from '../i18n/index.js'
 
 i18n.global.locale.value = 'zh-CN'
@@ -46,4 +46,13 @@ test('empty content cannot become an unrestricted selection and port errors reac
   assert.match(groupSummary({ kind: 'user', user_mode: 'all' }), /所有用户/)
   assert.equal(groupSummary({ kind: 'asn', preview: [123, 456] }), 'AS123, AS456')
   assert.equal(groupError({ response: { data: { code: 'group_conflict' } } }), '组已被修改，请重新加载后再操作')
+})
+
+
+test('selection previews use all supplied values and explicitly mark partial previews', () => {
+  const preview = Array.from({ length: 8 }, (_, index) => `192.0.2.${index}/32`)
+  assert.equal(groupOptionSummary({ kind: 'ip', preview, item_count: 8 }), preview.join(', '))
+  assert.equal(groupOptionSummary({ kind: 'ip', preview, item_count: 2000 }), preview.join(', ') + ', …')
+  assert.equal(groupOptionSummary({ kind: 'asn', preview: [123, 456, 789, 1011], item_count: 4 }), 'AS123, AS456, AS789, AS1011')
+  assert.equal(groupOptionSummary({ kind: 'user', user_mode: 'all' }), groupSummary({ kind: 'user', user_mode: 'all' }))
 })

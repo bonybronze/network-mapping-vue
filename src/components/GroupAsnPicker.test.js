@@ -16,7 +16,7 @@ function setup(get = async () => ({ data: { items: [], has_more: false } })) {
     error: { value: '' }, entryError: { value: '' }, resultQuery: { value: '' },
     offset: { value: 0 }, hasMore: { value: false },
     selectedSearch: { value: { query: '', numbers: [] } },
-    sequence: 0, controller: null, disposed: false,
+    sequence: 0, controller: null, disposed: false, focused: { value: true }, loaded: { value: false },
     http: { get }, groupData: response => response.data, groupError: error => error.message,
     tr: text => text,
     emit: (event, value) => { events.push([event, value]); props.modelValue = value },

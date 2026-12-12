@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import TagSearchInput from './TagSearchInput.vue'
 import { tr } from '../i18n/index.js'
 import http from '../utils/http'
-import { groupData, groupError } from '../utils/configGroups'
+import { groupData, groupError, GROUP_SEARCH_DEBOUNCE_MS } from '../utils/configGroups'
 import { asnBatch, asnValues, canonicalAsn } from '../utils/asnGroups'
 
 const props = defineProps({ modelValue: { type: String, default: '' }, disabled: Boolean })
@@ -13,6 +13,7 @@ const selectedItems = computed(() => values.value.map(value => ({ value, label: 
 const search = ref(''), items = ref([]), loading = ref(false), error = ref(''), entryError = ref(''), resultQuery = ref('')
 const offset = ref(0), hasMore = ref(false)
 const selectedSearch = ref({ query: '', numbers: [] })
+const focused = ref(false), loaded = ref(false)
 const batch = computed(() => asnBatch(search.value))
 const canSearch = computed(() => search.value.trim().length <= 80 && (batch.value?.length || 0) <= 1)
 let sequence = 0, timer, controller, disposed = false
@@ -56,6 +57,8 @@ function commitPending() {
   return false
 }
 async function load(next = 0) {
+  if (!focused.value) return
+  loaded.value = false
   const query = search.value.trim(), version = ++sequence
   controller?.abort()
   controller = new AbortController()
@@ -66,24 +69,31 @@ async function load(next = 0) {
     const data = groupData(await http.get('/api/config-groups/asn-options', { params: { search: query, limit: 20, offset: next }, signal: controller.signal }))
     if (disposed || version !== sequence) return
     if (!Array.isArray(data.items) || data.items.some(item => !canonicalAsn(item.asn) || typeof item.name !== 'string')) throw new Error(tr('ASN 搜索服务响应无效'))
-    items.value = data.items; hasMore.value = Boolean(data.has_more); resultQuery.value = query
+    items.value = data.items; hasMore.value = Boolean(data.has_more); resultQuery.value = query; loaded.value = true
   } catch (e) { if (!disposed && version === sequence && e.code !== 'ERR_CANCELED') error.value = groupError(e) }
   finally { if (!disposed && version === sequence) loading.value = false }
 }
+function activate() {
+  focused.value = true
+  if (!loaded.value || resultQuery.value !== search.value.trim()) load(offset.value)
+}
+function suspend() {
+  focused.value = false; clearTimeout(timer); controller?.abort(); sequence++; loading.value = false
+}
 watch(search, () => {
+  loaded.value = false; offset.value = 0
   selectedSearch.value = { query: '', numbers: [] }
   clearTimeout(timer); controller?.abort(); sequence++; items.value = []; resultQuery.value = ''; error.value = ''; entryError.value = ''; hasMore.value = false
-  loading.value = Boolean(search.value.trim().length <= 80 && (batch.value?.length || 0) <= 1)
-  timer = setTimeout(() => load(0), 250)
+  loading.value = focused.value && Boolean(search.value.trim().length <= 80 && (batch.value?.length || 0) <= 1)
+  if (focused.value) timer = setTimeout(() => load(0), GROUP_SEARCH_DEBOUNCE_MS)
 })
 onBeforeUnmount(() => { disposed = true; sequence++; controller?.abort(); clearTimeout(timer) })
 defineExpose({ commitPending })
-load()
 </script>
 
 <template>
   <div class="min-w-0 space-y-2">
-    <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索 ASN 号码或 AS 名称')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" inline-options @remove="remove" @enter="selectFirst">
+    <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索 ASN 号码或 AS 名称')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" inline-options @remove="remove" @enter="selectFirst" @focus="activate" @blur="suspend">
       <p v-if="!search.trim()" class="p-2 text-xs font-medium">{{ tr('常用 ASN 推荐（点击添加）') }}</p>
       <button v-if="batch" type="button" class="flex min-h-10 w-full items-center rounded px-2 text-left text-sm hover:bg-base-200" :disabled="disabled" @click="add(batch)">{{ tr('添加 {0} 个 ASN 号码', [batch.length]) }}</button>
       <div v-if="canSearch" class="h-48 overflow-y-auto">

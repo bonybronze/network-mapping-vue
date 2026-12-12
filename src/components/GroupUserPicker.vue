@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import TagSearchInput from './TagSearchInput.vue'
 import { tr } from '../i18n/index.js'
 import http from '../utils/http'
-import { groupData, groupError } from '../utils/configGroups'
+import { groupData, groupError, GROUP_SEARCH_DEBOUNCE_MS } from '../utils/configGroups'
 
 const props = defineProps({ modelValue: { type: Array, default: () => [] }, users: { type: Array, default: () => [] }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const search = ref(''), items = ref([]), loading = ref(false), error = ref(''), offset = ref(0), hasMore = ref(false)
-const known = ref(new Map())
+const known = ref(new Map()), focused = ref(false), loaded = ref(false), resultQuery = ref('')
 const selectedItems = computed(() => props.modelValue.map(id => ({ value: id, label: known.value.get(id)?.username || `#${id}`, deleted: known.value.get(id)?.deleted })))
 function selectUser(user) {
   if (props.disabled || modelFull() || props.modelValue.includes(user.id)) return
@@ -19,20 +19,23 @@ function selectFirst() {
   const user = items.value.find(item => !props.modelValue.includes(item.id))
   if (user && !loading.value && !error.value) selectUser(user)
 }
-let sequence = 0, timer, disposed = false
+let sequence = 0, timer, controller, disposed = false
 watch(() => props.users, users => { for (const user of users) known.value.set(user.id, user) }, { immediate: true })
 async function load(next = 0) {
+  if (!focused.value) return
+  loaded.value = false
+  controller?.abort(); controller = new AbortController()
   const version = ++sequence
   loading.value = true; error.value = ''; items.value = []
   try {
-    const data = groupData(await http.get('/api/config-groups/user-options', { params: { search: search.value.trim(), limit: 20, offset: next } }))
+    const data = groupData(await http.get('/api/config-groups/user-options', { params: { search: search.value.trim(), limit: 20, offset: next }, signal: controller.signal }))
     if (disposed || version !== sequence) return
-    items.value = data.items; offset.value = next; hasMore.value = data.has_more
+    items.value = data.items; offset.value = next; hasMore.value = data.has_more; resultQuery.value = search.value.trim(); loaded.value = true
     for (const user of data.items) known.value.set(user.id, user)
     // Keep only this page and the current selection; no unbounded roster cache.
     const keep = new Set([...props.modelValue, ...data.items.map(user => user.id)])
     known.value = new Map([...known.value].filter(([key]) => keep.has(key)))
-  } catch (e) { if (!disposed && version === sequence) error.value = groupError(e) }
+  } catch (e) { if (!disposed && version === sequence && e.code !== 'ERR_CANCELED') error.value = groupError(e) }
   finally { if (!disposed && version === sequence) loading.value = false }
 }
 function toggle(user, checked) {
@@ -40,13 +43,17 @@ function toggle(user, checked) {
   known.value.set(user.id, user)
   emit('update:modelValue', checked ? [...new Set([...props.modelValue, user.id])] : props.modelValue.filter(id => id !== user.id))
 }
-watch(search, () => { clearTimeout(timer); sequence++; loading.value = true; items.value = []; timer = setTimeout(() => load(0), 250) })
-onBeforeUnmount(() => { disposed = true; sequence++; clearTimeout(timer) })
-load()
+function activate() {
+  focused.value = true
+  if (!loaded.value || resultQuery.value !== search.value.trim()) load(offset.value)
+}
+function suspend() { focused.value = false; clearTimeout(timer); controller?.abort(); sequence++; loading.value = false }
+watch(search, () => { clearTimeout(timer); controller?.abort(); sequence++; loaded.value = false; offset.value = 0; loading.value = focused.value; items.value = []; if (focused.value) timer = setTimeout(() => load(0), GROUP_SEARCH_DEBOUNCE_MS) })
+onBeforeUnmount(() => { disposed = true; sequence++; controller?.abort(); clearTimeout(timer) })
 </script>
 
 <template>
-  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" inline-options @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst">
+  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" inline-options @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst" @focus="activate" @blur="suspend">
     <template #tag="{ item }"><span v-if="item.deleted" class="text-error">{{ tr('已删除') }}</span></template>
       <p v-if="error" class="h-48 overflow-y-auto text-error text-sm" role="alert">{{ error }} <button type="button" class="btn btn-ghost btn-sm" @click="load(0)">{{ tr('重试') }}</button></p>
       <div v-else-if="loading" class="grid h-48 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>

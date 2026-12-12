@@ -2,6 +2,8 @@ import { tr } from '../i18n/index.js'
 
 export const groupKinds = ['ip', 'domain', 'asn', 'country', 'port']
 export const MAX_GROUP_SELECTION = 50
+export const GROUP_SEARCH_DEBOUNCE_MS = 600
+export const GROUP_OPTION_PREVIEW_LIMIT = 50
 export function groupKindLabel(kind) {
   return { ip: tr('IP 组'), domain: tr('域名组'), asn: tr('ASN 组'), country: tr('国家及地区组'), port: tr('端口组'), user: tr('用户组') }[kind] || kind
 }
@@ -36,6 +38,14 @@ export function groupSummary(group) {
   if (group.user_mode === 'all') return tr('所有用户（自动匹配）')
   if (group.kind === 'user') return tr('已指定 {0} 个用户', [group.item_count ?? group.user_ids?.length ?? 0])
   return (group.preview || group.values || []).slice(0, 3).map(value => group.kind === 'asn' ? `AS${value}` : String(value)).join(', ')
+}
+// Selection rows use all provided preview entries; a partial server preview is
+// explicit, while CSS applies the width-dependent visual truncation.
+export function groupOptionSummary(group) {
+  if (group.kind === 'user') return groupSummary(group)
+  const values = group.preview || group.values || []
+  const text = values.map(value => group.kind === 'asn' ? `AS${value}` : String(value)).join(', ')
+  return values.length < (group.item_count ?? values.length) ? `${text}${text ? ', ' : ''}…` : text
 }
 export function groupData(response) {
   if (response.data?.success !== true || !response.data.data) throw new Error(tr('组服务响应无效'))
