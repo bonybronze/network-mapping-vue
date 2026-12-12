@@ -93,7 +93,7 @@ defineExpose({ commitPending })
 
 <template>
   <div class="min-w-0 space-y-2">
-    <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索 ASN 号码或 AS 名称')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" inline-options @remove="remove" @enter="selectFirst" @focus="activate" @blur="suspend">
+    <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索 ASN 号码或 AS 名称')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" @remove="remove" @enter="selectFirst" @focus="activate" @blur="suspend">
       <p v-if="!search.trim()" class="p-2 text-xs font-medium">{{ tr('常用 ASN 推荐（点击添加）') }}</p>
       <button v-if="batch" type="button" class="flex min-h-10 w-full items-center rounded px-2 text-left text-sm hover:bg-base-200" :disabled="disabled" @click="add(batch)">{{ tr('添加 {0} 个 ASN 号码', [batch.length]) }}</button>
       <div v-if="canSearch" class="h-48 overflow-y-auto">

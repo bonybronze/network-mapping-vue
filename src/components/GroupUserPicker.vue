@@ -53,7 +53,7 @@ onBeforeUnmount(() => { disposed = true; sequence++; controller?.abort(); clearT
 </script>
 
 <template>
-  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" inline-options @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst" @focus="activate" @blur="suspend">
+  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst" @focus="activate" @blur="suspend">
     <template #tag="{ item }"><span v-if="item.deleted" class="text-error">{{ tr('已删除') }}</span></template>
       <p v-if="error" class="h-48 overflow-y-auto text-error text-sm" role="alert">{{ error }} <button type="button" class="btn btn-ghost btn-sm" @click="load(0)">{{ tr('重试') }}</button></p>
       <div v-else-if="loading" class="grid h-48 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>

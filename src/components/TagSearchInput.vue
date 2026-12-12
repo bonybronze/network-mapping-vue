@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
 const props = defineProps({
   inputId: String,
@@ -8,13 +8,64 @@ const props = defineProps({
   placeholder: { type: String, required: true },
   removeLabel: { type: String, required: true },
   disabled: Boolean,
-  inlineOptions: Boolean,
   maxlength: { type: Number, default: 80 },
 })
 const emit = defineEmits(['update:search', 'remove', 'enter', 'focus', 'blur'])
 const id = props.inputId || useId()
 const open = ref(false)
 const root = ref(null), searchInput = ref(null)
+const panel = ref(null)
+
+// A manual popover stays inside the picker's focus and click boundary, even
+// when the browser paints it above a scrolling dialog.
+watch(panel, (element, _, cleanup) => {
+  if (!element) return
+  const anchor = root.value
+  const viewport = window.visualViewport
+  function position() {
+    const rect = anchor.getBoundingClientRect()
+    const top = viewport?.offsetTop ?? 0
+    const left = viewport?.offsetLeft ?? 0
+    const bottom = top + (viewport?.height ?? window.innerHeight)
+    const right = left + (viewport?.width ?? document.documentElement.clientWidth)
+    const gap = 6
+    const above = rect.top - top - gap * 2
+    const below = bottom - rect.bottom - gap * 2
+    const flip = below < 320 && above > below
+    const width = Math.min(rect.width, right - left - gap * 2)
+    Object.assign(element.style, {
+      width: width + 'px',
+      left: Math.max(left + gap, Math.min(rect.left, right - width - gap)) + 'px',
+      top: (flip ? rect.top - gap : rect.bottom + gap) + 'px',
+      transform: flip ? 'translateY(-100%)' : '',
+      maxHeight: Math.max(0, flip ? above : below) + 'px',
+    })
+  }
+  function trackScroll(event) {
+    if (!element.contains(event.target)) position()
+  }
+  position()
+  element.showPopover?.()
+  const resize = new ResizeObserver(position)
+  resize.observe(anchor)
+  const visibility = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting && panel.value === element) blurWindow()
+  })
+  visibility.observe(anchor)
+  document.addEventListener('scroll', trackScroll, true)
+  window.addEventListener('resize', position)
+  viewport?.addEventListener('resize', position)
+  viewport?.addEventListener('scroll', position)
+  cleanup(() => {
+    resize.disconnect()
+    visibility.disconnect()
+    document.removeEventListener('scroll', trackScroll, true)
+    window.removeEventListener('resize', position)
+    viewport?.removeEventListener('resize', position)
+    viewport?.removeEventListener('scroll', position)
+  })
+}, { flush: 'post' })
+
 let pointerDown = false
 let focused = false
 function focusWithin() {
@@ -36,8 +87,7 @@ function closeOnFocusOut(event) {
   // Disabling a chosen result or paging button can move focus to the body.
   // Keep that interaction inside the picker instead of cancelling its request.
   if (!event.relatedTarget && open.value && event.target !== searchInput.value) { focusSearch(); return }
-  // A pointer click must finish before inline results collapse and move its
-  // target (e.g. Save). Keyboard/programmatic focus changes close immediately.
+  // Keep the panel mounted through pointer clicks on its options.
   if (!event.currentTarget.contains(event.relatedTarget)) {
     leaveFocus()
     if (!pointerDown) open.value = false
@@ -66,7 +116,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="relative min-w-0 space-y-2" @focusin="focusWithin" @focusout="closeOnFocusOut">
+  <div ref="root" class="relative min-w-0" @focusin="focusWithin" @focusout="closeOnFocusOut">
     <label class="sr-only" :for="id">{{ placeholder }}</label>
     <div class="input flex h-auto max-h-40 min-h-12 w-full flex-wrap items-center gap-2 overflow-y-auto py-2" :class="{ 'opacity-60': disabled }" @click="focusSearch">
       <span v-for="item in items" :key="item.value" class="badge badge-ghost h-auto max-w-full gap-1 py-1 pr-1">
@@ -74,9 +124,9 @@ onBeforeUnmount(() => {
         <slot name="tag" :item="item" />
         <button type="button" class="shrink-0 rounded-full px-1 hover:bg-base-300" :disabled="disabled" :aria-label="`${removeLabel} ${item.label}`" @click.stop="emit('remove', item.value)">×</button>
       </span>
-      <input :id="id" ref="searchInput" :value="search" class="min-w-32 flex-1 bg-transparent outline-none" type="search" :maxlength="maxlength" :placeholder="placeholder" :disabled="disabled" :aria-expanded="open" :aria-controls="open ? `${id}-options` : undefined" @input="focusWithin(); emit('update:search', $event.target.value)" @focus="open = true" @keydown.enter.prevent="emit('enter', search)" @keydown.esc.stop="open = false" />
+      <input :id="id" ref="searchInput" :value="search" class="min-w-32 flex-1 bg-transparent outline-none" type="search" :maxlength="maxlength" :placeholder="placeholder" :disabled="disabled" :aria-expanded="open" :aria-controls="open ? `${id}-options` : undefined" @input="open = true; focusWithin(); emit('update:search', $event.target.value)" @focus="open = true" @keydown.enter.prevent="emit('enter', search)" @keydown.esc.stop.prevent="open = false" />
     </div>
-    <div v-if="open" :id="`${id}-options`" class="mt-1 w-full rounded-box border border-base-300 bg-base-100 p-2 shadow-lg" :class="inlineOptions ? '' : 'absolute z-10'" @mousedown.prevent @click="focusSearch">
+    <div v-if="open" :id="`${id}-options`" ref="panel" popover="manual" class="fixed inset-auto z-50 m-0 overflow-y-auto overscroll-contain rounded-box border border-base-300 bg-base-100 p-2 text-base-content shadow-lg" @mousedown.prevent @click="focusSearch">
       <slot />
     </div>
   </div>

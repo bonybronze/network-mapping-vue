@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
   <div class="min-w-0 w-full space-y-1">
     <textarea v-if="bulk" :id="inputId" :value="modelValue" class="textarea textarea-bordered min-h-28 w-full font-mono" :disabled="disabled" @input="emit('update:modelValue', $event.target.value)" />
     <TagSearchInput v-else v-model:search="search" :input-id="inputId" :items="tags" :placeholder="placeholder"
-      :remove-label="tr('移除')" :disabled="disabled || resolving" :maxlength="people ? 80 : 32768" inline-options
+      :remove-label="tr('移除')" :disabled="disabled || resolving" :maxlength="people ? 80 : 32768"
       @paste="paste" @focus="focused = true" @blur="focused = false" @enter="enter" @remove="update(values.filter(item => item !== $event))">
       <div class="max-h-64 space-y-1 overflow-y-auto">
         <button v-if="!people && query" type="button" class="btn btn-ghost btn-sm w-full justify-start" @click="enter">{{ tr('添加输入内容') }}</button>
