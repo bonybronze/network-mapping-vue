@@ -1,15 +1,15 @@
 <script setup>
-import { onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import TagSearchInput from './TagSearchInput.vue'
 import { tr } from '../i18n/index.js'
 import http from '../utils/http'
 import { groupData, groupError } from '../utils/configGroups'
 
 const props = defineProps({ modelValue: { type: Array, default: () => [] }, users: { type: Array, default: () => [] }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
-const id = useId()
 const search = ref(''), items = ref([]), loading = ref(false), error = ref(''), offset = ref(0), hasMore = ref(false)
 const known = ref(new Map())
-const open = ref(false)
+const selectedItems = computed(() => props.modelValue.map(id => ({ value: id, label: known.value.get(id)?.username || `#${id}`, deleted: known.value.get(id)?.deleted })))
 function selectUser(user) {
   if (props.disabled || modelFull() || props.modelValue.includes(user.id)) return
   toggle(user, true)
@@ -47,17 +47,8 @@ load()
 </script>
 
 <template>
-  <div class="relative min-w-0 space-y-2" @focusout="event => { if (!event.currentTarget.contains(event.relatedTarget)) open = false }">
-    <label class="sr-only" :for="id">{{ tr('搜索平台用户') }}</label>
-    <div class="input flex h-auto max-h-40 min-h-12 w-full flex-wrap items-center gap-2 overflow-y-auto py-2" :class="{ 'opacity-60': disabled }" @click="$refs.searchInput?.focus()">
-      <span v-for="userId in modelValue" :key="userId" class="badge badge-ghost h-auto max-w-full gap-1 py-1 pr-1">
-        <span class="max-w-48 truncate">{{ known.get(userId)?.username || `#${userId}` }}</span>
-        <span v-if="known.get(userId)?.deleted" class="text-error">{{ tr('已删除') }}</span>
-        <button type="button" class="shrink-0 rounded-full px-1 hover:bg-base-300" :disabled="disabled" :aria-label="`${tr('移除')} ${known.get(userId)?.username || userId}`" @click.stop="toggle({ id: userId }, false)">×</button>
-      </span>
-      <input :id="id" ref="searchInput" v-model="search" class="min-w-32 flex-1 bg-transparent outline-none" type="search" maxlength="80" :placeholder="tr('搜索平台用户')" :disabled="disabled" :aria-expanded="open" :aria-controls="`${id}-options`" @focus="open = true" @keydown.enter.prevent="selectFirst" @keydown.esc.stop="open = false" />
-    </div>
-    <div v-if="open" :id="`${id}-options`" class="absolute z-10 mt-1 w-full rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst">
+    <template #tag="{ item }"><span v-if="item.deleted" class="text-error">{{ tr('已删除') }}</span></template>
       <p v-if="error" class="text-error text-sm" role="alert">{{ error }} <button type="button" class="btn btn-ghost btn-sm" @click="load(0)">{{ tr('重试') }}</button></p>
       <div v-else-if="loading" class="grid min-h-24 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>
       <div v-else class="max-h-48 space-y-1 overflow-y-auto">
@@ -72,6 +63,5 @@ load()
         <span>{{ tr('已选 {0} 个用户', [modelValue.length]) }}</span>
         <div class="flex gap-2"><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || offset === 0" @click="load(Math.max(0, offset - 20))">{{ tr('上一页') }}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || !hasMore" @click="load(offset + 20)">{{ tr('下一页') }}</button></div>
       </div>
-    </div>
-  </div>
+  </TagSearchInput>
 </template>
