@@ -1,4 +1,8 @@
 {
+  "SSE 连接上限必须是 0 到 4294967295 之间的整数": "SSE connection limits must be whole numbers from 0 to 4294967295.",
+  "同一次登录的标签页共用额度。0 表示该项不限，仅影响新连接。": "Tabs in the same session share a quota. Set either limit to 0 for unlimited. Changes apply to new connections.",
+  "读取时本实例有 {0} 条连接，来自 {1} 个会话。": "At last refresh, this instance had {0} connections from {1} sessions.",
+  "实例不限连接数时，请关注数据库负载、内存和文件描述符余量。": "With no instance limit, monitor database load, memory and available file descriptors.",
   "尚未添加输入内容，请按回车添加或清空搜索。": "Input has not been added. Press Enter to add it or clear the search.",
   "搜索用户或用户组": "Search users or user groups",
   "回车添加内容或搜索{0}": "Press Enter to add values or search {0}",
