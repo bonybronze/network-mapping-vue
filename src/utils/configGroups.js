@@ -1,9 +1,9 @@
 import { tr } from '../i18n/index.js'
 
-export const groupKinds = ['ip', 'asn', 'country', 'port']
+export const groupKinds = ['ip', 'domain', 'asn', 'country', 'port']
 export const MAX_GROUP_SELECTION = 50
 export function groupKindLabel(kind) {
-  return { ip: tr('IP 组'), asn: tr('ASN 组'), country: tr('国家及地区组'), port: tr('端口组'), user: tr('用户组') }[kind] || kind
+  return { ip: tr('IP 组'), domain: tr('域名组'), asn: tr('ASN 组'), country: tr('国家及地区组'), port: tr('端口组'), user: tr('用户组') }[kind] || kind
 }
 export function groupForm(group = null, kind = 'ip') {
   return {

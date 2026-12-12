@@ -5966,5 +5966,7 @@
   "合并前最多允许 10000 条内容": "The selection is limited to 10000 entries before merging",
   "分页或搜索参数超出限制": "Pagination or search parameters exceed the limits",
   "组请求格式无效或超过 128 KiB": "Invalid group request or payload exceeds 128 KiB",
-  "组服务暂时不可用": "Group service is temporarily unavailable"
+  "组服务暂时不可用": "Group service is temporarily unavailable",
+  "域名组": "Domain group",
+  "支持域名及 Punycode，使用逗号、空白或换行分隔；统一小写、去掉末尾点并去重。请填写精确域名，不接受 URL、IP 或通配符。": "Supports domain names and Punycode separated by commas, whitespace or newlines. Names are lowercased, trailing dots removed and duplicates merged. Enter exact names; URLs, IP addresses and wildcards are not accepted."
 }
