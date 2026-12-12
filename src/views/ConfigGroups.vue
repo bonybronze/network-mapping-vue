@@ -126,7 +126,7 @@ load()
           <p class="text-xs opacity-60">{{ tr('每组最多 2000 条内容，保存时统一校验和规范化。') }}</p>
         </fieldset>
         <p v-if="formError" class="text-sm text-error" role="alert">{{ formError }}</p>
-        <div class="flex flex-wrap gap-2"><button class="btn btn-neutral" type="submit" :disabled="busy"><span v-if="busy" class="loading loading-spinner loading-xs"></span>{{ tr('保存') }}</button><button class="btn btn-ghost" type="button" :disabled="busy" @click="closeEditor">{{ tr('关闭编辑') }}</button></div>
+        <div class="flex flex-wrap justify-end gap-2"><button class="btn btn-ghost" type="button" :disabled="busy" @click="closeEditor">{{ tr('关闭编辑') }}</button><button class="btn btn-neutral" type="submit" :disabled="busy"><span v-if="busy" class="loading loading-spinner loading-xs"></span>{{ tr('保存') }}</button></div>
       </form>
       </section>
       <div class="modal-backdrop" @click="closeEditor"></div>
