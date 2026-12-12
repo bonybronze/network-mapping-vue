@@ -27,7 +27,7 @@ const editor = ref(null), form = ref(ruleForm()), savedForm = ref('')
 const confirmDialog = ref(null)
 const historyDialog = ref(null), historyRule = ref(null), activeRun = ref(null)
 const runs = ref([]), runsNextBefore = ref(null), runsLoading = ref(false)
-const changes = ref([]), changesLoading = ref(false)
+const changes = ref([]), changesLoading = ref(false), changesFailed = ref(false)
 const recentChanges = ref([]), recentNextBefore = ref(null), recentLoading = ref(false)
 const customHours = ref(24)
 let rulesVersion = 0, runsVersion = 0, changesVersion = 0, recentVersion = 0, disposed = false
@@ -213,6 +213,7 @@ async function loadRunChanges(runId, { background = false } = {}) {
   try {
     const data = dataOf(await http.get(`/api/target-monitor/runs/${runId}/changes`))
     if (disposed || request !== changesVersion || activeRun.value?.id !== runId) return
+    changesFailed.value = false
     changes.value = Array.isArray(data?.items) ? data.items : []
     if (data.run?.id === runId) {
       activeRun.value = data.run
@@ -221,7 +222,10 @@ async function loadRunChanges(runId, { background = false } = {}) {
   } catch (error) {
     if (disposed || request !== changesVersion || activeRun.value?.id !== runId) return
     if ([403, 404].includes(error.response?.status)) closeHistory()
-    else if (!background) changes.value = []
+    else if (!background) {
+      changesFailed.value = true
+      changes.value = []
+    }
   } finally {
     if (!disposed && request === changesVersion) changesLoading.value = false
   }
@@ -423,21 +427,26 @@ onBeforeUnmount(() => { disposed = true; ++rulesVersion; ++runsVersion; ++change
             <span v-if="activeRun.status" class="badge badge-sm" :class="runStatusClass(activeRun.status)">{{ runStatuses[activeRun.status] || activeRun.status }}</span>
           </div>
           <p v-if="changesLoading" class="py-4 text-sm opacity-60" role="status">{{ tr("正在加载…") }}</p>
-          <p v-else-if="!changes.length" class="py-4 text-sm opacity-60">{{ tr("本次运行没有检测到变化。") }}</p>
-          <div v-else class="space-y-3">
-            <article v-for="change in changes" :key="change.id" class="rounded-lg border border-base-300 p-3">
-              <div class="flex flex-wrap items-center gap-2 text-sm">
-                <span class="size-2 rounded-full" :class="inboxSeverityClass(change.severity)" aria-hidden="true"></span>
-                <span class="badge badge-outline badge-xs">{{ changeKindLabel(change.kind) }}</span>
-                <span class="break-all font-medium">{{ change.target }}{{ change.port != null ? `:${change.port}` : '' }}</span>
-                <span class="ml-auto text-xs opacity-60">{{ formatDateTime(change.occurred_at) }}</span>
-              </div>
-              <table class="table table-xs mt-2">
-                <thead><tr><th>{{ tr("字段") }}</th><th>{{ tr("之前") }}</th><th>{{ tr("之后") }}</th></tr></thead>
-                <tbody><tr v-for="row in changeDetailRows(change.detail)" :key="row.key"><td>{{ row.label }}</td><td class="break-all">{{ row.before }}</td><td class="break-all">{{ row.after }}</td></tr></tbody>
-              </table>
-            </article>
-          </div>
+          <p v-else-if="changesFailed" class="alert alert-error text-sm" role="alert">{{ tr("变化明细加载失败，请重试。") }}</p>
+          <template v-else>
+            <p v-if="activeRun.summary?.snapshot_truncated" class="alert alert-warning text-sm">{{ tr("本次快照不完整，变化统计仅覆盖已记录的部分。") }}</p>
+            <p v-if="activeRun.summary?.truncated && activeRun.change_count > changes.length" class="alert alert-warning text-sm">{{ tr("共检测到 {0} 条变化，仅保留 {1} 条明细。", [activeRun.change_count, changes.length]) }}</p>
+            <p v-else-if="!changes.length && !activeRun.summary?.snapshot_truncated && !activeRun.change_count" class="py-4 text-sm opacity-60">{{ tr("本次运行没有检测到变化。") }}</p>
+            <div v-if="changes.length" class="space-y-3">
+              <article v-for="change in changes" :key="change.id" class="rounded-lg border border-base-300 p-3">
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                  <span class="size-2 rounded-full" :class="inboxSeverityClass(change.severity)" aria-hidden="true"></span>
+                  <span class="badge badge-outline badge-xs">{{ changeKindLabel(change.kind) }}</span>
+                  <span class="break-all font-medium">{{ change.target }}{{ change.port != null ? `:${change.port}` : '' }}</span>
+                  <span class="ml-auto text-xs opacity-60">{{ formatDateTime(change.occurred_at) }}</span>
+                </div>
+                <table class="table table-xs mt-2">
+                  <thead><tr><th>{{ tr("字段") }}</th><th>{{ tr("之前") }}</th><th>{{ tr("之后") }}</th></tr></thead>
+                  <tbody><tr v-for="row in changeDetailRows(change.detail)" :key="row.key"><td>{{ row.label }}</td><td class="break-all">{{ row.before }}</td><td class="break-all">{{ row.after }}</td></tr></tbody>
+                </table>
+              </article>
+            </div>
+          </template>
         </template>
         <div class="modal-action"><button type="button" class="btn btn-sm" @click="closeHistory">{{ tr("关闭") }}</button></div>
       </div>

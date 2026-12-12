@@ -1,4 +1,9 @@
 {
+  "变化明细加载失败，请重试。": "Failed to load change details. Please try again.",
+  "第 {0} 批已导出，仍有更多记录。每批最多 10,000 条。": "Batch {0} exported. More records are available, up to 10,000 per batch.",
+  "继续导出第 {0} 批": "Export batch {0}",
+  "本次快照不完整，变化统计仅覆盖已记录的部分。": "The snapshot is incomplete. Change counts cover only the recorded portion.",
+  "共检测到 {0} 条变化，仅保留 {1} 条明细。": "Detected {0} changes. Details were retained for only {1}.",
   "平台管理": "Platform management",
   "平台业务容量": "Platform quotas",
   "管理账号配置组、用户组成员和通知渠道的数量上限。": "Manage limits for configuration groups, group membership and notification channels.",

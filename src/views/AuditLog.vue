@@ -2,7 +2,7 @@
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime, localToIso } from '../i18n/time.js'
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import http from '@/utils/http'
@@ -185,19 +185,34 @@ function changePage(nextPage) {
   loadEvents()
 }
 
-async function exportCsv() {
+const continuation = ref(null)
+watch(filters, () => { continuation.value = null }, { deep: true })
+
+async function exportCsv(more = false) {
+  const previous = more ? continuation.value : null
+  if (exporting.value || (more && !previous)) return
+  const batch = previous?.batch ?? 1
+  const signature = JSON.stringify(filters.value)
   exporting.value = true
   try {
     const params = buildParams(false)
+    if (previous) {
+      params.before_at = previous.at
+      params.before_id = previous.id
+    }
     const download = () => http.post('/api/audit/export', null, { params, responseType: 'blob' })
     const response = await withAccountVerification(download, () => verification.value.verify())
     if (!response) return
     const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url
-    link.download = `network-mapping-audit-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `network-mapping-audit-${new Date().toISOString().slice(0, 10)}-${batch}.csv`
     link.click()
     URL.revokeObjectURL(url)
+    if (signature === JSON.stringify(filters.value)) {
+      const [at, id] = (response.headers?.['x-audit-next'] || '').split('|')
+      continuation.value = at && id ? { at, id, batch: batch + 1 } : null
+    }
   } catch (error) {
     console.error('export audit events failed', error)
     pushAlert(
@@ -240,8 +255,15 @@ onMounted(loadEvents)
         <h1 class="page-title">{{ tr("审计日志") }}</h1>
         <p class="mt-1 text-sm text-base-content/60">{{ tr("追踪关键身份认证、任务和扫描器管理操作。") }}</p>
       </div>
-      <button v-if="access?.export_audit" class="btn btn-outline btn-sm" :disabled="exporting || loading" @click="exportCsv">
+      <button v-if="access?.export_audit" class="btn btn-outline btn-sm" :disabled="exporting || loading" @click="exportCsv()">
         {{ exporting ? tr("导出中…") : tr("导出 CSV") }}
+      </button>
+    </div>
+
+    <div v-if="access?.export_audit && continuation" class="alert alert-info mb-4" role="status">
+      <span>{{ tr("第 {0} 批已导出，仍有更多记录。每批最多 10,000 条。", [continuation.batch - 1]) }}</span>
+      <button class="btn btn-sm" :disabled="exporting || loading" @click="exportCsv(true)">
+        {{ tr("继续导出第 {0} 批", [continuation.batch]) }}
       </button>
     </div>
 
