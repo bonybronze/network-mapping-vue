@@ -3,6 +3,11 @@ import assert from 'node:assert/strict'
 import { canAccessPage, defaultPage } from './pageAccess.js'
 import { accessForm, rolePermissions } from './userAccess.js'
 
+test('account-owned groups are available independently of business grants', () => {
+  for (const role of [1, 2, 3, 4]) assert.equal(canAccessPage({ role }, '/user/groups'), true)
+  assert.equal(canAccessPage(null, '/user/groups'), false)
+})
+
 test('analysis access is independent from result access', () => {
   for (const role of [2, 3]) {
     const analyst = { role, access_analysis: true }

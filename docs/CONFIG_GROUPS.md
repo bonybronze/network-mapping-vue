@@ -1,0 +1,27 @@
+# 组配置
+
+入口位于「用户」tab →「组配置」，路由为 `/user/groups`。普通账号管理自己的 IP、ASN、国家及地区、端口组；管理员额外管理自己的用户组。组保存在服务端，跟随账号。
+
+页面支持搜索、类型筛选、分页、新建、查看编辑、删除和「组合预览」。保存时由后端规范化内容；非法输入、名称冲突或版本冲突均保留编辑内容。离开未保存编辑时可直接选择保存、放弃或继续编辑。
+
+用户组是通用用户集合，不授予权限。「所有用户」使用时自动匹配，包括以后新增的用户，无需维护成员；指定用户按 ID 保存，支持跨页多选。已删除成员标记失效，禁用或锁定成员仍属于集合，由具体使用功能判断是否可参与。
+
+## 通用选择组件
+
+`src/components/GroupSelect.vue` 接受 `kind`、`modelValue`（组 ID 数组）、`multiple`（默认 `true`）和 `disabled`，提供搜索、分页、删除已选项及合并预览，每次最多选择 50 个同类型组。
+
+```vue
+<GroupSelect ref="groupSelect" v-model="groupIds" kind="ip" @resolved="onResolved" />
+```
+
+使用内容前调用 `await groupSelect.resolveSelection()`，由后端重新校验全部组的归属、类型和当前内容。返回 `null` 表示空选择、失败或请求已被更新的选择取代，应停止依赖该内容的操作。选择变化时，`resolved` 事件立即发出 `null`，不能继续使用旧预览。
+
+用户组所有用户模式返回 `user_mode: 'all'` 和空 `user_ids`，表示匹配规则；指定用户模式的空 `user_ids` 表示没有有效成员，二者不可混同。合并成功不代表拥有扫描、通知或授权权限。
+
+本次仅交付组配置和通用选择能力，未改变扫描创建、搜索、通知或授权页面。内容规则、接口和迁移见[服务端组配置说明](https://github.com/wshijiang/network-mapping/blob/main/docs/CONFIG_GROUPS.md)。
+
+验证命令：`pnpm test:groups`、`pnpm test:i18n`、`pnpm test:ui`、`pnpm test:theme`、`pnpm build`。界面截图使用模拟账号、组和用户数据；后端另有隔离数据库与 HTTP/CSRF 集成测试。
+
+![组配置桌面界面（模拟数据）](screenshots/config-groups-desktop.png)
+
+![组配置手机界面（模拟数据）](screenshots/config-groups-mobile.png)

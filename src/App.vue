@@ -34,7 +34,7 @@ watch([access, () => route.path], ([policy, path]) => {
   if (policy && path === '/' && !canAccessPage(policy, path)) router.replace(defaultPage(policy))
 })
 watch([isAdmin, () => route.path], ([admin, path]) => {
-  activeSettingsTab.value = admin && !['/user/info', '/user/security', '/notifications'].includes(path)
+  activeSettingsTab.value = admin && !['/user/info', '/user/security', '/user/groups', '/notifications'].includes(path)
     ? 'system' : 'user'
 }, { immediate: true })
 const canOpenPage = computed(() => canAccessPage(access.value, route.path))
@@ -668,6 +668,12 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
         </ul>
 
         <ul v-if="access && activeSettingsTab === 'user'" class="menu w-full grow">
+          <li>
+            <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr('组配置')" to="/user/groups">
+              <span class="my-1.5 inline-block size-4 text-center" aria-hidden="true">▦</span>
+              <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr('组配置') }}</span>
+            </router-link>
+          </li>
           <li>
             <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr(&quot;个人信息&quot;)" to="/user/info">
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="my-1.5 inline-block size-4"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>

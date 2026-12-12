@@ -1,5 +1,7 @@
 # Network Mapping Web 文档
 
+[组配置](CONFIG_GROUPS.md)：用户 tab 下的五类账号配置组与通用选择能力。
+
 新增[威胁情报管理与自动标记](THREAT_INTELLIGENCE.md)：来源、周期、AI 开关与固定人工审核。
 模型选择、供应商与全局设置、在线调试见 [LLM 配置](LLM.md)；近期改动见[更新日志](CHANGELOG.md)。
 
