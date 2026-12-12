@@ -13,7 +13,6 @@ const selectedItems = computed(() => props.modelValue.map(id => ({ value: id, la
 function selectUser(user) {
   if (props.disabled || modelFull() || props.modelValue.includes(user.id)) return
   toggle(user, true)
-  search.value = ''
 }
 function modelFull() { return props.modelValue.length >= 2000 }
 function selectFirst() {
@@ -47,11 +46,11 @@ load()
 </script>
 
 <template>
-  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst">
+  <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="tr('搜索平台用户')" :remove-label="tr('移除')" :disabled="disabled" inline-options @remove="userId => toggle({ id: userId }, false)" @enter="selectFirst">
     <template #tag="{ item }"><span v-if="item.deleted" class="text-error">{{ tr('已删除') }}</span></template>
-      <p v-if="error" class="text-error text-sm" role="alert">{{ error }} <button type="button" class="btn btn-ghost btn-sm" @click="load(0)">{{ tr('重试') }}</button></p>
-      <div v-else-if="loading" class="grid min-h-24 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>
-      <div v-else class="max-h-48 space-y-1 overflow-y-auto">
+      <p v-if="error" class="h-48 overflow-y-auto text-error text-sm" role="alert">{{ error }} <button type="button" class="btn btn-ghost btn-sm" @click="load(0)">{{ tr('重试') }}</button></p>
+      <div v-else-if="loading" class="grid h-48 place-items-center" role="status" :aria-label="tr('加载中')"><span class="loading loading-spinner loading-sm"></span></div>
+      <div v-else class="h-48 space-y-1 overflow-y-auto">
         <p v-if="!items.length" class="p-3 text-sm opacity-60">{{ tr('没有符合条件的用户') }}</p>
         <button v-for="user in items" :key="user.id" type="button" class="flex min-h-10 w-full items-center gap-3 rounded px-2 text-left hover:bg-base-200 disabled:opacity-50" :disabled="disabled || modelValue.includes(user.id) || modelFull()" @click="selectUser(user)">
           <span class="min-w-0 flex-1 truncate text-sm" :title="user.username">{{ user.username }}</span>

@@ -15,6 +15,7 @@ function setup(get = async () => ({ data: { items: [], has_more: false } })) {
     search: { value: '' }, items: { value: [] }, loading: { value: false },
     error: { value: '' }, entryError: { value: '' }, resultQuery: { value: '' },
     offset: { value: 0 }, hasMore: { value: false },
+    selectedSearch: { value: { query: '', numbers: [] } },
     sequence: 0, controller: null, disposed: false,
     http: { get }, groupData: response => response.data, groupError: error => error.message,
     tr: text => text,
@@ -51,6 +52,37 @@ test('manual/bulk ASNs can be committed without search; unselected names block s
   state.props.modelValue = Array.from({ length: 2000 }, (_, index) => String(index + 1)).join('\n')
   assert.equal(state.add(['99999']), false)
   assert.equal(asnValues(state.props.modelValue).length, 2000)
+})
+
+test('selecting multiple matches preserves the query, page and results without another request', async () => {
+  let requests = 0
+  const matches = [{ asn: 13335, name: 'Example one' }, { asn: 15169, name: 'Example two' }]
+  const state = setup(async () => { requests++; return { data: { items: matches, has_more: true } } })
+  state.context.search.value = 'Example'
+  await state.load(20)
+  assert.equal(state.selectAsn(matches[0]), true)
+  assert.equal(state.selectAsn(matches[1]), true)
+  assert.equal(state.context.search.value, 'Example')
+  assert.equal(state.context.items.value, matches)
+  assert.equal(state.context.offset.value, 20)
+  assert.equal(state.context.hasMore.value, true)
+  assert.equal(requests, 1)
+  assert.equal(state.commitPending(), true)
+  assert.equal(state.props.modelValue, '13335\n15169')
+  state.remove('15169')
+  assert.equal(state.commitPending(), true)
+  state.remove('13335')
+  assert.equal(state.commitPending(), false)
+})
+
+test('saving a selected numeric-prefix result does not add the prefix as an ASN', () => {
+  const state = setup()
+  state.context.search.value = '13'; state.context.resultQuery.value = '13'
+  assert.equal(state.selectAsn({ asn: 13335, name: 'Cloudflare' }), true)
+  assert.equal(state.commitPending(), true)
+  assert.equal(state.props.modelValue, '13335')
+  state.context.search.value = 'a new name'
+  assert.equal(state.commitPending(), false)
 })
 
 test('late responses cannot replace a newer query or add its stale result', async () => {
