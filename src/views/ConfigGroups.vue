@@ -99,7 +99,7 @@ load()
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
+  <div class="page-shell space-y-5">
     <header class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-2xl font-bold">{{ tr('组配置') }}</h1><p class="mt-1 text-sm opacity-60">{{ tr('保存常用配置集合，组随当前账号保存，可在支持的位置重复选择。') }}</p></div><button class="btn btn-neutral" :disabled="busy" @click="edit()">{{ tr('新建组') }}</button></header>
     <dialog ref="editorDialog" class="modal" :aria-labelledby="`${fieldId}-title`" @cancel.prevent="closeEditor">
       <section v-if="editor" class="modal-box w-[calc(100vw-2rem)] max-w-3xl p-0">
