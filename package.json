@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:groups": "node --test src/utils/configGroups.test.js src/components/GroupSelect.test.js src/utils/pageAccess.test.js src/main.test.js",
+    "test:groups": "node --test src/utils/configGroups.test.js src/components/GroupSelect.test.js src/components/GroupAsnPicker.test.js src/utils/pageAccess.test.js src/main.test.js",
     "test:ui": "node --test src/composables/useUnsavedChanges.test.js",
     "test:auth": "node --test src/Login.test.js src/utils/loginRedirect.test.js src/utils/frontendDeployment.test.js",
     "test:human-verification": "node --test src/utils/humanVerification.test.js src/utils/humanVerificationSettings.test.js",

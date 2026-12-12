@@ -8,6 +8,12 @@
 
 域名组支持精确域名和 Punycode，按逗号、空白或换行分隔。保存时统一小写、去掉末尾点并去重；不接受 URL、IP、通配符或单标签主机名。域名最长 253 字节（不计末尾点），标签最长 63 字节。类型筛选、组选择和组合预览均支持域名组。
 
+ASN 组复用 `TagSearchInput.vue`，支持按 ASN 号码或 AS 组织名称搜索本地 MMDB。候选显示号码和名称，添加后的标签与提交值统一为 ASN 号码。空输入显示常用 ASN 推荐，点击才会添加；已选号码去重。可直接输入 `AS13335`、`13335`，或粘贴多个号码后按回车；MMDB 不可用时仍可手工添加。未选中的名称会阻止保存，避免丢失输入或把名称当成号码。
+
+`GroupAsnPicker.vue` 的 `v-model` 对接原有文本内容，通过 `commitPending()` 在保存前提交待添加号码、检查尚未选择的名称。搜索采用 250 ms 防抖、取消旧请求和响应版本检查；仅保留当前页候选。`TagSearchInput` 的 `inlineOptions` 模式让结果在模态框内参与布局并保持可见，避免裁剪及焦点移出时保存按钮移位；其他使用方保留原有下拉行为。
+
+ASN 推荐界面截图：[桌面](screenshots/asn-picker-desktop.png)、[手机](screenshots/asn-picker-mobile.png)。截图使用模拟接口数据验证布局与交互；真实 MMDB 查询、缓存与刷新另由后端 HTTP 检查验证。
+
 ## 通用选择组件
 
 `src/components/GroupSelect.vue` 接受 `kind`、`modelValue`（组 ID 数组）、`multiple`（默认 `true`）和 `disabled`，提供搜索、分页、删除已选项及合并预览，每次最多选择 50 个同类型组。

@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState.vue'
 import HelpTooltip from '../components/HelpTooltip.vue'
 import GroupSelect from '../components/GroupSelect.vue'
 import GroupUserPicker from '../components/GroupUserPicker.vue'
+import GroupAsnPicker from '../components/GroupAsnPicker.vue'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { groupData, groupError, groupForm, groupKindLabel, groupKinds, groupPayload, groupSummary } from '../utils/configGroups'
 import http from '../utils/http'
@@ -17,6 +18,7 @@ const access = inject('access', ref(null))
 const isAdmin = computed(() => access.value?.role === 1)
 const kinds = computed(() => isAdmin.value ? [...groupKinds, 'user'] : groupKinds)
 const editorDialog = ref(null)
+const asnPicker = ref(null)
 const confirmDialog = ref(null), formRef = ref(null), selectorRef = ref(null), alerts = ref([])
 const items = ref([]), loading = ref(true), failed = ref(false), busy = ref(false), offset = ref(0), hasMore = ref(false)
 const search = ref(''), kind = ref(''), editor = ref(null), saved = ref(''), formError = ref('')
@@ -36,6 +38,7 @@ async function load(next = 0) {
 }
 async function save() {
   if (!editor.value || busy.value || !formRef.value?.reportValidity()) return false
+  if (editor.value.kind === 'asn' && !asnPicker.value?.commitPending()) return false
   let payload
   try { payload = groupPayload(editor.value) } catch (error) { formError.value = groupError(error); return false }
   busy.value = true; formError.value = ''
@@ -116,11 +119,11 @@ load()
           <GroupUserPicker v-else v-model="editor.user_ids" :users="editor.users" :disabled="busy" />
           <p class="text-xs opacity-60">{{ tr('用户组是通用用户集合，不会授予成员任何权限。') }}</p>
         </template>
+        <fieldset v-else-if="editor.kind === 'asn'" class="fieldset min-w-0"><legend class="fieldset-legend">{{ tr('组内容') }}</legend><GroupAsnPicker ref="asnPicker" v-model="editor.text" :disabled="busy" /><p class="text-xs opacity-60">{{ tr('可按 ASN 号码或 AS 名称搜索，选中后统一添加 ASN 号码；AS123 与 123 视为同一个。') }}</p></fieldset>
         <fieldset v-else class="fieldset"><label :for="`${fieldId}-values`" class="fieldset-legend">{{ tr('组内容') }}</label>
-          <textarea :id="`${fieldId}-values`" v-model="editor.text" class="textarea min-h-36 w-full font-mono text-sm" required :disabled="busy" :placeholder="editor.kind === 'ip' ? '192.0.2.1\n192.0.2.0/24\n2001:db8::/48' : editor.kind === 'domain' ? 'example.com\nwww.example.com\nxn--fiqs8s.example' : editor.kind === 'asn' ? 'AS123, 456' : editor.kind === 'country' ? 'CN, US, HK' : '1-11000,11211,20000,27017,34962-34964,65535'"></textarea>
+          <textarea :id="`${fieldId}-values`" v-model="editor.text" class="textarea min-h-36 w-full font-mono text-sm" required :disabled="busy" :placeholder="editor.kind === 'ip' ? '192.0.2.1\n192.0.2.0/24\n2001:db8::/48' : editor.kind === 'domain' ? 'example.com\nwww.example.com\nxn--fiqs8s.example' : editor.kind === 'country' ? 'CN, US, HK' : '1-11000,11211,20000,27017,34962-34964,65535'"></textarea>
           <p v-if="editor.kind === 'ip'" class="text-xs opacity-60">{{ tr('支持 IPv4、IPv6 单地址和 CIDR，使用逗号、空白或换行分隔。CIDR 保存为规范网段，不展开地址。') }}</p>
           <p v-else-if="editor.kind === 'domain'" class="text-xs opacity-60">{{ tr('支持域名及 Punycode，使用逗号、空白或换行分隔；统一小写、去掉末尾点并去重。请填写精确域名，不接受 URL、IP 或通配符。') }}</p>
-          <p v-else-if="editor.kind === 'asn'" class="text-xs opacity-60">{{ tr('支持 AS123 或 123，忽略大小写；使用逗号、空白或换行分隔，自动去重。') }}</p>
           <p v-else-if="editor.kind === 'country'" class="text-xs opacity-60">{{ tr('填写国家及地区二字母代码，例如 CN；忽略大小写，保存为大写。') }}</p>
           <p v-else class="text-xs opacity-60">{{ tr('支持 1–65535 的单端口和区间，使用逗号分隔；自动合并重复及连续区间。') }}</p>
           <p class="text-xs opacity-60">{{ tr('每组最多 2000 条内容，保存时统一校验和规范化。') }}</p>
