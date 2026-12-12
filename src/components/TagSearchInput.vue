@@ -56,7 +56,7 @@ onBeforeUnmount(() => {
     <label class="sr-only" :for="id">{{ placeholder }}</label>
     <div class="input flex h-auto max-h-40 min-h-12 w-full flex-wrap items-center gap-2 overflow-y-auto py-2" :class="{ 'opacity-60': disabled }" @click="focusSearch">
       <span v-for="item in items" :key="item.value" class="badge badge-ghost h-auto max-w-full gap-1 py-1 pr-1">
-        <span class="max-w-48 truncate">{{ item.label }}</span>
+        <span class="max-w-48 truncate" :title="item.label">{{ item.label }}</span>
         <slot name="tag" :item="item" />
         <button type="button" class="shrink-0 rounded-full px-1 hover:bg-base-300" :disabled="disabled" :aria-label="`${removeLabel} ${item.label}`" @click.stop="emit('remove', item.value)">×</button>
       </span>

@@ -37,3 +37,13 @@ ASN 搜索与连续选择界面截图：[桌面](screenshots/asn-picker-desktop.
 ![组配置桌面界面（模拟数据）](screenshots/config-groups-desktop.png)
 
 ![组配置手机界面（模拟数据）](screenshots/config-groups-mobile.png)
+
+## 登录 IP 白名单
+
+用户安全页的 `IpGroupInput.vue` 复用 `TagSearchInput`，在同一输入框添加单个 IP、CIDR 或按名称选择 IP 组；支持 IPv4/IPv6 混合、逗号/空白/换行批量添加、规范化及去重，保存前会提交尚未添加的有效地址，未选择的名称会阻止保存。可一键添加当前 IP。组接口不可用时仍可手工输入，白名单本身加载失败时禁止覆盖保存。
+
+组按 ID 引用保存，不复制地址；后续组内容修改会影响新的密码登录及 TOTP 验证。失效组显示在标签中，可移除后重新保存；全部地址和组都移除才会关闭限制。直接地址最多 64 条，组最多 50 个，服务端合并前最多 10000 条，最终以服务端校验为准。候选按当前账号过滤；连续选择保留搜索及页码，移焦收起，翻页保持固定高度。
+
+管理员用户管理页复用同一组件添加地址、查看和移除已有组引用，便于恢复错误配置；新组由账号本人选择。旧服务端没有声明 `maximumGroups` 和返回 `groupIds` 时，只开放直接地址输入，避免引用字段被旧版静默忽略。升级顺序及接口见[服务端规则](https://github.com/wshijiang/network-mapping/blob/main/docs/CONFIG_GROUPS.md#登录-ip-白名单引用)。
+
+界面截图：[桌面](screenshots/login-ip-allowlist-desktop.png)、[手机](screenshots/login-ip-allowlist-mobile.png)。截图与浏览器交互使用模拟接口数据；动态登录规则、越权拒绝、管理员恢复和事务回滚另以真实 PostgreSQL 隔离 schema 验证。

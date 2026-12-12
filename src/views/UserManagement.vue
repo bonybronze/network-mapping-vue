@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import IpGroupInput from '@/components/IpGroupInput.vue'
 import UserAccessDialog from '@/components/UserAccessDialog.vue'
 import http from '@/utils/http'
 
@@ -43,6 +44,7 @@ const loginOutcome = ref('')
 const loginPagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 1 })
 const allowlistTarget = ref(null)
 const allowlistText = ref('')
+const allowlistGroupIds = ref([]), allowlistGroups = ref([]), allowlistPicker = ref(null)
 const allowlistLoading = ref(false)
 const allowlistSaving = ref(false)
 const maximumAllowlistEntries = ref(64)
@@ -238,13 +240,17 @@ function closeLoginDialog() {
 async function openAllowlistDialog(user) {
   allowlistTarget.value = user
   allowlistText.value = ''
+  allowlistGroupIds.value = []; allowlistGroups.value = []
   allowlistLoading.value = true
   allowlistDialog.value?.showModal()
   try {
     const response = await http.get(`/api/admin/users/${user.id}/login-ip-allowlist`)
+    if (response.data?.success !== true || !Array.isArray(response.data?.data?.entries) || (response.data.data.groupIds !== undefined && !Array.isArray(response.data.data.groupIds))) throw new Error(tr('服务器未返回有效登录白名单'))
     allowlistText.value = Array.isArray(response.data?.data?.entries)
       ? response.data.data.entries.join('\n')
       : ''
+    allowlistGroupIds.value = response.data?.data?.groupIds || []
+    allowlistGroups.value = response.data?.data?.groups || []
     maximumAllowlistEntries.value = Number(response.data?.limits?.maximumEntries) || 64
   } catch (error) {
     console.error('load managed user login IP allowlist failed', error)
@@ -260,7 +266,7 @@ function closeAllowlistDialog() {
 }
 
 async function saveManagedAllowlist() {
-  if (!allowlistTarget.value || allowlistSaving.value) return
+  if (!allowlistTarget.value || allowlistLoading.value || allowlistSaving.value || !allowlistPicker.value?.commitPending()) return
   if (allowlistEntries.value.length > maximumAllowlistEntries.value) {
     pushAlert('warning', tr("登录白名单条目过多"), tr("最多允许 {0} 条地址。", [maximumAllowlistEntries.value]))
     return
@@ -269,18 +275,18 @@ async function saveManagedAllowlist() {
   try {
     const response = await http.put(
       `/api/admin/users/${allowlistTarget.value.id}/login-ip-allowlist`,
-      { entries: allowlistEntries.value },
+      { entries: allowlistEntries.value, groupIds: allowlistGroupIds.value },
       { validateStatus: () => true }
     )
     if (response.status !== 200 || response.data?.success !== true) {
-      pushAlert('error', tr("登录白名单保存失败"), response.data?.message || tr("请检查 IP 和 CIDR 格式后重试。"))
+      pushAlert('error', tr("登录白名单保存失败"), response.data?.message ? tr(response.data.message) : tr("请检查 IP 和 CIDR 格式后重试。"))
       return
     }
-    const count = response.data?.data?.entries?.length || 0
+    const count = (response.data?.data?.entries?.length || 0) + (response.data?.data?.groupIds?.length || 0)
     const managedUser = users.value.find((value) => value.id === allowlistTarget.value.id)
     if (managedUser) managedUser.loginIpAllowlistCount = count
     allowlistDialog.value?.close()
-    pushAlert('success', tr("登录白名单已保存"), count ? tr("已配置 {0} 条允许地址。", [count]) : tr("登录来源限制已清空。"), 5000)
+    pushAlert('success', tr("登录白名单已保存"), count ? tr("后续登录仅允许白名单内的来源 IP。") : tr("登录来源限制已清空。"), 5000)
   } catch (error) {
     console.error('save managed user login IP allowlist failed', error)
     pushAlert('error', tr("登录白名单保存失败"), apiMessage(error, tr("请稍后重试。")))
@@ -452,18 +458,13 @@ onMounted(() => loadUsers({ page: 1 }))
   <dialog ref="allowlistDialog" class="modal" @close="allowlistTarget = null; allowlistText = ''">
     <form v-if="allowlistTarget" class="modal-box w-[calc(100vw-2rem)] max-w-xl" @submit.prevent="saveManagedAllowlist">
       <h3 class="text-lg font-semibold">{{ allowlistTarget.username }} {{ tr("的登录 IP 白名单") }}</h3>
-      <p class="mt-1 text-xs opacity-60">{{ tr("每行填写一个 IPv4、IPv6 或 CIDR。留空保存可解除因误配置造成的登录限制。") }}</p>
+      <p class="mt-1 text-xs opacity-60">{{ tr("支持 IPv4、IPv6 或 CIDR。移除全部地址和 IP 组后保存可解除登录限制。") }}</p>
       <div v-if="allowlistLoading" class="skeleton mt-5 h-44 w-full rounded-box"></div>
       <template v-else>
         <fieldset class="fieldset mt-5 min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="user-management-allowlist">{{ tr("允许登录的地址") }}</label></legend>
-          <textarea
-            id="user-management-allowlist"
-            v-model="allowlistText"
-            class="textarea textarea-bordered min-h-44 w-full font-mono text-sm"
-            placeholder="192.0.2.10&#10;10.0.0.0/8&#10;2001:db8::/48"
-            :disabled="allowlistSaving"
-          ></textarea>
+          <legend class="fieldset-legend">{{ tr("允许登录的地址与 IP 组") }}</legend>
+          <IpGroupInput ref="allowlistPicker" v-model="allowlistText" v-model:group-ids="allowlistGroupIds" :groups="allowlistGroups" :maximum-entries="maximumAllowlistEntries" :allow-groups="false" :disabled="allowlistSaving" />
+          <p class="text-xs opacity-60">{{ tr("IP 组由账号本人选择；管理员可保留或移除已有引用。") }}</p>
         </fieldset>
         <div class="mt-2 flex justify-between gap-2 text-xs">
           <span class="opacity-60">{{ tr("回环地址和内网地址也必须显式配置。") }}</span>
