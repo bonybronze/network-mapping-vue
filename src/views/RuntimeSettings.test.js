@@ -14,7 +14,7 @@ const compiled = compileScript(descriptor, { id: 'runtime-history-test' })
 const source = compiled.scriptSetupAst.filter(node => node.type === 'ImportDeclaration').reverse()
   .reduce((code, node) => code.slice(0, node.start) + code.slice(node.end), descriptor.scriptSetup.content)
 function page(post = async () => { throw new Error('unexpected save') }) {
-  return localizedVm(`${source}\n;({activeTab,applyDocument,restoreVersion,documentFor,isDirty,saveNamespace,cidrText,revisions,savedDocuments,changeReasons})`, {
+  return localizedVm(`${source}\n;({activeTab,groupDrafts,hasUnsavedChanges,saveAllChanges,applyDocument,restoreVersion,documentFor,isDirty,saveNamespace,cidrText,revisions,savedDocuments,changeReasons})`, {
     computed, reactive, ref, structuredClone, crypto: globalThis.crypto,
     normalizeMonitor, policyDiff, scannerHealthDefaults, scannerHealthFields, validateMonitor, validateScannerHealth,
     cacheDefaults, validateCache, domainRuntimeDefaults, validateDomainRuntime,
@@ -69,3 +69,20 @@ function localizedVm(code, context, options) {
   i18n.global.locale.value = 'zh-CN'
   return vm.runInNewContext(code, { tr, ...context }, options)
 }
+
+test('pending tag drafts survive category changes and block save before leaving', async () => {
+  const p = page()
+  p.applyDocument('dns_follow_up', current, 7)
+  const drafts = p.groupDrafts.dns_follow_up
+  drafts.dnsAuthorized = '192.0.2.5'
+  p.activeTab.value = 'requests'
+  assert.equal(p.isDirty('dns_follow_up'), true)
+  assert.equal(p.hasUnsavedChanges.value, true)
+  assert.equal(await p.saveNamespace('dns_follow_up'), false)
+  assert.equal(await p.saveAllChanges(), false)
+  assert.equal(p.activeTab.value, 'dns_follow_up')
+  assert.equal(drafts.dnsAuthorized, '192.0.2.5')
+  assert.deepEqual(plain(p.documentFor('dns_follow_up')), current)
+  drafts.dnsAuthorized = ''
+  assert.equal(p.hasUnsavedChanges.value, false)
+})

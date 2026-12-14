@@ -168,7 +168,12 @@ test('notification preference ranges are enforced', () => {
   prefs.inboxRetentionDays = 90
   prefs.inboxMaxPerUser = 99
   assert.notEqual(validateNotificationPrefs(prefs), '')
-  prefs.inboxMaxPerUser = 10000
+  prefs.inboxMaxPerUser = 1000001
+  assert.notEqual(validateNotificationPrefs(prefs), '')
+  prefs.inboxMaxPerUser = 1000000
+  prefs.inboxRetentionDays = 3651
+  assert.notEqual(validateNotificationPrefs(prefs), '')
+  prefs.inboxRetentionDays = 3650
   assert.equal(validateNotificationPrefs(prefs), '')
   prefs.inboxRetentionDays = 90.5
   assert.notEqual(validateNotificationPrefs(prefs), '')

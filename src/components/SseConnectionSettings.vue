@@ -6,10 +6,11 @@ import AppAlert from '@/components/AppAlert.vue'
 import http from '@/utils/http'
 
 const endpoint = '/api/config/runtime/sse'
-const maximumConnections = 4096
+const maximumConnections = 4294967295
 const formFieldId = useId()
 const emit = defineEmits(['dirty'])
 const limits = ref({ per_session: '', per_instance: '' })
+const usage = ref(null)
 const saved = ref(null)
 const revision = ref(0)
 const loading = ref(true)
@@ -23,10 +24,10 @@ const dirty = computed(() => saved.value !== null && (
 ))
 const validationError = computed(() => {
   const { per_session, per_instance } = limits.value
-  if (![per_session, per_instance].every(value => Number.isInteger(value) && value >= 1 && value <= maximumConnections)) {
-    return tr("SSE 连接上限必须是 1 到 4096 之间的整数")
+  if (![per_session, per_instance].every(value => Number.isInteger(value) && value >= 0 && value <= maximumConnections)) {
+    return tr("SSE 连接上限必须是 0 到 4294967295 之间的整数")
   }
-  if (per_session > per_instance) return tr("每会话连接上限不能超过每实例连接总上限")
+  if (per_instance > 0 && per_session > per_instance) return tr("每会话连接上限不能超过每实例连接总上限")
   return ''
 })
 const canSave = computed(() => dirty.value && !loading.value && !saving.value && !loadFailed.value
@@ -42,6 +43,7 @@ function applyResponse(response) {
     throw new Error('invalid SSE settings response')
   }
   const document = { per_session: value.per_session, per_instance: value.per_instance }
+  usage.value = data.usage ?? null
   revision.value = data.revision
   saved.value = document
   limits.value = { ...document }
@@ -95,8 +97,10 @@ onMounted(load)
     <div class="mb-3 flex items-start justify-between gap-3">
       <div>
         <h4 :id="`${formFieldId}-heading`" class="text-sm font-semibold">{{ tr("SSE 连接限制") }}</h4>
-        <p class="mt-1 text-xs opacity-60">{{ tr("同一次登录打开的标签页共用会话额度。上限适用于新连接。") }}</p>
+        <p class="mt-1 text-xs opacity-60">{{ tr("同一次登录的标签页共用额度。0 表示该项不限，仅影响新连接。") }}</p>
+        <p v-if="usage" class="mt-1 text-xs opacity-60">{{ tr('读取时本实例有 {0} 条连接，来自 {1} 个会话。', [usage.connections, usage.sessions]) }}</p>
       </div>
+      <button v-if="!loading && !dirty && !loadFailed" type="button" class="btn btn-ghost btn-sm" @click="load">{{ tr("刷新") }}</button>
       <button
         v-if="loadFailed || conflict"
         class="btn btn-sm btn-outline"
@@ -128,7 +132,7 @@ onMounted(load)
           :id="`${formFieldId}-per-session`"
           v-model.number="limits.per_session"
           type="number"
-          min="1"
+          min="0"
           :max="maximumConnections"
           step="1"
           class="input input-bordered w-full"
@@ -140,13 +144,14 @@ onMounted(load)
           :id="`${formFieldId}-per-instance`"
           v-model.number="limits.per_instance"
           type="number"
-          min="1"
+          min="0"
           :max="maximumConnections"
           step="1"
           class="input input-bordered w-full"
         />
       </div>
     </fieldset>
+    <p v-if="saved && limits.per_instance === 0" class="mt-2 text-xs text-warning">{{ tr('实例不限连接数时，请关注数据库负载、内存和文件描述符余量。') }}</p>
     <p v-if="dirty && validationError" class="mt-2 text-sm text-error" role="status">{{ validationError }}</p>
   </section>
 </template>

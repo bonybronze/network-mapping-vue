@@ -1,4 +1,5 @@
 <script setup>
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, useId, inject } from 'vue'
@@ -13,6 +14,7 @@ import { defaultReportSubscriptions, reportDate, reportPeriod, reportPeriodTypes
 const formFieldId = useId()
 const router = useRouter()
 const isAdmin = inject('isAdmin', ref(false))
+const pendingGroups = ref(0)
 const reports = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -120,6 +122,7 @@ async function generate() {
 }
 
 async function savePlan(plan) {
+  if (pendingGroups.value) return
   saving.value = plan.period_type
   try {
     await http.put(`/api/report-schedules/${plan.period_type}`, {
@@ -191,11 +194,11 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
               <p v-if="!plan.bot_channels.length" class="mt-2 text-sm opacity-60">{{ tr("没有可用的飞书或 Telegram 渠道。请启用渠道并将最低级别设为警告。") }}</p>
               <router-link class="link mt-2 inline-block text-xs" to="/setting/notifications">{{ tr("管理通知渠道") }}</router-link>
             </fieldset>
-            <fieldset class="mt-4"><legend class="text-sm font-medium">{{ tr("邮件默认收件用户（选填）") }}</legend><p class="mt-1 text-xs opacity-60">{{ tr("可勾选任意启用中的平台用户；仅影响未指定收件人的邮件渠道，不勾选时使用所有有效管理员邮箱。飞书和 Telegram 使用各自配置的目标。") }}</p>
-              <label v-for="user in settings.recipients" :key="user.id" class="mt-2 flex items-center gap-2 text-sm"><input v-model="plan.recipient_ids" type="checkbox" class="checkbox checkbox-sm" :value="user.id" :disabled="!user.email" /><span>{{ user.username }} · {{ user.email || tr("未设置邮箱") }}</span></label>
+            <fieldset class="mt-4"><legend class="text-sm font-medium">{{ tr("邮件默认收件用户（选填）") }}</legend><p class="mt-1 text-xs opacity-60">{{ tr("可选择有邮箱的启用用户或用户组，仅影响未指定收件人的邮件渠道，未选择时使用所有有效管理员邮箱。飞书和 Telegram 使用各自配置的目标。") }}</p>
+              <GroupValueInput @pending="pendingGroups += $event" v-model="plan.recipient_ids" kind="user" :users="settings.recipients" email-only :disabled="!!saving" />
             </fieldset>
             <p class="mt-3 text-xs opacity-60">{{ tr("已订阅站内通知的用户：") }}{{ plan.subscriber_count || 0 }}{{ tr(" 位") }}</p>
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-2"><span class="text-xs opacity-60">{{ tr("下次：") }}{{ reportDate(plan.next_run_at, true, plan.timezone) }}</span><button class="btn btn-sm btn-neutral" :disabled="!!saving || (plan.enabled && !settings.analytics_ready)">{{ saving === plan.period_type ? tr("保存中…") : tr("保存计划") }}</button></div>
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2"><span class="text-xs opacity-60">{{ tr("下次：") }}{{ reportDate(plan.next_run_at, true, plan.timezone) }}</span><button class="btn btn-sm btn-neutral" :disabled="pendingGroups > 0 || !!saving || (plan.enabled && !settings.analytics_ready)">{{ saving === plan.period_type ? tr("保存中…") : tr("保存计划") }}</button></div>
           </form>
         </div>
       </div>

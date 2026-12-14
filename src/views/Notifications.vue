@@ -281,8 +281,8 @@ useResourceEvents(() => bindingChannel.value ? `/api/notifications/channels/${bi
             <label class="flex items-center justify-between gap-3 text-sm"><span>{{ tr("允许用户自助创建监控") }}</span><input v-model="prefs.monitorUserEnabled" type="checkbox" class="toggle toggle-neutral toggle-sm" /></label>
           </div>
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-inbox-retention`">{{ tr("站内通知保留天数（7–365）") }}</label></legend><input :id="`${formFieldId}-inbox-retention`" v-model.number="prefs.inboxRetentionDays" type="number" min="7" max="365" class="input input-bordered w-full" /></fieldset>
-            <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-inbox-cap`">{{ tr("每用户站内通知上限（100–10000）") }}</label></legend><input :id="`${formFieldId}-inbox-cap`" v-model.number="prefs.inboxMaxPerUser" type="number" min="100" max="10000" class="input input-bordered w-full" /></fieldset>
+            <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-inbox-retention`">{{ tr("站内通知保留天数（7–3650）") }}</label></legend><input :id="`${formFieldId}-inbox-retention`" v-model.number="prefs.inboxRetentionDays" type="number" min="7" max="3650" class="input input-bordered w-full" /></fieldset>
+            <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-inbox-cap`">{{ tr("每用户站内通知上限（100–1000000）") }}</label></legend><input :id="`${formFieldId}-inbox-cap`" v-model.number="prefs.inboxMaxPerUser" type="number" min="100" max="1000000" class="input input-bordered w-full" /></fieldset>
           </div>
           <p class="mt-2 text-xs opacity-60">{{ tr("超出保留期或容量上限的站内通知会被自动清理，容量超限时优先清理最旧的已读通知。") }}</p>
         </template>

@@ -5,6 +5,8 @@ import { computed, inject, onMounted, ref, useId } from 'vue'
 import VueQrcode from 'vue-qrcode'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import IpGroupInput from '@/components/IpGroupInput.vue'
+import { ipValues } from '@/utils/ipEntries'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http, { clearSessionToken } from '@/utils/http'
 import AccessVerification from '@/components/AccessVerification.vue'
@@ -32,13 +34,15 @@ const allowlistLoading = ref(true)
 const allowlistSaving = ref(false)
 const allowlistText = ref('')
 const savedAllowlistText = ref('')
+const allowlistGroupIds = ref([]), allowlistGroups = ref([]), allowlistPicker = ref(null), allowlistPending = ref(false), allowlistFailed = ref(false)
 const currentIp = ref('')
 const maximumAllowlistEntries = ref(64)
+const supportsIpGroups = ref(false)
+const allowlistValid = ref(true)
 
-const allowlistEntries = computed(() => (
-  [...new Set(allowlistText.value.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean))]
-))
-const allowlistDirty = computed(() => allowlistText.value !== savedAllowlistText.value)
+const allowlistEntries = computed(() => ipValues(allowlistText.value))
+const allowlistDirty = computed(() => allowlistPending.value || JSON.stringify([allowlistText.value, allowlistGroupIds.value]) !== savedAllowlistText.value)
+const allowlistEnabled = computed(() => allowlistEntries.value.length > 0 || allowlistGroupIds.value.length > 0)
 const allowlistTooLarge = computed(() => allowlistEntries.value.length > maximumAllowlistEntries.value)
 
 const twoFactorStatus = computed(() => {
@@ -150,20 +154,28 @@ function applyAllowlistResponse(response) {
   const entries = Array.isArray(response.data?.data?.entries) ? response.data.data.entries : []
   const text = entries.join('\n')
   allowlistText.value = text
-  savedAllowlistText.value = text
+  allowlistGroupIds.value = response.data.data.groupIds || []
+  allowlistGroups.value = response.data.data.groups || []
+  savedAllowlistText.value = JSON.stringify([text, allowlistGroupIds.value])
+  allowlistPending.value = false
+  allowlistPicker.value?.resetSearch()
   currentIp.value = response.data?.data?.currentIp || ''
   maximumAllowlistEntries.value = Number(response.data?.limits?.maximumEntries) || 64
+  supportsIpGroups.value = Number(response.data?.limits?.maximumGroups) > 0 && Array.isArray(response.data.data.groupIds)
+  allowlistValid.value = response.data.data.valid !== false
 }
 
 async function fetchLoginAllowlist() {
   allowlistLoading.value = true
+  allowlistFailed.value = false
   try {
     const response = await http.get('/api/user/security/login-ip-allowlist')
-    if (response.data?.success !== true || !response.data?.data) {
+    if (response.data?.success !== true || !Array.isArray(response.data?.data?.entries) || (response.data.data.groupIds !== undefined && !Array.isArray(response.data.data.groupIds))) {
       throw new Error(tr("服务器未返回有效登录白名单"))
     }
     applyAllowlistResponse(response)
   } catch (error) {
+    allowlistFailed.value = true
     console.error('fetch login IP allowlist failed', error)
     pushAlert('error', tr("登录白名单加载失败"), error.response?.data?.message || tr("请稍后刷新页面重试。"))
   } finally {
@@ -173,27 +185,32 @@ async function fetchLoginAllowlist() {
 
 function addCurrentIp() {
   if (!currentIp.value || allowlistEntries.value.includes(currentIp.value)) return
-  allowlistText.value = [...allowlistEntries.value, currentIp.value].join('\n')
+  allowlistPicker.value?.addEntries([currentIp.value])
 }
 
 async function saveLoginAllowlist() {
-  if (allowlistSaving.value || allowlistTooLarge.value) return false
+  if (allowlistLoading.value || allowlistFailed.value || allowlistSaving.value || allowlistTooLarge.value || !allowlistPicker.value?.commitPending()) return false
+  if (allowlistGroupIds.value.length && !supportsIpGroups.value) {
+    pushAlert('error', tr('登录白名单保存失败'), tr('服务端尚不支持登录 IP 组引用，请先升级服务端。'))
+    return false
+  }
   allowlistSaving.value = true
   try {
     const response = await http.put('/api/user/security/login-ip-allowlist', {
       entries: allowlistEntries.value,
+      groupIds: allowlistGroupIds.value,
     }, {
       validateStatus: () => true,
     })
     if (response.status !== 200 || response.data?.success !== true) {
-      pushAlert('error', tr("登录白名单保存失败"), response.data?.message || tr("请检查 IP 和 CIDR 格式后重试。"))
+      pushAlert('error', tr("登录白名单保存失败"), response.data?.message ? tr(response.data.message) : tr("请检查 IP 和 CIDR 格式后重试。"))
       return false
     }
     applyAllowlistResponse(response)
     pushAlert(
       'success',
       tr("登录白名单已保存"),
-      allowlistEntries.value.length > 0 ? tr("后续登录仅允许白名单内的来源 IP。") : tr("登录来源限制已关闭。"),
+      allowlistEnabled.value ? tr("后续登录仅允许白名单内的来源 IP。") : tr("登录来源限制已关闭。"),
       5000
     )
     return true
@@ -372,8 +389,8 @@ onMounted(() => {
         <div>
           <div class="flex items-center gap-2">
             <h3 class="font-semibold">{{ tr("登录 IP 白名单") }}</h3>
-            <span class="badge badge-sm" :class="allowlistEntries.length ? 'badge-success' : 'badge-ghost'">
-              {{ allowlistEntries.length ? tr("已启用") : tr("未启用") }}
+            <span class="badge badge-sm" :class="allowlistEnabled ? 'badge-success' : 'badge-ghost'">
+              {{ allowlistEnabled ? tr("已启用") : tr("未启用") }}
             </span>
           </div>
           <p class="mt-1 text-xs opacity-60">{{ tr("设置后，仅允许匹配的 IPv4、IPv6 或 CIDR 地址登录。回环地址和内网地址不会自动放行。") }}</p>
@@ -381,7 +398,7 @@ onMounted(() => {
         <button
           type="button"
           class="btn btn-neutral btn-sm"
-          :disabled="allowlistLoading || allowlistSaving || !allowlistDirty || allowlistTooLarge"
+          :disabled="allowlistLoading || allowlistFailed || allowlistSaving || !allowlistDirty || allowlistTooLarge"
           @click="saveLoginAllowlist"
         >
           {{ allowlistSaving ? tr("保存中...") : tr("保存白名单") }}
@@ -389,6 +406,7 @@ onMounted(() => {
       </div>
 
       <div v-if="allowlistLoading" class="skeleton h-44 w-full rounded-box"></div>
+      <div v-else-if="allowlistFailed" class="alert alert-error" role="alert"><span>{{ tr("登录白名单加载失败") }}</span><button type="button" class="btn btn-sm" @click="fetchLoginAllowlist">{{ tr("重试") }}</button></div>
       <div v-else class="space-y-3">
         <div class="flex flex-wrap items-center gap-2 rounded-box bg-base-200 px-3 py-2 text-sm">
           <span class="opacity-60">{{ tr("当前识别 IP") }}</span>
@@ -397,22 +415,15 @@ onMounted(() => {
         </div>
 
         <fieldset class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="usersecurity-allowlisttext">{{ tr("允许登录的地址") }}</label></legend>
-          <textarea
-            id="usersecurity-allowlisttext"
-            v-model="allowlistText"
-            class="textarea textarea-bordered min-h-36 w-full font-mono text-sm"
-            :disabled="allowlistSaving"
-            placeholder="192.0.2.10&#10;10.0.0.0/8&#10;2001:db8::/48"
-          ></textarea>
+          <legend class="fieldset-legend">{{ tr("允许登录的地址与 IP 组") }}</legend>
+          <IpGroupInput ref="allowlistPicker" v-model="allowlistText" v-model:group-ids="allowlistGroupIds" :groups="allowlistGroups" :maximum-entries="maximumAllowlistEntries" :allow-groups="supportsIpGroups" :disabled="allowlistSaving" @pending="allowlistPending = $event" />
         </fieldset>
 
         <div class="flex flex-wrap justify-between gap-2 text-xs">
-          <p class="opacity-60">{{ tr("每行填写一个地址；留空并保存表示关闭限制。当前会话不会因修改立即失效。") }}</p>
-          <p :class="allowlistTooLarge ? 'text-error' : 'opacity-60'">
-            {{ allowlistEntries.length }} / {{ maximumAllowlistEntries }} {{ tr("条") }} </p>
+          <p class="opacity-60">{{ tr("可添加单个地址、CIDR 或 IP 组；移除全部地址和组后保存表示关闭限制。当前会话不会立即失效。") }}</p>
         </div>
-        <div v-if="allowlistEntries.length && currentIp" class="alert alert-warning py-2 text-sm"> {{ tr("保存前请确认白名单覆盖当前及后续登录所使用的网络；错误设置可能导致账号无法再次登录。") }} </div>
+        <p v-if="!allowlistValid" role="alert" class="text-sm text-error">{{ tr('登录白名单组配置无效，后续登录将被拒绝；请调整或移除 IP 组后保存。') }}</p>
+        <div v-if="allowlistEnabled && currentIp" class="alert alert-warning py-2 text-sm"> {{ tr("保存前请确认白名单覆盖当前及后续登录所使用的网络；错误设置可能导致账号无法再次登录。") }} </div>
       </div>
     </div>
 

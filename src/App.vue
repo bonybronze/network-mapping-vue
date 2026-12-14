@@ -4,7 +4,7 @@ import { tr } from './i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Bell, BookOpenText, Radar } from '@lucide/vue'
+import { Bell, BookOpenText, Group, Radar } from '@lucide/vue'
 import http, { clearSessionToken } from './utils/http'
 import ReLoginModal from './components/ReLoginModal.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -34,7 +34,7 @@ watch([access, () => route.path], ([policy, path]) => {
   if (policy && path === '/' && !canAccessPage(policy, path)) router.replace(defaultPage(policy))
 })
 watch([isAdmin, () => route.path], ([admin, path]) => {
-  activeSettingsTab.value = admin && !['/user/info', '/user/security', '/notifications'].includes(path)
+  activeSettingsTab.value = admin && !['/user/info', '/user/security', '/user/groups', '/notifications'].includes(path)
     ? 'system' : 'user'
 }, { immediate: true })
 const canOpenPage = computed(() => canAccessPage(access.value, route.path))
@@ -679,6 +679,13 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
             <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr(&quot;安全设置&quot;)" to="/user/security">
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="my-1.5 inline-block size-4"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M6.376 18.91a6 6 0 0 1 11.249.003"/><circle cx="12" cy="11" r="4"/></svg>
               <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr("安全设置") }}</span>
+            </router-link>
+          </li>
+
+          <li>
+            <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr('组配置')" to="/user/groups">
+              <Group class="my-1.5 inline-block size-4" aria-hidden="true" />
+              <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr('组配置') }}</span>
             </router-link>
           </li>
 

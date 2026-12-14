@@ -1,4 +1,5 @@
 <script setup>
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onBeforeUnmount, ref, watch, inject } from 'vue'
@@ -18,6 +19,7 @@ const isAdmin = inject('isAdmin', ref(false))
 const confirmDialog = ref(null)
 const report = ref(null)
 const deliveries = ref([])
+const pendingGroups = ref(0)
 const recipients = ref([])
 const selectedRecipients = ref([])
 const channels = ref([])
@@ -99,6 +101,7 @@ async function prepareSend() {
 }
 
 async function send() {
+  if (pendingGroups.value) return
   actionLoading.value = true
   try {
     await http.post(`/api/reports/${report.value.id}/deliveries`, { recipient_ids: selectedRecipients.value, channel_ids: selectedChannels.value })
@@ -181,7 +184,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
       <div v-if="isAdmin && report.mail_image" class="report-controls card border border-base-300 bg-base-100 p-5"><h2 class="font-semibold">{{ tr("邮件趋势图片") }}</h2><p class="mt-3 text-sm">{{ report.mail_image.revoked_at ? tr("图片已撤销") : tr("有效期至 {0}", [reportDate(report.mail_image.expires_at, true)]) }}</p><p class="mt-2 text-xs opacity-60">{{ tr("图片与当前报告版本固定对应；撤销后需要生成修订版才能再次发送。邮箱已缓存的图像可能继续显示。") }}</p><button v-if="!report.mail_image.revoked_at" class="btn btn-sm btn-outline mt-3 self-start" :disabled="actionLoading" @click="revokeImage">{{ tr("撤销图片访问") }}</button></div>
       <div v-if="isAdmin" class="report-controls card border border-base-300 bg-base-100 p-5"><h2 class="font-semibold">{{ tr("报告投递记录") }}</h2><p v-if="deliveryError" class="mt-3 text-sm text-error">{{ deliveryError }}</p><div v-else-if="deliveries.length" class="mt-3 overflow-x-auto"><table class="table table-sm"><thead><tr><th>{{ tr("收件人 / 渠道") }}</th><th>{{ tr("批次") }}</th><th>{{ tr("状态") }}</th><th>{{ tr("尝试次数") }}</th><th>{{ tr("说明") }}</th></tr></thead><tbody><tr v-for="delivery in deliveries" :key="delivery.id"><td>{{ delivery.recipient }}</td><td>{{ delivery.dispatch_seq ? `#${delivery.dispatch_seq}` : '—' }}</td><td>{{ deliveryStatuses[delivery.status] || delivery.status }}</td><td>{{ delivery.attempts }}</td><td class="max-w-sm break-words text-xs">{{ delivery.last_error ? (delivery.dispatch_seq ? delivery.last_error : deliveryReason(delivery.last_error)) : (delivery.status === 'sent' ? reportDate(delivery.sent_at, true) : '') }}</td></tr></tbody></table></div><p v-else class="mt-3 text-sm opacity-60">{{ tr("尚无投递记录。") }}</p></div>
     </template>
-    <dialog ref="sendDialog" class="modal"><div class="modal-box"><h2 class="text-lg font-semibold">{{ tr("发送报告") }}</h2><p class="mt-2 text-sm opacity-60">{{ tr("选择邮件收件人或已启用的通知渠道，发送当前归档版本。发送失败可能自动重试，重复发送可能产生重复消息。") }}</p><form class="mt-4" @submit.prevent="send"><h3 class="font-medium">{{ tr("邮件收件人") }}</h3><label v-for="user in recipients" :key="user.id" class="mt-3 flex items-center gap-2 text-sm"><input v-model="selectedRecipients" type="checkbox" class="checkbox checkbox-sm" :value="user.id" :disabled="!!report?.mail_image?.revoked_at" />{{ user.username }} · {{ user.email }}</label><p v-if="!recipients.length" class="text-sm opacity-60">{{ tr("没有可用管理员邮箱。") }}</p><h3 class="mt-4 font-medium">{{ tr("通知渠道") }}</h3><label v-for="channel in channels" :key="channel.id" class="mt-3 flex items-center gap-2 text-sm"><input v-model="selectedChannels" type="checkbox" class="checkbox checkbox-sm" :value="channel.id" />{{ channel.provider === 'feishu' ? tr("飞书") : 'Telegram' }} · {{ channel.name }}</label><p v-if="!channels.length" class="text-sm opacity-60">{{ tr("没有已启用的飞书或 Telegram 渠道。") }}</p><div class="modal-action"><button type="button" class="btn" @click="sendDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral" :disabled="(!selectedRecipients.length && !selectedChannels.length) || actionLoading">{{ tr("确认发送") }}</button></div></form></div><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
+    <dialog ref="sendDialog" class="modal"><div class="modal-box"><h2 class="text-lg font-semibold">{{ tr("发送报告") }}</h2><p class="mt-2 text-sm opacity-60">{{ tr("选择邮件收件人或已启用的通知渠道，发送当前归档版本。发送失败可能自动重试，重复发送可能产生重复消息。") }}</p><form class="mt-4" @submit.prevent="send"><h3 class="font-medium">{{ tr("邮件收件人") }}</h3><GroupValueInput @pending="pendingGroups += $event" v-model="selectedRecipients" kind="user" :users="recipients" email-only :disabled="!!report?.mail_image?.revoked_at || actionLoading" /><p v-if="!recipients.length" class="text-sm opacity-60">{{ tr("没有可用管理员邮箱。") }}</p><h3 class="mt-4 font-medium">{{ tr("通知渠道") }}</h3><label v-for="channel in channels" :key="channel.id" class="mt-3 flex items-center gap-2 text-sm"><input v-model="selectedChannels" type="checkbox" class="checkbox checkbox-sm" :value="channel.id" />{{ channel.provider === 'feishu' ? tr("飞书") : 'Telegram' }} · {{ channel.name }}</label><p v-if="!channels.length" class="text-sm opacity-60">{{ tr("没有已启用的飞书或 Telegram 渠道。") }}</p><div class="modal-action"><button type="button" class="btn" @click="sendDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral" :disabled="pendingGroups > 0 || (!selectedRecipients.length && !selectedChannels.length) || actionLoading">{{ tr("确认发送") }}</button></div></form></div><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
   </div>
 </template>
 

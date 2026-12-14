@@ -21,6 +21,8 @@ async function start() {
     const app = createApp(App).use(i18n).component('LanguageSelect', LanguageSelect)
     app.component('SystemDateTimeInput', SystemDateTimeInput)
     app.use(router)
+    // Resolve the initial lazy route before account-based home redirects run.
+    await router.isReady()
     app.mount('#app')
     syncSystemPreferences()
   } catch (error) {

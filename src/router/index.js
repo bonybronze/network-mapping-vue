@@ -62,6 +62,7 @@ const router = createRouter({
     { path: '/setting/notification-templates', alias: '/setting/mail-templates', component: () => import('../views/NotificationTemplates.vue'), meta: { title: '通知模板' } },
     { path: '/user/info', component: () => import('../views/PersonalInfo.vue'), meta: { title: '个人信息' } },
     { path: '/user/security', component: () => import('../views/UserSecurity.vue'), meta: { title: '用户安全' } },
+    { path: '/user/groups', component: () => import('../views/ConfigGroups.vue'), meta: { title: '组配置' } },
     { path: '/:pathMatch(.*)*', component: () => import('../views/NotFound-404.vue'), meta: { title: '404' } }
   ]
 })

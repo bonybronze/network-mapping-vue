@@ -56,11 +56,17 @@ useResourceEvents('/api/analysis/statistics/cache/events', refresh, { busy: () =
     </div>
     <label class="flex items-center gap-3 text-sm"><input type="checkbox" class="toggle toggle-sm" :checked="modelValue.enabled" @change="update('enabled', $event.target.checked)" />{{ tr("启用结果缓存") }}</label>
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <fieldset v-for="field in cacheFields" :key="field.key" class="fieldset min-w-0">
-        <legend class="fieldset-legend"><label :for="`cache-${field.key}`">{{ field.label }}</label></legend>
-        <input :id="`cache-${field.key}`" type="number" class="input input-bordered w-full" :value="modelValue[field.key]" :min="status?.limits?.[field.key]?.[0] ?? field.min" :max="status?.limits?.[field.key]?.[1] ?? field.max" step="1" @input="update(field.key, $event.target.value === '' ? '' : Number($event.target.value))" />
-        <p class="label opacity-60">{{ status?.limits?.[field.key]?.[0] ?? field.min }}～{{ status?.limits?.[field.key]?.[1] ?? field.max }}</p>
-      </fieldset>
+      <template v-for="field in cacheFields" :key="field.key">
+        <div v-if="field.key === 'concurrency'" class="col-span-full mt-2 space-y-1">
+          <h4 class="font-semibold">{{ tr('统计查询资源管理') }}</h4>
+          <p class="text-xs opacity-60">{{ tr('并发数由同一数据库的实例共享。队列容量为 0 时不排队。冷查询指未命中缓存且未合并的查询。') }}</p>
+        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend"><label :for="`cache-${field.key}`">{{ field.label }}</label></legend>
+          <input :id="`cache-${field.key}`" type="number" class="input input-bordered w-full" :value="modelValue[field.key]" :min="status?.limits?.[field.key]?.[0] ?? field.min" :max="status?.limits?.[field.key]?.[1] ?? field.max" step="1" @input="update(field.key, $event.target.value === '' ? '' : Number($event.target.value))" />
+          <p class="label opacity-60">{{ status?.limits?.[field.key]?.[0] ?? field.min }}～{{ status?.limits?.[field.key]?.[1] ?? field.max }}</p>
+        </fieldset>
+      </template>
     </div>
     <p class="text-xs opacity-60">{{ tr("修改后点击页面下方“保存更改”。发布新配置会清理旧缓存，容量按每个服务实例计算。") }}</p>
   </section>
@@ -75,7 +81,7 @@ useResourceEvents('/api/analysis/statistics/cache/events', refresh, { busy: () =
       <div class="rounded-lg bg-base-200/40 p-3"><p class="text-xs opacity-60">{{ tr("运行 / 在途查询") }}</p><p class="mt-1 text-xl font-semibold">{{ status.current.running }} / {{ status.current.in_flight }}</p></div>
     </div>
     <template v-if="status">
-      <p class="break-all text-xs opacity-60">{{ tr("当前实例") }} {{ status.current.instance_id }} {{ tr("· 配置 #") }}{{ status.current.revision }} {{ tr("· 淘汰") }} {{ status.current.evictions }} {{ tr("次 · 拒绝") }} {{ status.current.rejected }} {{ tr("次 · 合并") }} {{ status.current.joined }} {{ tr("次") }}</p>
+      <p class="break-all text-xs opacity-60">{{ tr("当前实例") }} {{ status.current.instance_id }} {{ tr("· 配置 #") }}{{ status.current.revision }} {{ tr("· 淘汰") }} {{ status.current.evictions }} {{ tr("次 · 拒绝") }} {{ status.current.rejected }} {{ tr("次 · 合并") }} {{ status.current.joined }} {{ tr("次") }} · {{ tr("超出单条容量未缓存 {0} 次", [status.current.oversized ?? 0]) }}</p>
       <p class="text-xs opacity-60">{{ tr("最近清理：") }}{{ status.current.last_cleared_at ? formatDateTime(status.current.last_cleared_at) : '--' }}{{ tr("。计数从实例启动累计；状态每 30 秒刷新。") }}</p>
       <div class="overflow-x-auto"><table class="table table-sm whitespace-nowrap"><thead><tr><th>{{ tr("近期服务实例") }}</th><th>{{ tr("配置版本") }}</th><th>{{ tr("同步状态") }}</th><th>{{ tr("最后上报") }}</th></tr></thead><tbody><tr v-for="instance in status.instances" :key="instance.status.instance_id"><td class="font-mono text-xs">{{ instance.status.instance_id }}</td><td>#{{ instance.status.revision }}</td><td><span class="badge badge-sm" :class="instance.status.revision === status.current.revision ? 'badge-ghost' : 'badge-warning'">{{ instance.status.revision === status.current.revision ? tr("已同步") : tr("待同步") }}</span></td><td>{{ formatDateTime(instance.updated_at) }}</td></tr></tbody></table></div>
     </template>

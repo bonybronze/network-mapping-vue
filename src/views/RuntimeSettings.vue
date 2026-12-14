@@ -1,4 +1,5 @@
 <script setup>
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -25,16 +26,24 @@ const namespaces = [
   { key: 'dns_resolvers', get title() { return tr("DNS 解析服务器") }, get description() { return tr("维护创建域名扫描任务时可选择的常用 DNS 解析服务器。") } },
   { key: 'domain_discovery', get title() { return tr('域名发现全局限额') }, get description() { return tr('管理发现范围的全局并发、任务上限与共享基础设施排除表。') } },
   { key: 'discovery_evidence_limits', get title() { return tr('发现与证据上限') }, get description() { return tr('管理域名发现容量和技术证据摘录大小。') } },
+  { key: 'platform_capacity', get title() { return tr('平台业务容量') }, get description() { return tr('管理账号配置组、用户组成员和通知渠道的数量上限。') } },
   { key: 'statistics_cache', get title() { return tr("统计缓存") }, get description() { return tr("配置统计分组上限、缓存容量和有效期，查看实例状态。") } },
   { key: 'report_mail', get title() { return tr("报告邮件") }, get description() { return tr("配置报告详情地址、远程趋势图片和扫描器展示数量。") } },
   { key: 'analytics_snapshot', get title() { return tr("分析模式与快照") }, get description() { return tr("选择分析数据的读取模式与后台快照处理间隔。") } },
 ]
 
 const namespaceGroups = [
+  { get title() { return tr('平台管理') }, keys: ['platform_capacity'] },
   { get title() { return tr("日志与监控") }, keys: ['requests', 'monitor', 'scanner_health'] },
   { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'domain_discovery', 'discovery_evidence_limits'] },
   { get title() { return tr("数据分析") }, keys: ['analytics_snapshot', 'statistics_cache', 'report_mail'] },
 ].map((group) => ({ ...group, items: group.keys.map((key) => namespaces.find((item) => item.key === key)) }))
+
+const capacityFields = [
+  { key: 'groups_per_account', initial: 500, get label() { return tr('每账号配置组上限') } },
+  { key: 'members_per_group', initial: 2000, get label() { return tr('每组指定用户上限') } },
+  { key: 'notification_channels', initial: 32, get label() { return tr('全平台通知渠道上限') } },
+]
 
 const limitFields = [
   { key: 'discovery_names', min: 1, max: 20000, initial: 10000, get label() { return tr('每次发现名称数') } },
@@ -103,12 +112,19 @@ const defaults = {
   dns_resolvers: { resolvers: [] },
   report_mail: { public_base_url: '', remote_images_enabled: false, image_lifetime_days: 365, scanner_row_limit: 20 },
   analytics_snapshot: { mode: 'realtime', interval_minutes: 30 },
+  platform_capacity: Object.fromEntries(capacityFields.map(({ key, initial }) => [key, initial])),
   statistics_cache: cacheDefaults,
 }
 
 defaults.monitor = normalizeMonitor(defaults.monitor)
 
 const alerts = ref([])
+const pendingGroups = ref(0)
+// Keep uncommitted text outside the keyed category panel and the saved document.
+const groupDrafts = reactive({ automatic_target: {}, dns_follow_up: {}, domain_discovery: {} })
+function hasDraft(namespace) {
+  return Object.values(groupDrafts[namespace] || {}).some(text => text.trim())
+}
 const activeTab = ref('requests')
 const loading = reactive(Object.fromEntries(namespaces.map(({ key }) => [key, false])))
 const saving = reactive(Object.fromEntries(namespaces.map(({ key }) => [key, false])))
@@ -236,10 +252,10 @@ function applyDocument(namespace, document, revision) {
 }
 
 function isDirty(namespace) {
-  return Boolean(savedDocuments[namespace]) && JSON.stringify(documentFor(namespace)) !== JSON.stringify(savedDocuments[namespace])
+  return hasDraft(namespace) || (Boolean(savedDocuments[namespace]) && JSON.stringify(documentFor(namespace)) !== JSON.stringify(savedDocuments[namespace]))
 }
 
-const hasUnsavedChanges = computed(() => namespaces.some(({ key }) => isDirty(key)))
+const hasUnsavedChanges = computed(() => pendingGroups.value > 0 || namespaces.some(({ key }) => isDirty(key)))
 const activeItem = computed(() => namespaces.find(({ key }) => key === activeTab.value) || namespaces[0])
 const navigationDisabled = computed(() => previewNamespace.value !== null || namespaces.some(({ key }) => saving[key]))
 const unsavedCount = computed(() => namespaces.filter(({ key }) => isDirty(key)).length)
@@ -328,6 +344,12 @@ async function loadCatalogue() {
 }
 
 function validationError(namespace) {
+  if (namespace === 'platform_capacity') {
+    for (const { key, label } of capacityFields) {
+      const value = settings[namespace][key]
+      if (!Number.isInteger(value) || value < 0 || value > 4294967295) return tr('{0}必须是 {1}–{2} 的整数。', [label, 0, 4294967295])
+    }
+  }
   if (namespace === 'discovery_evidence_limits') {
     const limits = settings[namespace]
     for (const { key, label, min, max } of limitFields) {
@@ -398,6 +420,7 @@ function reviewConflict(namespace) {
 }
 
 async function saveNamespace(namespace) {
+  if (hasDraft(namespace)) return false
   if (saving[namespace] || !isDirty(namespace)) return true
   const errorMessage = validationError(namespace)
   if (errorMessage) { pushAlert('error', tr("配置需要修正"), errorMessage); return false }
@@ -433,6 +456,13 @@ async function saveNamespace(namespace) {
 }
 
 async function saveAllChanges() {
+  const unfinished = namespaces.find(({ key }) => hasDraft(key))
+  if (unfinished) {
+    activeTab.value = unfinished.key
+    pushAlert('error', tr("配置需要修正"), tr('尚未添加输入内容，请按回车添加或清空搜索。'))
+    return false
+  }
+  if (pendingGroups.value) return false
   for (const { key } of namespaces) {
     if (isDirty(key)) {
       if (['monitor', 'scanner_health'].includes(key)) { requestSave(key); return false }
@@ -664,11 +694,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticAuthorized">{{ tr("授权 IPv4 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" class="textarea textarea-bordered font-mono min-h-28" placeholder="198.51.100.0/24"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" v-model:draft="groupDrafts.automatic_target.automaticAuthorized" kind="ip" family="ipv4" :disabled="navigationDisabled" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticExcluded">{{ tr("排除 IPv4 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" class="textarea textarea-bordered font-mono min-h-28" placeholder="198.51.100.128/25"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" v-model:draft="groupDrafts.automatic_target.automaticExcluded" kind="ip" family="ipv4" :disabled="navigationDisabled" />
                   </fieldset>
                 </div>
               </section>
@@ -698,11 +728,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Authorized">{{ tr("授权 IPv6 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" class="textarea textarea-bordered font-mono min-h-28" placeholder="2001:db8::/32"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" v-model:draft="groupDrafts.automatic_target.automaticIpv6Authorized" kind="ip" family="ipv6" :disabled="navigationDisabled" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Excluded">{{ tr("排除 IPv6 CIDR") }}</label></legend>
-                    <textarea id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" class="textarea textarea-bordered font-mono min-h-28" placeholder="2001:db8:1::/48"></textarea>
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" v-model:draft="groupDrafts.automatic_target.automaticIpv6Excluded" kind="ip" family="ipv6" :disabled="navigationDisabled" />
                   </fieldset>
                 </div>
               </section>
@@ -715,7 +745,7 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-settings-automatic-target-common-ports">{{ tr("常用端口") }}</label></legend>
-                  <input id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" type="text" class="input input-bordered" placeholder="80,443,8080" />
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" v-model:draft="groupDrafts.automatic_target.common_ports" kind="port" :disabled="navigationDisabled" />
                   <p class="label whitespace-normal opacity-60">{{ tr("以逗号分隔，可使用范围，例如 8000-8100。") }}</p>
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
@@ -785,7 +815,7 @@ onMounted(loadAll)
           <template v-else-if="activeItem.key === 'dns_follow_up'">
             <fieldset class="fieldset rounded-lg border border-base-300 p-4">
               <legend class="fieldset-legend"><label for="dns-excluded-domains">{{ tr("DNS 域名排除（每行一条）") }}</label></legend>
-              <textarea id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" class="textarea textarea-bordered min-h-28 w-full font-mono" placeholder="example.com&#10;*.private.example.org"></textarea>
+              <GroupValueInput @pending="pendingGroups += $event" input-id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" v-model:draft="groupDrafts.dns_follow_up.dnsExcludedDomains" kind="domain" :maximum="256" :disabled="navigationDisabled" />
               <p class="text-xs opacity-60">{{ tr("最多 256 条；普通域名精确排除，*.example.com 排除所有层级子域但不包含根域。适用于搜索、手工及 OpenAPI DNS 任务，与下方解析后扫描开关独立。已排队目标会被阻止，运行中任务在心跳时收到取消指令。") }}</p>
             </fieldset>
             <div class="alert alert-warning alert-soft text-sm" role="status">{{ tr("此策略允许 DNS 解析结果创建端口扫描任务。必须将范围限制在已授权的 CIDR 内，排除项优先。") }}</div>
@@ -813,11 +843,11 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsAuthorized">{{ tr("授权 CIDR") }}</label></legend>
-                  <textarea id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" class="textarea textarea-bordered font-mono min-h-28"></textarea>
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" v-model:draft="groupDrafts.dns_follow_up.dnsAuthorized" :maximum="256" kind="ip" :disabled="navigationDisabled" />
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsExcluded">{{ tr("排除 CIDR") }}</label></legend>
-                  <textarea id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" class="textarea textarea-bordered font-mono min-h-28"></textarea>
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" v-model:draft="groupDrafts.dns_follow_up.dnsExcluded" :maximum="256" kind="ip" :disabled="navigationDisabled" />
                 </fieldset>
               </div>
             </section>
@@ -876,7 +906,7 @@ onMounted(loadAll)
             </div>
             <fieldset class="fieldset">
               <legend class="fieldset-legend"><label for="domain-runtime-shared">{{ tr('共享基础设施排除表（追加）') }}</label></legend>
-              <textarea id="domain-runtime-shared" v-model="cidrText.domainShared" class="textarea textarea-bordered min-h-28 w-full font-mono" placeholder="cdn.example.net&#10;mail.provider.org"></textarea>
+              <GroupValueInput @pending="pendingGroups += $event" input-id="domain-runtime-shared" v-model="cidrText.domainShared" v-model:draft="groupDrafts.domain_discovery.domainShared" :maximum="1000" kind="domain" :disabled="navigationDisabled" />
               <p class="label">{{ tr('每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。') }}</p>
             </fieldset>
             <p v-if="validationError('domain_discovery')" class="text-sm text-error" role="alert">{{ validationError('domain_discovery') }}</p>
@@ -893,6 +923,17 @@ onMounted(loadAll)
             </div>
             <p class="text-xs opacity-60">{{ tr('新领取的发现作业和新处理的技术证据使用最新设置。') }}</p>
             <button type="button" class="btn btn-ghost btn-sm" @click="loadDraft('discovery_evidence_limits', defaults.discovery_evidence_limits)">{{ tr('载入默认值') }}</button>
+          </section>
+          <section v-else-if="activeItem.key === 'platform_capacity'" class="space-y-3 rounded-lg border border-base-300 p-4">
+            <p class="text-sm opacity-70">{{ tr('0 表示该项不限。降低上限不会删除已有数据。用户组上限仅适用于指定成员，不影响所有用户模式。') }}</p>
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <fieldset v-for="field in capacityFields" :key="field.key" class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label :for="`capacity-${field.key}`">{{ field.label }}</label></legend>
+                <input :id="`capacity-${field.key}`" v-model.number="settings.platform_capacity[field.key]" type="number" min="0" max="4294967295" step="1" class="input input-bordered w-full" />
+                <p class="label">{{ tr('默认值 {0}', [field.initial]) }}</p>
+              </fieldset>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" @click="loadDraft('platform_capacity', defaults.platform_capacity)">{{ tr('载入默认值') }}</button>
           </section>
           <StatisticsCachePanel v-else-if="activeItem.key === 'statistics_cache'" v-model="settings.statistics_cache" :revision="revisions.statistics_cache" :dirty="isDirty('statistics_cache')" @cleared="(data) => applyDocument('statistics_cache', data.document, data.revision)" />
           <template v-else-if="activeItem.key === 'report_mail'">
@@ -971,13 +1012,13 @@ onMounted(loadAll)
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-ghost btn-sm rounded-lg" :disabled="loading[activeItem.key] || navigationDisabled" @click="loadNamespace(activeItem.key)">{{ tr("重新加载") }}</button>
-            <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="!isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
+            <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || hasDraft(activeItem.key) || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
               <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
             </button>
           </div>
         </div>
 
-        <details v-if="(policyNamespace || ['discovery_evidence_limits', 'domain_discovery'].includes(activeItem.key)) && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
+        <details v-if="(policyNamespace || ['discovery_evidence_limits', 'domain_discovery', 'platform_capacity', 'statistics_cache'].includes(activeItem.key)) && revisions[activeItem.key]" class="collapse collapse-arrow mt-5 border border-base-300" @toggle="handleHistoryToggle">
           <summary class="collapse-title text-sm font-medium">{{ tr("配置历史") }}</summary>
           <div class="collapse-content">
             <div class="flex flex-wrap items-center justify-between gap-2">
