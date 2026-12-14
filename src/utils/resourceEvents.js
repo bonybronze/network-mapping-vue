@@ -50,11 +50,12 @@ export function createResourceObserver(path, {
   fetcher = globalThis.fetch, resolveUrl = apiUrl, prepare = loadFrontendDeployment,
   unauthorized = handleUnauthorized, timers = globalThis,
   visibility = globalThis.document, random = Math.random, fallbackMs = 30000, settleDelays = [], maxEventBytes = 1048576,
-  snapshotReady, refreshOnDisconnect = false,
+  snapshotReady, refreshOnDisconnect = false, now = Date.now,
 } = {}) {
   const subscribers = new Set()
   let controller, reconnectTimer, fallbackTimer, watchdog, batchTimer
   let stopped = false, failures = 0, connected = false, terminal = false
+  let retryUntil = 0
   let generation = 0, settleTimers = [], lastSnapshot, skipSnapshotRefresh = false
 
   function dispatch(skipSnapshots = false) {
@@ -111,7 +112,6 @@ export function createResourceObserver(path, {
   async function connect() {
     if (stopped || terminal || visibility?.hidden) return
     const current = ++generation
-    let retryAfter = 0
     const request = new AbortController()
     controller = request
     const activity = () => {
@@ -130,7 +130,7 @@ export function createResourceObserver(path, {
       if (stopped || current !== generation) { await response.body?.cancel(); return }
       if (response.status === 429) {
         const seconds = Number(response.headers.get('retry-after'))
-        if (Number.isFinite(seconds) && seconds > 0) retryAfter = Math.min(seconds * 1000, 3600000)
+        if (Number.isFinite(seconds) && seconds > 0) retryUntil = now() + Math.min(seconds * 1000, 3600000)
       }
       if (response.status === 401) { terminate(); unauthorized(); return }
       if (response.status === 403) { terminate(); dispatchForbidden(); return }
@@ -148,7 +148,7 @@ export function createResourceObserver(path, {
       connected = false; failures += 1
       if (refreshOnDisconnect && failures === 1) dispatch()
       fallback()
-      reconnectTimer = timers.setTimeout(connect, Math.max(retryAfter, Math.min(30000, 1000 * 2 ** Math.min(failures - 1, 5)) * (0.75 + random() * 0.5)))
+      reconnectTimer = timers.setTimeout(connect, Math.max(retryUntil - now(), Math.min(30000, 1000 * 2 ** Math.min(failures - 1, 5)) * (0.75 + random() * 0.5)))
     } finally { if (current === generation) timers.clearTimeout(watchdog) }
   }
   function onVisibility() {
@@ -159,8 +159,12 @@ export function createResourceObserver(path, {
     ++generation
     timers.clearTimeout(watchdog)
     controller?.abort()
-    // Let the previous read settle before replacing its controller.
-    if (!visibility?.hidden) reconnectTimer = timers.setTimeout(connect, 0)
+    // A tab switch must not bypass a server-issued Retry-After.
+    if (!visibility?.hidden) {
+      const delay = Math.max(0, retryUntil - now())
+      if (delay) fallback()
+      reconnectTimer = timers.setTimeout(connect, delay)
+    }
   }
   visibility?.addEventListener('visibilitychange', onVisibility)
   void connect()
