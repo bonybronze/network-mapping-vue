@@ -17,13 +17,15 @@ const props = defineProps({
   maximum: Number,
 })
 const emit = defineEmits(['update:modelValue', 'pending'])
-const search = ref(''), focused = ref(false), bulk = ref(false)
+const search = defineModel('draft', { type: String, default: '' })
+const focused = ref(false), bulk = ref(false)
 const groups = ref([]), offset = ref(0), more = ref(false), userLimit = ref(10)
 const loading = ref(false), resolving = ref(false), error = ref('')
 const query = computed(() => search.value.trim())
 const people = computed(() => props.kind === 'user')
 // A search term can also be an uncommitted address, domain, or port.
 const pending = computed(() => resolving.value || (!people.value && !!query.value))
+if (pending.value) emit('pending', 1)
 watch(pending, active => emit('pending', active ? 1 : -1), { flush: 'sync' })
 const placeholder = computed(() => people.value ? tr('搜索用户或用户组') : tr('回车添加内容或搜索{0}', [groupKindLabel(props.kind)]))
 function split(text) {
@@ -56,14 +58,6 @@ function add(entries) {
     return
   }
   update(next)
-}
-function paste(event) {
-  if (people.value || resolving.value || props.disabled) return
-  const text = event.clipboardData?.getData('text/plain')
-  if (!text || !/[\r\n]/.test(text)) return
-  event.preventDefault()
-  const input = event.target
-  search.value = search.value.slice(0, input.selectionStart) + text.replace(/[\r\n]+/g, ',') + search.value.slice(input.selectionEnd)
 }
 function enter() {
   if (resolving.value || !query.value) return
@@ -158,7 +152,7 @@ onBeforeUnmount(() => {
     <textarea v-if="bulk" :id="inputId" :value="modelValue" class="textarea textarea-bordered min-h-28 w-full font-mono" :disabled="disabled" @input="emit('update:modelValue', $event.target.value)" />
     <TagSearchInput v-else v-model:search="search" :input-id="inputId" :items="tags" :placeholder="placeholder"
       :remove-label="tr('移除')" :disabled="disabled || resolving" :maxlength="people ? 80 : 32768"
-      @paste="paste" @focus="focused = true" @blur="focused = false" @enter="enter" @remove="update(values.filter(item => item !== $event))">
+      :batch-paste="!people" @focus="focused = true" @blur="focused = false" @enter="enter" @remove="update(values.filter(item => item !== $event))">
       <div class="max-h-64 space-y-1 overflow-y-auto">
         <button v-if="!people && query" type="button" class="btn btn-ghost btn-sm w-full justify-start" @click="enter">{{ tr('添加输入内容') }}</button>
         <template v-if="people">

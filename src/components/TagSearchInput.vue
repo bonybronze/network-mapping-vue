@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from '../i18n/index.js'
 import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
 const props = defineProps({
@@ -8,6 +9,7 @@ const props = defineProps({
   placeholder: { type: String, required: true },
   removeLabel: { type: String, required: true },
   disabled: Boolean,
+  batchPaste: Boolean,
   maxlength: { type: Number, default: 80 },
 })
 const emit = defineEmits(['update:search', 'remove', 'enter', 'focus', 'blur'])
@@ -15,6 +17,21 @@ const id = props.inputId || useId()
 const open = ref(false)
 const root = ref(null), searchInput = ref(null)
 const panel = ref(null)
+
+const pasteTooLong = ref(false)
+function paste(event) {
+  if (!props.batchPaste || props.disabled) return
+  const text = event.clipboardData?.getData('text/plain')
+  if (!text || !/[\r\n]/.test(text)) return
+  // Search inputs strip line breaks before the native input event.
+  event.preventDefault()
+  const input = event.currentTarget
+  const batch = text.replace(/[\r\n]+/g, ',')
+  pasteTooLong.value = input.value.length - (input.selectionEnd - input.selectionStart) + batch.length > props.maxlength
+  if (pasteTooLong.value) return
+  input.setRangeText(batch, input.selectionStart, input.selectionEnd, 'end')
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
 
 // A manual popover stays inside the picker's focus and click boundary, even
 // when the browser paints it above a scrolling dialog.
@@ -124,8 +141,9 @@ onBeforeUnmount(() => {
         <slot name="tag" :item="item" />
         <button type="button" class="shrink-0 rounded-full px-1 hover:bg-base-300" :disabled="disabled" :aria-label="`${removeLabel} ${item.label}`" @click.stop="emit('remove', item.value)">×</button>
       </span>
-      <input :id="id" ref="searchInput" :value="search" class="min-w-32 flex-1 bg-transparent outline-none" type="search" :maxlength="maxlength" :placeholder="placeholder" :disabled="disabled" :aria-expanded="open" :aria-controls="open ? `${id}-options` : undefined" @input="open = true; focusWithin(); emit('update:search', $event.target.value)" @focus="open = true" @keydown.enter.prevent="emit('enter', search)" @keydown.esc.stop.prevent="open = false" />
+      <input :id="id" ref="searchInput" :value="search" class="min-w-32 flex-1 bg-transparent outline-none" type="search" :maxlength="maxlength" :placeholder="placeholder" :disabled="disabled" :aria-expanded="open" :aria-controls="open ? `${id}-options` : undefined" @paste="paste" @input="pasteTooLong = false; open = true; focusWithin(); emit('update:search', $event.target.value)" @focus="open = true" @keydown.enter.prevent="emit('enter', search)" @keydown.esc.stop.prevent="open = false" />
     </div>
+    <p v-if="pasteTooLong" role="alert" class="text-xs text-error">{{ tr('粘贴内容过长，请分批添加。') }}</p>
     <div v-if="open" :id="`${id}-options`" ref="panel" popover="manual" class="fixed inset-auto z-50 m-0 overflow-y-auto overscroll-contain rounded-box border border-base-300 bg-base-100 p-2 text-base-content shadow-lg" @mousedown.prevent @click="focusSearch">
       <slot />
     </div>

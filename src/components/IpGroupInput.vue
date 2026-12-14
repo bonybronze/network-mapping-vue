@@ -93,7 +93,7 @@ defineExpose({ commitPending, addEntries, resetSearch })
 
 <template>
   <div class="min-w-0 space-y-2">
-    <TagSearchInput v-model:search="search" :items="selectedItems" :placeholder="allowGroups ? tr('输入 IP / CIDR 或搜索 IP 组') : tr('输入 IP / CIDR')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" @remove="remove" @enter="enter" @focus="activate" @blur="suspend">
+    <TagSearchInput batch-paste v-model:search="search" :items="selectedItems" :placeholder="allowGroups ? tr('输入 IP / CIDR 或搜索 IP 组') : tr('输入 IP / CIDR')" :remove-label="tr('移除')" :disabled="disabled" :maxlength="32768" @remove="remove" @enter="enter" @focus="activate" @blur="suspend">
       <template #tag="{ item }"><span v-if="item.unavailable" class="text-error">{{ tr('引用失效') }}</span></template>
       <button v-if="batch" type="button" class="flex min-h-10 w-full items-center rounded px-2 text-left text-sm hover:bg-base-200" :disabled="disabled" @click="addEntries(batch)">{{ tr('添加 {0} 条 IP / CIDR', [batch.length]) }}</button>
       <template v-if="canSearch">

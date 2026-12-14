@@ -13,6 +13,7 @@ function picker(options, result) {
   const pending = ref(0)
   const context = {
     computed, ref, watch, AbortController, onBeforeUnmount() {},
+    defineModel: () => ref(options.draft ?? ''),
     defineProps: () => props,
     defineEmits: () => (event, value) => {
       if (event === 'pending') pending.value += value
