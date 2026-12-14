@@ -31,4 +31,4 @@ async function start() {
 window.addEventListener('session-expired', () => window.location.replace(loginUrl()), { once: true })
 start()
 
-watch(locale, () => { document.title = tr('搜索') + ' · Network Mapping' }, { immediate: true })
+watch(locale, () => { document.title = tr('搜索') + ' · Cyberspace Mapping' }, { immediate: true })

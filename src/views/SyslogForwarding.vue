@@ -14,7 +14,7 @@ import { renderChartTooltip } from '@/utils/chartTooltip'
 import { formatDateTime as formatSystemDateTime, formatTime as formatSystemClock, localToIso } from '../i18n/time.js'
 import http from '@/utils/http'
 
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 
 const formFieldId = useId()
 const confirmDialog = ref(null)
@@ -31,7 +31,7 @@ function defaultSettings() {
   return {
     enabled: false,
     facility: 'local0',
-    appName: 'network-mapping',
+    appName: 'cyberspace-mapping',
     minLevel: 'info',
     forwardAuditEvents: true,
     forwardAccessLogs: true,

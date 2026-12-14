@@ -1,6 +1,6 @@
 import { computed, readonly, ref } from 'vue'
 
-const controller = window.networkMappingTheme
+const controller = window.cyberspaceMappingTheme ?? window.networkMappingTheme
 const preference = ref(controller.getPreference())
 const theme = ref(controller.getTheme())
 

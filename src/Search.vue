@@ -16,6 +16,7 @@ import { getSearchSyntaxHint, searchOperatorDescription, searchOperatorExamples 
 import { searchFieldDescription, searchFields } from './utils/searchFields.js'
 import { buildSearchValueSuggestions, quoteSearchValue, searchObservationField, supportsSearchValues } from './utils/searchValues.js'
 
+const searchDocsUrl = 'https://docs.abdc.world/s/SEARCH_SYNTAX/'
 const STORAGE_KEY = 'network_mapping_search_history'
 const SEARCH_MODE_KEY = 'network_mapping_search_mode'
 const MAX_HISTORY = 12
@@ -462,12 +463,12 @@ onBeforeUnmount(() => {
     <LanguageSelect />
           <ThemeToggle />
     <a class="link" target="_blank" href="/">{{ tr("仪表盘") }}</a>
-    <a class="link" target="_blank" rel="noopener noreferrer" href="https://docs.abdc.world/s/SEARCH_SYNTAX/">{{ tr("搜索文档") }}</a>
+    <a class="link" target="_blank" rel="noopener noreferrer" :href="searchDocsUrl">{{ tr("搜索文档") }}</a>
   </nav>
 
   <main class="bg-base-200 min-h-screen px-4 py-24">
     <div class="mx-auto w-full max-w-[1600px]">
-      <h1 class="mb-5 text-center text-3xl font-semibold md:text-4xl">Network-Mapping Search</h1>
+      <h1 class="mb-5 text-center text-3xl font-semibold md:text-4xl">Cyberspace Mapping Search <span class="badge badge-warning badge-sm">{{ tr("实验性") }}</span></h1>
 
       <div ref="searchBoxRef" class="relative mx-auto max-w-2xl">
         <div class="join w-full">
@@ -697,7 +698,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="modal-action">
-        <a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" href="https://docs.abdc.world/s/SEARCH_SYNTAX/">{{ tr("查看完整文档") }}</a>
+        <a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" :href="searchDocsUrl">{{ tr("查看完整文档") }}</a>
         <button type="button" class="btn btn-neutral" @click="closeSyntaxDialog">{{ tr("知道了") }}</button>
       </div>
     </div>

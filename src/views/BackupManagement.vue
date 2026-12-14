@@ -441,7 +441,7 @@ sudo -u postgres pgbackrest --stanza={{ summary.stanza || 'network_mapping' }} i
         <details class="collapse collapse-arrow rounded-lg bg-base-200/40">
           <summary class="collapse-title font-semibold">{{ tr("2. 如何安全地让 postgres 执行？") }}</summary>
           <div class="collapse-content space-y-3 text-sm text-base-content/75">
-            <p>{{ tr("当 pgBackRest 必须以") }} <code class="rounded bg-base-200 px-1">postgres</code> {{ tr("运行时，不要把 Network Mapping 改成 root。请使用仓库提供的精确 sudoers 模板，让服务账户只能执行 info、check 和三种 backup 命令。") }}</p>
+            <p>{{ tr("当 pgBackRest 必须以") }} <code class="rounded bg-base-200 px-1">postgres</code> {{ tr("运行时，不要把 Cyberspace Mapping 改成 root。请使用仓库提供的精确 sudoers 模板，让服务账户只能执行 info、check 和三种 backup 命令。") }}</p>
             <div role="note" class="rounded-box border border-base-300 bg-base-200 p-3">
               <div class="font-medium">{{ tr("当前后端执行方式：") }}{{ executorText }}</div>
               <div class="mt-1 text-xs">{{ tr("如果这里未显示“sudo → postgres”，说明服务端尚未启用 run_as_user 配置。") }}</div>
@@ -524,7 +524,7 @@ sudo -u network-mapping sudo -n -u postgres -- /bin/sh -c id</code></pre>
         <details class="collapse collapse-arrow rounded-lg bg-base-200/40">
           <summary class="collapse-title font-semibold">{{ tr("6. 定时任务在哪里运行？") }}</summary>
           <div class="collapse-content space-y-3 text-sm text-base-content/75">
-            <p>{{ tr("定时任务由数据库主机上的 systemd timer 直接运行，不依赖 Network Mapping Web 服务。页面当前只展示仓库结果，不在线修改 timer。") }}</p>
+            <p>{{ tr("定时任务由数据库主机上的 systemd timer 直接运行，不依赖 Cyberspace Mapping Web 服务。页面当前只展示仓库结果，不在线修改 timer。") }}</p>
             <div class="overflow-x-auto">
               <table class="table table-sm">
                 <thead><tr><th>{{ tr("任务") }}</th><th>{{ tr("模板默认时间") }}</th></tr></thead>

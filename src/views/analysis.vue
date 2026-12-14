@@ -16,7 +16,7 @@ import http from '@/utils/http'
 
 const formFieldId = useId()
 const { isDark } = useTheme()
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 
 const weekOptions = [4, 8, 12]
 const topOptions = [5, 7, 10]

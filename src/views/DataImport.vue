@@ -440,7 +440,7 @@ async function downloadErrors(task) {
     const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url
-    link.download = `network-mapping-import-errors-${task.id}.csv`
+    link.download = `cyberspace-mapping-import-errors-${task.id}.csv`
     link.click()
     URL.revokeObjectURL(url)
   } catch (error) {

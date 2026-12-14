@@ -73,7 +73,7 @@ const pagedRows = computed(() => sortedRows.value.slice((page.value - 1) * pageS
 const visibleMetrics = computed(() => (result.value?.meta.metrics || activeType.value?.metrics || []).filter((key) => metrics[key]))
 watch(dirty, () => { detailRow.value = null })
 watch([search, pageSize], () => { page.value = 1 })
-const filename = computed(() => `network-mapping-${result.value?.meta.data_type}-${filters.value.start_date}-${filters.value.end_date}`)
+const filename = computed(() => `cyberspace-mapping-${result.value?.meta.data_type}-${filters.value.start_date}-${filters.value.end_date}`)
 
 watch(() => filters.value.data_type, () => {
   const groups = selectedType.value?.groups || []

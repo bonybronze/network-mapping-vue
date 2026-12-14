@@ -8,7 +8,7 @@ function clock() {
   let now = 0, id = 0
   const tasks = new Map()
   return {
-    tasks,
+    tasks, now: () => now,
     setTimeout(fn, ms) { tasks.set(++id, { fn, at: now + ms }); return id },
     clearTimeout(id) { tasks.delete(id) },
     async advance(ms) {
@@ -219,4 +219,30 @@ test('multipart snapshots stop fallback only after the complete window arrives',
   await timers.advance(15000)
   assert.equal(queries, 2)
   observer.stop()
+})
+
+test('returning to a visible tab respects the remaining SSE Retry-After window', async () => {
+  const { options, network, timers, visibility, listeners } = setup()
+  let attempts = 0
+  const observer = createResourceObserver('/api/access/events', {
+    ...options, now: timers.now,
+    fetcher: (...args) => ++attempts === 1
+      ? new Response(null, { status: 429, headers: { 'Retry-After': '30' } })
+      : network.fetcher(...args),
+  })
+  await flush()
+  for (let i = 0; i < 5; i++) {
+    visibility.hidden = true
+    listeners.get('visibilitychange')()
+    await timers.advance(2000)
+    visibility.hidden = false
+    listeners.get('visibilitychange')()
+    await timers.advance(1000)
+  }
+  await timers.advance(14999)
+  assert.equal(attempts, 1)
+  await timers.advance(1)
+  assert.equal(attempts, 2)
+  observer.stop()
+  assert.equal(timers.tasks.size, 0)
 })

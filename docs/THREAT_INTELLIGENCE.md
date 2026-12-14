@@ -92,7 +92,7 @@ JSON/CSV 保持严格校验，不提前发布有效前缀。重启后可继续�
 `intel import --fast`，默认每批 5,000 条；`--batch-size` 可设为 1～50,000，
 `--max-batches` 控制本次提交批数，达到后持久暂停。使用 `--resume` 或 Web“继续导入”
 恢复；详见
-[CLI 快速导入](https://github.com/wshijiang/network-mapping/blob/main/docs/THREAT_INTELLIGENCE.md#cli-快速导入)。
+[CLI 快速导入](https://docs.abdc.world/s/THREAT_INTELLIGENCE/#cli-快速导入)。
 
 开始上传前先检查服务端缓存和来源状态，最多等待 15 秒。检查会创建、写入、落盘并删除
 私有探测文件，检查失败不发送大文件，也不创建导入作业。权限、来源版本和作业状态在
@@ -124,7 +124,7 @@ tags 在 API 示例中是数组，在本次导出中是字符串，均保留原�
 仅在前端 `.env` 或 `pnpm dev` 终端设置无效；后端不自动读取前端环境。Docker 目录还须
 在可写持久卷内，官方镜像账户为 UID/GID `10001:10001`，旧卷或 bind mount 的权限须
 另行检查。后端日志提供实际路径和系统错误，完整操作见
-[导入缓存权限排查](https://github.com/wshijiang/network-mapping/blob/main/docs/THREAT_INTELLIGENCE.md#导入缓存权限排查)。
+[导入缓存权限排查](https://docs.abdc.world/s/THREAT_INTELLIGENCE/#导入缓存权限排查)。
 
 同步的 `intel_dns_failed` 指服务进程或容器无法解析来源域名，应检查 DNS、代理与
 NO_PROXY；`intel_proxy_dns_failed` 指代理域名无法解析。代理远程解析的连接不要求本机
@@ -160,5 +160,5 @@ pnpm build
 ```
 
 服务端格式、API、数据库迁移和部署配置参见
-[后端情报说明](https://github.com/wshijiang/network-mapping/blob/main/docs/THREAT_INTELLIGENCE.md)。
+[后端情报说明](https://docs.abdc.world/s/THREAT_INTELLIGENCE/)。
 后端与前端 PR 应配套部署，实际模型调用需部署方提供服务端凭据。

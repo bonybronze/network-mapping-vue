@@ -23,7 +23,7 @@ node --test src/utils/llm.test.js src/views/LlmBasic.test.js src/views/LlmProvid
 pnpm build
 ```
 
-浏览器检查覆盖桌面、390px 手机宽度、深浅主题、编辑弹窗、调试成功、停止与错误状态。界面夹具测试不代表供应商实连；完整配置、迁移和请求限制见[服务端 LLM 文档](https://github.com/wshijiang/network-mapping/blob/main/docs/LLM.md)。
+浏览器检查覆盖桌面、390px 手机宽度、深浅主题、编辑弹窗、调试成功、停止与错误状态。界面夹具测试不代表供应商实连；完整配置、迁移和请求限制见[服务端 LLM 文档](https://docs.abdc.world/s/LLM/)。
 
 ## 历史对话与未发送草稿
 

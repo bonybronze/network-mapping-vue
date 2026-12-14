@@ -1,6 +1,6 @@
 # 登录人机验证
 
-[文档中心](README.md) · [服务端部署与配置](https://github.com/wshijiang/network-mapping/blob/main/docs/HUMAN_VERIFICATION.md)
+[文档中心](README.md) · [服务端部署与配置](https://docs.abdc.world/s/HUMAN_VERIFICATION/)
 
 登录页支持可选 Cloudflare Turnstile 小组件，开关、公开 site key 及受保护动作均来自服务端，无需设置前端环境变量。默认关闭时不加载厂商脚本或 iframe。
 
@@ -26,7 +26,7 @@
 
 Secret 输入只用于新建或替换，后端加密保存，读取时只显示“已配置/未配置”。留空保留已有值，停用后可显式勾选清除；成功保存和离开页面时清空输入。不要在变更说明中填写密钥。读取失败时不能用默认值覆盖服务端配置；并发保存冲突返回 409，页面保留输入，必须重新加载再编辑。页面及写入接口仅限管理员，写入沿用 CSRF 保护。
 
-服务端对每个新的登录请求读取数据库权威版本；读取失败时拒绝登录，不自动关闭保护。多实例需共享数据库及相同的 `server.encrypt_key`。主密钥备份、API 请求格式和恢复步骤见[服务端说明](https://github.com/wshijiang/network-mapping/blob/main/docs/HUMAN_VERIFICATION.md)。
+服务端对每个新的登录请求读取数据库权威版本；读取失败时拒绝登录，不自动关闭保护。多实例需共享数据库及相同的 `server.encrypt_key`。主密钥备份、API 请求格式和恢复步骤见[服务端说明](https://docs.abdc.world/s/HUMAN_VERIFICATION/)。
 
 ![登录保护管理页面](images/human-verification-settings.png)
 

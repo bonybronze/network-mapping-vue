@@ -1,6 +1,6 @@
 # 控制台更新日志
 
-[文档中心](README.md) · [配套发布与升级](https://github.com/wshijiang/network-mapping/blob/main/docs/RELEASING.md)
+[文档中心](README.md) · [配套发布与升级](https://docs.abdc.world/s/RELEASING/)
 
 ## 未发布
 
@@ -199,7 +199,7 @@
 
 ### 升级与兼容
 
-1. 配套服务端 **0.1.30**、Scanner **0.1.21**；后端先完成[传输端点迁移](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#存储升级与回滚)，模块使用完整 IPC **3** 套件，再启用 UDP/工业协议功能。
+1. 配套服务端 **0.1.30**、Scanner **0.1.21**；后端先完成[传输端点迁移](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#存储升级与回滚)，模块使用完整 IPC **3** 套件，再启用 UDP/工业协议功能。
 2. 服务端发布归档/镜像通过 `.github/frontend-ref` 固定本次前端提交；更新控制台需部署整个 `dist/`（含四个入口与 assets），不能只替换主页面。见[Docker 集成](DOCKER.md)。
 3. 先部署新版登录页再启用 Turnstile；LLM/通知/情报界面需配套 API。界面语言不改变权限、扫描目标、协议枚举、业务时区、历史证据或已保存通知模板。
 4. 统计明细 CSV 保持既有契约，图表 CSV 使用界面语言；英文专题目前仅首页、部署和语言维护页，其余保留中文入口。

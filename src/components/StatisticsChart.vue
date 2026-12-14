@@ -15,7 +15,7 @@ const props = defineProps({
   valueTitle: { type: String, default: '' },
   toolbarExportName: { type: String, default: '' },
 })
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 const containerRef = ref(null)
 const chartWidth = ref('100%')
 let observer
@@ -35,7 +35,7 @@ onBeforeUnmount(() => { mounted = false; observer?.disconnect() })
 function buildOptions() {
   const labels = props.rows.map((row) => rowLabel(row.label, props.meta.group_by))
   const horizontal = props.type === 'bar' && !['day', 'week', 'month'].includes(props.meta.group_by)
-  const filename = `network-mapping-${props.toolbarExportName}`
+  const filename = `cyberspace-mapping-${props.toolbarExportName}`
   return {
     chart: {
       events: { dataPointSelection: (_event, _chart, selection) => { const row = props.rows[selection.dataPointIndex]; if (row && props.type !== 'heatmap') emit('select', row) } },

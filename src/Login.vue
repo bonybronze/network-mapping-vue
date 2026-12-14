@@ -199,7 +199,7 @@ function backToLogin() {
         <div v-if="!isTotpRequired" key="login-card" class="card card-lg w-96 overflow-hidden border-base-300 bg-base-100 card-border">
           <div class="border-b border-dashed border-base-300">
             <div class="p-4 text-center">
-              <div class="text-xl font-bold tracking-wide">Network Mapping</div>
+              <div class="text-xl font-bold tracking-wide">Cyberspace Mapping <span class="badge badge-warning badge-sm">{{ tr("实验性") }}</span></div>
               <div class="mt-1 text-sm opacity-60">{{ tr("登录账号") }}</div>
             </div>
           </div>
@@ -280,7 +280,7 @@ function backToLogin() {
                   <path d="M19 12H5" />
                 </svg>
               </button>
-              <div class="text-xl font-bold tracking-wide">Network Mapping</div>
+              <div class="text-xl font-bold tracking-wide">Cyberspace Mapping <span class="badge badge-warning badge-sm">{{ tr("实验性") }}</span></div>
               <div class="mt-1 text-sm opacity-60">{{ tr("2FA 验证") }}</div>
             </div>
           </div>

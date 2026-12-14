@@ -2,7 +2,7 @@
 
 These assets identify technologies reported by the server. Brands remain the property of their respective owners; identification does not imply endorsement or a detected dependency.
 
-The per-technology provider, exact upstream URL, Git blob SHA or file SHA-256, original source, license and modifications are recorded in [manifest.json](manifest.json). See [the maintenance guide](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/WEB_TECHNOLOGY_ICONS.md).
+The per-technology provider, exact upstream URL, Git blob SHA or file SHA-256, original source, license and modifications are recorded in [manifest.json](manifest.json). See [the maintenance guide](https://docs.abdc.world/w/WEB_TECHNOLOGY_ICONS/).
 
 - Simple Icons 16.0.0 contributors: collection under [CC0](licenses/simple-icons-CC0.txt). Individual icon licenses listed below take precedence over the collection license. All original SVG paths are preserved; only each root fill is set to the color supplied by the collection.
 - Devicon v2.17.0 contributors, copyright (c) 2015 konpa: [MIT](licenses/devicon-MIT.txt). Vue.js and .NET Core SVGs unchanged. .NET Core is a family symbol for ASP.NET, not a claim that the endpoint uses ASP.NET Core.

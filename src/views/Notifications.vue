@@ -347,7 +347,7 @@ useResourceEvents(() => bindingChannel.value ? `/api/notifications/channels/${bi
         <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-feishu-app-secret`">{{ tr("飞书应用密钥") }}{{ form.feishu_app_secret_configured ? tr("（留空保留）") : '' }}</label></legend><input :id="`${formFieldId}-feishu-app-secret`" v-model="form.feishu_app_secret" type="password" class="input input-bordered w-full" autocomplete="new-password" :disabled="form.clear_feishu_app_secret" /></fieldset>
         <label v-if="form.feishu_app_secret_configured && form.settings.feishu_bot_type === 'webhook'" class="flex items-center gap-2 text-sm"><input v-model="form.clear_feishu_app_secret" type="checkbox" class="checkbox checkbox-sm" />{{ tr("清除应用密钥（同时清空应用 ID）") }}</label>
         <p v-if="form.settings.feishu_bot_type === 'webhook'" class="text-xs opacity-60">{{ tr("配置飞书自建应用凭据后，报告趋势图会先上传飞书，再发送到此机器人。未配置时发送文本。") }}</p>
-        <p v-if="form.settings.feishu_bot_type === 'webhook'" class="text-xs opacity-60">{{ tr("机器人若开启关键词校验，请允许固定前缀“Network Mapping”。") }}</p>
+        <p v-if="form.settings.feishu_bot_type === 'webhook'" class="text-xs opacity-60">{{ tr("机器人若开启关键词校验，请允许固定前缀“Cyberspace Mapping”。") }}</p>
         <p v-else-if="form.settings.feishu_target_type === 'group'" class="text-xs opacity-60">{{ tr("请启用并发布应用机器人，授予发送消息和上传图片权限，并将机器人加入目标群。测试发送只验证文字，报告图片须通过发送报告验证。") }}</p>
         <p v-else class="text-xs opacity-60">{{ tr("请启用并发布应用机器人，授予发送消息和上传图片权限。测试发送只验证文字，报告图片须通过发送报告验证。") }}</p>
         </template>

@@ -18,9 +18,9 @@ pnpm 11.9.0，冻结锁文件安装，执行所有工具测试、目标校验、
 服务端 CI 私有检出需要只读 FRONTEND_REPO_TOKEN；前端代码不能通过 VITE_*、构建参数或 dist 含有生产秘密。
 本地使用相邻仓库作为 named context 时，先确认该仓库提交与 frontend-ref 相同且工作区干净。
 
-完整流程、GitHub 设置及 Compose 见服务端仓库 [Docker 部署指南](https://github.com/wshijiang/network-mapping/blob/main/docs/DOCKER.md)。
+完整流程、GitHub 设置及 Compose 见服务端仓库 [Docker 部署指南](https://docs.abdc.world/s/DOCKER/)。
 
-本次配套版本为控制台 **0.1.25**、服务端 **0.1.31**、扫描器 **0.1.22**。PR 保留待审，tag 仅在本地准备，未触发正式发布；合并后检查与升级次序见[配套发布指南](https://github.com/wshijiang/network-mapping/blob/main/docs/RELEASING.md)。
+本次配套版本为控制台 **0.1.25**、服务端 **0.1.31**、扫描器 **0.1.22**。PR 保留待审，tag 仅在本地准备，未触发正式发布；合并后检查与升级次序见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。
 
 ## 独立托管前端
 
@@ -29,6 +29,6 @@ pnpm 11.9.0，冻结锁文件安装，执行所有工具测试、目标校验、
 - **前端服务器转发** 保留 `dist/runtime-config.json` 中的空 `api_origin`。前端服务器转发 `/api/`、`/logout` 和 `/mail/report-images/`，按需转发 `/open-api/v1/`。保留原始 Host、Cookie、状态码及流式响应。
 - **浏览器直连** 将 `api_origin` 设为规范化的 HTTPS origin，例如 `https://api.example.com`。静态前端可位于 `https://ui.example.com`，服务端必须允许此前端 origin。两个地址需属于同一站点。部署自定义 CSP 时允许访问后端 API、资产图标和邮件预览图片。
 
-管理员可从「设置 → 前端部署」下载下次启动所需的 `runtime-config.json`。直接修改独立静态站点的文件即可修正 API 地址。服务端 Web、CLI、TOML 和环境变量的管理、启动及回滚示例见[前端部署指南](https://github.com/wshijiang/network-mapping/blob/main/docs/FRONTEND_DEPLOYMENT.md)。
+管理员可从「设置 → 前端部署」下载下次启动所需的 `runtime-config.json`。直接修改独立静态站点的文件即可修正 API 地址。服务端 Web、CLI、TOML 和环境变量的管理、启动及回滚示例见[前端部署指南](https://docs.abdc.world/s/FRONTEND_DEPLOYMENT/)。
 
 ![前端部署设置中的当前模式、下次启动配置和下载入口](images/frontend-deployment.png)

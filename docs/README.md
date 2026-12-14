@@ -1,4 +1,6 @@
-# Network Mapping Web 文档
+# Cyberspace Mapping Web 文档
+
+> **实验性项目** · 接口、配置和数据格式可能发生不兼容变更。升级前请备份数据并在独立环境中验证。
 
 [组配置](CONFIG_GROUPS.md)：用户 tab 下的六类账号配置组与通用选择能力。
 
@@ -11,15 +13,15 @@ Web 控制台提供扫描管理、资产搜索、分析报告及运维界面。�
 
 ## 本次版本
 
-控制台 **0.1.25**；配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。变更见[更新日志](CHANGELOG.md)，迁移、IPC 3 与发布次序见[配套发布指南](https://github.com/wshijiang/network-mapping/blob/main/docs/RELEASING.md)。release PR 待审，不表示制品已发布。
+控制台 **0.1.25**；配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。变更见[更新日志](CHANGELOG.md)，迁移、IPC 3 与发布次序见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。release PR 待审，不表示制品已发布。
 
 ## 版本更新
 
-[更新日志](CHANGELOG.md)按阶段记录已实现变更与明确标注的规划；[服务探测分批计划](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_DETECTION_ROADMAP.md)区分当前交付与后续批次。
+[更新日志](CHANGELOG.md)按阶段记录已实现变更与明确标注的规划；[服务探测分批计划](https://docs.abdc.world/s/SERVICE_DETECTION_ROADMAP/)区分当前交付与后续批次。
 
-[服务协议识别与部署](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md)列出当前已实现协议、证据及边界。创建页默认自动识别全部已实现 TCP 服务，UDP 任务自动识别其支持的协议，无需逐项选择；非标准端口覆盖仍受扫描器策略和预算限制。TLS、DoH 与工业参数集中在 daisyUI 折叠高级设置，沿用明暗主题和现有布局。
+[服务协议识别与部署](https://docs.abdc.world/s/SERVICE_PROTOCOLS/)列出当前已实现协议、证据及边界。创建页默认自动识别全部已实现 TCP 服务，UDP 任务自动识别其支持的协议，无需逐项选择；非标准端口覆盖仍受扫描器策略和预算限制。TLS、DoH 与工业参数集中在 daisyUI 折叠高级设置，沿用明暗主题和现有布局。
 
-[DNS 扩展计划](https://github.com/wshijiang/network-mapping/blob/main/docs/DNS_DOH_DOT_VNC_PLAN.md)与[工业协议计划](https://github.com/wshijiang/network-mapping/blob/main/docs/INDUSTRIAL_SERVICE_DETECTION_PLAN.md)保留设计记录；实际交付范围以当前支持矩阵为准。
+[DNS 扩展计划](https://docs.abdc.world/s/DNS_DOH_DOT_VNC_PLAN/)与[工业协议计划](https://docs.abdc.world/s/INDUSTRIAL_SERVICE_DETECTION_PLAN/)保留设计记录；实际交付范围以当前支持矩阵为准。
 
 ## 从这里开始
 
@@ -61,9 +63,9 @@ Web 控制台提供扫描管理、资产搜索、分析报告及运维界面。�
 
 | 组件 | 文档职责 | 入口 |
 | --- | --- | --- |
-| 服务端 | 系统部署、扫描协议、存储、运维及外部 API | [服务端文档中心](https://github.com/wshijiang/network-mapping/blob/main/docs/README.md) |
-| 扫描器 | 节点部署、引擎配置、执行恢复及本地诊断 | [扫描器文档中心](https://github.com/wshijiang/Network-Mapping-Scanner/blob/main/docs/README.md) |
-| Web 控制台 | 页面操作、前端集成、组件及交互验证 | [Web 文档中心](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/README.md) |
+| 服务端 | 系统部署、扫描协议、存储、运维及外部 API | [服务端文档中心](https://docs.abdc.world/s/) |
+| 扫描器 | 节点部署、引擎配置、执行恢复及本地诊断 | [扫描器文档中心](https://docs.abdc.world/a/) |
+| Web 控制台 | 页面操作、前端集成、组件及交互验证 | [Web 文档中心](https://docs.abdc.world/w/) |
 
 ## 文档维护约定
 

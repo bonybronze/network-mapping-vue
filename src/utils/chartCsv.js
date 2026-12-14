@@ -57,7 +57,7 @@ export function downloadChartCsv(data, filename) {
   const anchor = document.createElement('a')
   const safeName = String(filename || 'chart').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
   anchor.href = url
-  anchor.download = `network-mapping-${safeName}-${calendarDate()}.csv`
+  anchor.download = `cyberspace-mapping-${safeName}-${calendarDate()}.csv`
   document.body.appendChild(anchor)
   try {
     anchor.click()

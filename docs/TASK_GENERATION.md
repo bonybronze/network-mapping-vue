@@ -1,6 +1,6 @@
 # 扫描器任务生成策略
 
-管理员从“设置 → 运行策略”的入口打开策略库，也可从扫描器详情进入其“任务生成策略”。需要配套服务端支持，见[服务端完整说明](https://github.com/wshijiang/network-mapping/blob/main/docs/task-generation.md)。
+管理员从“设置 → 运行策略”的入口打开策略库，也可从扫描器详情进入其“任务生成策略”。需要配套服务端支持，见[服务端完整说明](https://docs.abdc.world/s/task-generation/)。
 
 ## 创建与预览
 

@@ -23,6 +23,7 @@ function boot({ saved = null, dark = false, blocked = false } = {}) {
   }
   const document = { documentElement: { dataset: {}, style: {} } }
   runInNewContext(source, { window, document })
+  assert.equal(window.cyberspaceMappingTheme, window.networkMappingTheme)
   return {
     window, document, controller: window.networkMappingTheme,
     saved: () => saved,

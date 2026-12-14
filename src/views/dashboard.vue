@@ -175,7 +175,7 @@ import { renderChartTooltip } from '@/utils/chartTooltip'
 import http from '@/utils/http'
 
 const isAdmin = inject('isAdmin')
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 
 const alerts = ref([])
 
