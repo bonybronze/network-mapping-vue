@@ -1,3 +1,4 @@
+import { configureSseProxy } from './src/dev/sseProxy.js'
 import { fileURLToPath, URL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -72,6 +73,7 @@ export default defineConfig({
       : undefined,
     proxy: {
       '/api': {
+        configure: configureSseProxy,
         target: 'https://localhost:9999',
         changeOrigin: true,
         secure: false,
