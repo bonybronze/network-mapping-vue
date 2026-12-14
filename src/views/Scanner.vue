@@ -1,6 +1,8 @@
 <script setup>
 import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
+import AutoTooltip from '@/components/AutoTooltip.vue'
+import { scannerStatus } from '../utils/scannerStatus.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
@@ -76,31 +78,6 @@ function formatDate(value) {
   return formatSystemDateTime(date)
 }
 
-function resolveStatus(item) {
-  if (item.is_enable !== true) {
-    return { key: 'pending', get text() { return tr("待注册") }, class: 'badge-warning' }
-  }
-  if (maintenanceStatus.value?.phase === 'active' && item.current_task_id) {
-    return { key: 'maintenance-scanning', get text() { return tr("维护中 · 本地扫描") }, class: 'badge-warning' }
-  }
-  if (maintenanceStatus.value?.phase === 'active' || (
-    maintenanceStatus.value?.phase === 'draining' && !item.current_task_id
-  )) {
-    return { key: 'maintenance', get text() { return tr("维护休眠") }, class: 'badge-warning' }
-  }
-  if (item.is_online === true) {
-    if (item.runtime_state === 'scanning') {
-      return {
-        key: 'online',
-        text: maintenanceStatus.value?.phase === 'draining' ? tr("扫描中 · 正在冻结任务") : tr("扫描中"),
-        class: 'badge-info'
-      }
-    }
-    return { key: 'online', get text() { return tr("在线 · 空闲") }, class: 'badge-success' }
-  }
-  return { key: 'offline', get text() { return tr("离线") }, class: 'badge-error' }
-}
-
 function normalizeLatency(latency) {
   const milliseconds = Number(latency?.network_rtt_ms)
   if (!Number.isFinite(milliseconds) || milliseconds < 0) {
@@ -116,7 +93,7 @@ function normalizeLatency(latency) {
 }
 
 function normalizeScanner(item, index) {
-  const status = resolveStatus(item)
+  const status = scannerStatus(item, maintenanceStatus.value)
   const latency = normalizeLatency(item.latency)
   return {
     id: item.scanner_id,
@@ -130,6 +107,7 @@ function normalizeScanner(item, index) {
     currentTaskId: item.current_task_id,
     statusKey: status.key,
     statusText: status.text,
+    statusTitle: status.title,
     statusClass: status.class,
     latencyText: latency.text,
     latencyClass: latency.class,
@@ -338,7 +316,7 @@ onBeforeUnmount(() => { disposed = true })
                   </td>
                   <td>{{ item.region }}</td>
                   <td>{{ item.ip }}</td>
-                  <td><span class="badge badge-sm" :class="item.statusClass">{{ item.statusText }}</span></td>
+                  <td><AutoTooltip :content="item.statusTitle" :disabled="!item.statusTitle" :copyable="false"><span class="badge badge-sm" :class="[item.statusClass, { 'cursor-help': item.statusTitle }]" :tabindex="item.statusTitle ? 0 : undefined">{{ item.statusText }}</span></AutoTooltip></td>
                   <td>
                     <div class="flex items-center gap-2 whitespace-nowrap">
                       <span>{{ item.version || '-' }}</span>

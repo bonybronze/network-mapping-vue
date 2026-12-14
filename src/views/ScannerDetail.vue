@@ -1,6 +1,8 @@
 <script setup>
 import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
+import AutoTooltip from '@/components/AutoTooltip.vue'
+import { scannerStatus as resolveScannerStatus } from '../utils/scannerStatus.js'
 
 import { nativeServices, udpServices } from '@/utils/serviceDetection'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
@@ -73,15 +75,7 @@ function latencyBadge(latency) {
   return 'badge-success'
 }
 
-const scannerStatus = computed(() => {
-  const scanner = scannerDetail.value
-  if (!scanner || scanner.is_enable !== true) return { get text() { return tr("待注册") }, class: 'badge-warning' }
-  if (scanner.is_online === true && scanner.runtime_state === 'scanning') {
-    return { get text() { return tr("扫描中") }, class: 'badge-info' }
-  }
-  if (scanner.is_online === true) return { get text() { return tr("在线 · 空闲") }, class: 'badge-success' }
-  return { get text() { return tr("离线") }, class: 'badge-error' }
-})
+const scannerStatus = computed(() => resolveScannerStatus(scannerDetail.value))
 
 let detailVersion = 0, disposed = false
 
@@ -239,7 +233,7 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">IP：</span>{{ scannerDetail.ip_address || '-' }}</div>
           <div class="rounded-lg bg-base-200/60 p-3">
             <span class="opacity-70">{{ tr("状态：") }}</span>
-            <span class="badge badge-sm" :class="scannerStatus.class">{{ scannerStatus.text }}</span>
+            <AutoTooltip :content="scannerStatus.title" :disabled="!scannerStatus.title" :copyable="false"><span class="badge badge-sm" :class="[scannerStatus.class, { 'cursor-help': scannerStatus.title }]" :tabindex="scannerStatus.title ? 0 : undefined">{{ scannerStatus.text }}</span></AutoTooltip>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("创建者：") }}</span>{{ scannerDetail.creator || '-' }}</div>
           <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("创建时间：") }}</span>{{ formatDate(scannerDetail.create_time) }}</div>

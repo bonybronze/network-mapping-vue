@@ -1,6 +1,8 @@
 <script setup>
 import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
+import AutoTooltip from '@/components/AutoTooltip.vue'
+import { scannerStatus } from '../utils/scannerStatus.js'
 
 import { computed, onBeforeUnmount, ref, watch, useId } from 'vue'
 import http from '@/utils/http'
@@ -8,6 +10,7 @@ import { formatDateTime } from '../i18n/time.js'
 
 const formFieldId = useId()
 const props = defineProps({ scanner: { type: Object, required: true } })
+const presence = computed(() => scannerStatus(props.scanner))
 const jobs = ref([])
 const sources = ref([])
 const files = ref([])
@@ -157,7 +160,7 @@ useResourceEvents(() => `/api/scanner/${props.scanner.scanner_id}/diagnostic-job
     <template v-else>
       <div v-if="!acceptingTasks" role="alert" class="alert alert-error"><span>{{ tr("扫描器报告健康异常，已停止领取任务。可查看错误并尝试采集日志，修复后请重启扫描器。") }}</span></div>
       <div v-else class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="badge badge-sm" :class="scanner.is_online ? 'badge-success' : 'badge-ghost'">{{ scanner.is_online ? tr("在线") : tr("离线") }}</span>
+        <AutoTooltip :content="presence.title" :disabled="!presence.title" :copyable="false"><span class="badge badge-sm" :class="[presence.class, { 'cursor-help': presence.title }]" :tabindex="presence.title ? 0 : undefined">{{ presence.text }}</span></AutoTooltip>
         <span>{{ scanner.is_online ? tr("诊断数据随扫描器上报更新") : tr("展示已保存的诊断；新的采集请求等待重新连接") }}</span>
       </div>
       <div v-if="scanner.diagnostic_dropped_events > 0" role="alert" class="alert alert-warning"><span>{{ tr("本次运行有") }} {{ scanner.diagnostic_dropped_events }} {{ tr("条诊断事件未能保存在上报队列中，可采集原始日志补充排查。") }}</span></div>
