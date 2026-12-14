@@ -1,7 +1,7 @@
 INHERIT: mkdocs.yml
-site_name: Network Mapping Web Documentation
+site_name: Cyberspace Mapping Web Documentation (Experimental)
 site_description: English setup and localization documentation
-site_url: https://blog.abdc.world/en/
+site_url: https://docs.abdc.world/w/en/
 docs_dir: ../docs/en
 site_dir: site/en
 exclude_docs: ""

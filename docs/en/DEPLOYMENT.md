@@ -4,7 +4,7 @@
 
 ## Requirements and build
 
-The frontend uses Vue 3, Vite, Tailwind CSS and daisyUI. Node.js must satisfy `^20.19.0 || >=22.12.0`; use pnpm with the frozen lockfile. A configured Network Mapping server is required for authentication and business APIs.
+The frontend uses Vue 3, Vite, Tailwind CSS and daisyUI. Node.js must satisfy `^20.19.0 || >=22.12.0`; use pnpm with the frozen lockfile. A configured Cyberspace Mapping server is required for authentication and business APIs.
 
 ```sh
 git clone https://github.com/wshijiang/network-mapping-vue.git
@@ -20,7 +20,7 @@ The build writes `dist/` with the dashboard, sign-in, standalone search and asse
 directory = "../network-mapping-vue/dist"
 ```
 
-The relative path is resolved from the server configuration file. The server checks authentication and declared page routes; unknown routes and missing resources remain real 404 responses. Keep frontend and server API versions compatible. See the [Docker integration guide (Chinese)](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/DOCKER.md) for pinned frontend commits in server images.
+The relative path is resolved from the server configuration file. The server checks authentication and declared page routes; unknown routes and missing resources remain real 404 responses. Keep frontend and server API versions compatible. See the [Docker integration guide (Chinese)](https://docs.abdc.world/w/DOCKER/) for pinned frontend commits in server images.
 
 ## Development
 
@@ -36,4 +36,4 @@ Run the utility/component/view tests and the production build, and verify all fo
 
 The language control is available on all four entries. Chinese browser preferences use Simplified Chinese; English and other preferences use English. Manual choices persist in a host-only cookie. Verify immediate switching and draft retention, then refresh to check persistence. See [language rules](LOCALIZATION.md).
 
-Business time zone and scan parameters are independent of UI language. User input, original evidence and existing notification bodies retain their original content. Advanced UI and deployment references currently remain in the [Chinese documentation](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/README.md).
+Business time zone and scan parameters are independent of UI language. User input, original evidence and existing notification bodies retain their original content. Advanced UI and deployment references currently remain in the [Chinese documentation](https://docs.abdc.world/w/).

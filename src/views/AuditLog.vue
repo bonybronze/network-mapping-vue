@@ -206,7 +206,7 @@ async function exportCsv(more = false) {
     const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url
-    link.download = `network-mapping-audit-${new Date().toISOString().slice(0, 10)}-${batch}.csv`
+    link.download = `cyberspace-mapping-audit-${new Date().toISOString().slice(0, 10)}-${batch}.csv`
     link.click()
     URL.revokeObjectURL(url)
     if (signature === JSON.stringify(filters.value)) {

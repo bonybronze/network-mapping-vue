@@ -98,7 +98,7 @@ test('download creates a CSV Blob, removes the link and revokes its URL after st
     assert.equal(appended, anchor)
     assert.ok(clicked && removed)
     assert.equal(anchor.href, 'blob:csv-test')
-    assert.match(anchor.download, /^network-mapping-asset-192\.0\.2\.1-location-\d{4}-\d{2}-\d{2}\.csv$/)
+    assert.match(anchor.download, /^cyberspace-mapping-asset-192\.0\.2\.1-location-\d{4}-\d{2}-\d{2}\.csv$/)
     assert.equal(revoke, anchor.href)
   } finally {
     globalThis.document = originalDocument

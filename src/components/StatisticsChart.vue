@@ -35,7 +35,7 @@ onBeforeUnmount(() => { mounted = false; observer?.disconnect() })
 function buildOptions() {
   const labels = props.rows.map((row) => rowLabel(row.label, props.meta.group_by))
   const horizontal = props.type === 'bar' && !['day', 'week', 'month'].includes(props.meta.group_by)
-  const filename = `network-mapping-${props.toolbarExportName}`
+  const filename = `cyberspace-mapping-${props.toolbarExportName}`
   return {
     chart: {
       events: { dataPointSelection: (_event, _chart, selection) => { const row = props.rows[selection.dataPointIndex]; if (row && props.type !== 'heatmap') emit('select', row) } },

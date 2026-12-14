@@ -9,4 +9,4 @@ const app = createApp(Login).use(i18n).component('LanguageSelect', LanguageSelec
 
 app.mount('#login')
 
-watch(locale, () => { document.title = tr('登录') + ' · Network Mapping' }, { immediate: true })
+watch(locale, () => { document.title = tr('登录') + ' · Cyberspace Mapping' }, { immediate: true })

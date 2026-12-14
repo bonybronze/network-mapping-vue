@@ -16,7 +16,7 @@ LLM 一级导航提供基础配置、供应商与模型管理、全局覆盖和�
 
 页面隐藏时暂停连接，恢复可见时重新连接并查询当前状态。连接中断采用带随机抖动的指数退避，上限约 30 秒；连接持续异常时以 30～120 秒间隔降级查询，恢复连接后关闭降级查询。收到会话失效会触发现有重新登录流程，资源权限失效则停止观察。手动刷新入口一直可用。
 
-需要同时升级配套服务端和前端。使用旧服务端或代理未支持流式响应时会自动降级；部署要求与资源接口见[服务端 SSE 说明](https://github.com/wshijiang/network-mapping/blob/main/docs/DEPLOYMENT.md#资源状态实时更新sse)。扫描器心跳和任务领取保持原协议；控制台原有业务轮询已迁移；本地时钟、动画、输入防抖以及断线降级定时器保留。
+需要同时升级配套服务端和前端。使用旧服务端或代理未支持流式响应时会自动降级；部署要求与资源接口见[服务端 SSE 说明](https://docs.abdc.world/s/DEPLOYMENT/#资源状态实时更新sse)。扫描器心跳和任务领取保持原协议；控制台原有业务轮询已迁移；本地时钟、动画、输入防抖以及断线降级定时器保留。
 
 仪表盘 CPU、内存、磁盘和网卡数据直接消费系统资源快照；无需每 5 秒重新请求完整资源。概览、系统资源/数据库容量趋势、扫描器状态/诊断/延迟、备份作业与仓库摘要、维护状态、统计缓存、产品规则进度、Syslog 状态/回填、情报来源/同步作业/文章、通知投递与飞书绑定、模板测试投递、开放平台概览/作业/投递均观察其对应资源。全局权限与时间设置也通过独立资源流同步。
 
@@ -43,7 +43,7 @@ MITRE 基准、名称映射、文章与同步作业。可信结构化 IOC 默认
 
 在「联测记录」选择「手动联测」，可按策略运行、勾选具体数据源或选择全部启用源。同一平台的请求依次执行。打开记录详情可查看每个源的调用次数、状态、跳过原因和错误。
 
-搜索页的联测状态条显示进度和部分完成状态。后台完成后可刷新结果，端点的本地技术栈证据会与联测新增项一起保留。完整策略和 CLI 参数见 [服务端联测用法](https://github.com/wshijiang/network-mapping/blob/main/docs/FEDERATION.md)。
+搜索页的联测状态条显示进度和部分完成状态。后台完成后可刷新结果，端点的本地技术栈证据会与联测新增项一起保留。完整策略和 CLI 参数见 [服务端联测用法](https://docs.abdc.world/s/FEDERATION/)。
 
 ## 高级搜索界面
 
@@ -73,7 +73,7 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 语法提示、标签和常用值仍可使用。未出现在候选列表中的值可以照常手动搜索。
 
 完整语法、字段表、标签和跨端点语义参见服务端仓库的
-[资产搜索语法与 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md)。
+[资产搜索语法与 API](https://docs.abdc.world/s/SEARCH_SYNTAX/)。
 
 测绘结果的「域名」列与 IP 资产详情的「域名」区展示当前 `A` 或 `AAAA` 记录指向该 IP 的名称。点击名称可以按 `domain` 查询。
 
@@ -93,7 +93,7 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 条形图的横轴是端点数，纵轴是所选分组。占比以全部命中端点为分母。
 同一端点可计入多个技术栈，技术栈占比之和可能超过 100%。分片聚合存在误差时，页面提示分组排名和计数可能近似。
 在图表右上角的菜单可下载 SVG、PNG 或 CSV。图片为当前图表，CSV 包含图表显示的分组和端点数。
-统计模式只读取已索引的资产数据。 [搜索统计 API](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#85-搜索统计)
+统计模式只读取已索引的资产数据。 [搜索统计 API](https://docs.abdc.world/s/SEARCH_SYNTAX/#85-搜索统计)
 
 演示数据截图见 [搜索统计与图表导出](images/search-statistics.png)。
 
@@ -139,7 +139,7 @@ has_endpoint(port = 80) AND has_endpoint(port = 443)
 
 前端选择项不会远程启用 Nuclei，也不能指定模板或 CLI 参数。扫描节点必须提前安装并启用
 Nuclei，且使用经过审核的本地签名模板目录。协议、上线顺序和存储语义参见服务端仓库的
-[扫描计划与结果协议](https://github.com/wshijiang/network-mapping/blob/dev/docs/SCAN_PIPELINE.md)。
+[扫描计划与结果协议](https://docs.abdc.world/s/SCAN_PIPELINE/)。
 
 ## 扫描器错误与日志
 
@@ -166,7 +166,7 @@ Nuclei，且使用经过审核的本地签名模板目录。协议、上线顺�
 搜索支持 `os.family = windows`、`os.distribution = ubuntu`、`os.status = conflict` 等条件。
 CSV 导出同步包含系统字段、状态、置信度、判断对象、证据时间和过期标识。
 字段来自服务端，前端不解析 Banner 或连接扫描目标。旧服务端没有 `os` 时显示“暂无识别结果”。
-完整语义见[服务端操作系统识别说明](https://github.com/wshijiang/network-mapping/blob/main/docs/OS_DETECTION.md)。
+完整语义见[服务端操作系统识别说明](https://docs.abdc.world/s/OS_DETECTION/)。
 
 ## Web 技术栈
 
@@ -193,7 +193,7 @@ HTTP/3、QUIC、DTLS 或 Elasticsearch 兼容 Transport 的证书签给域名时
 
 Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = opensearch` 搜索。
 
-配套升级要求 IPC 3 Worker 和新的服务端协议端点投影；旧部署须停服重建。准确协议子集、任务 JSON、限制和回滚步骤见[服务协议识别与部署](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md)。当前未完成真实设备或线上发布验收。
+配套升级要求 IPC 3 Worker 和新的服务端协议端点投影；旧部署须停服重建。准确协议子集、任务 JSON、限制和回滚步骤见[服务协议识别与部署](https://docs.abdc.world/s/SERVICE_PROTOCOLS/)。当前未完成真实设备或线上发布验收。
 
 ## 用户与权限管理
 
@@ -201,17 +201,17 @@ Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = o
 
 有扫描授权的普通用户进入 **创建任务**，可以选择授权的扫描模式和扫描器。只读用户在获得读取权限后可以查阅本人任务、资产和统计。审计用户通过 **日志 → 审计日志** 查看授权类别的事件，导出按钮需要单独授权。
 
-详细授权字段、CLI 和升级注意事项见[服务端权限管理指南](https://github.com/wshijiang/network-mapping/blob/main/docs/USER_ACCESS.md)。
+详细授权字段、CLI 和升级注意事项见[服务端权限管理指南](https://docs.abdc.world/s/USER_ACCESS/)。
 
 ## 查看 C2 产品候选和挖矿软件
 
-搜索结果和资产端口的「服务」列将服务端 `products[]` 与 `https`、`tls` 等协议并列显示。证书或 HTTP 管理页候选显示黄色「疑似」徽标，通用 Web 组件在「技术栈」列查看。候选用于核对端口上的部署特征。[服务端产品表](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#当前支持与判断范围)
+搜索结果和资产端口的「服务」列将服务端 `products[]` 与 `https`、`tls` 等协议并列显示。证书或 HTTP 管理页候选显示黄色「疑似」徽标，通用 Web 组件在「技术栈」列查看。候选用于核对端口上的部署特征。[服务端产品表](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#当前支持与判断范围)
 
 搜索结果中的产品徽标文字被截断时，悬停或键盘聚焦可查看和复制完整文字。
 
 展开资产端口，在「服务识别 → 产品识别」查看匹配规则、原始证据路径、观察时间及研究来源；规则证据和检测方式可展开查看。采集不完整和过期观察以状态徽标显示，检测方式表可在窄屏上横向滚动。端口历史弹窗按对应观察展示产品证据，不使用当前产品覆盖历史结果。来自扫描目标的内容按文本显示。
 
-高级搜索可使用 `product = cobalt_strike`、`product IN (cobalt_strike, asyncrat_family)`，普通 Web 技术沿用 `tech = nginx` 等查询。XMRig 以「挖矿软件」徽标显示，可用 `product = xmrig` 或 `product = "xmrig@6.24.0"` 搜索。产品识别独立于威胁情报，不需要先导入 IOC；未匹配不能解释为正常。旧索引中退役的普通软件条目会在查询时过滤，物理清理见[服务端重建说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#服务产品识别)。
+高级搜索可使用 `product = cobalt_strike`、`product IN (cobalt_strike, asyncrat_family)`，普通 Web 技术沿用 `tech = nginx` 等查询。XMRig 以「挖矿软件」徽标显示，可用 `product = xmrig` 或 `product = "xmrig@6.24.0"` 搜索。产品识别独立于威胁情报，不需要先导入 IOC；未匹配不能解释为正常。旧索引中退役的普通软件条目会在查询时过滤，物理清理见[服务端重建说明](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#服务产品识别)。
 
 服务端启用规则包 v12 后，可用 `product = pupy`、`product = withsecure_c3` 或 `product IN (pupy, withsecure_c3)` 查询新增候选。Pupy RAT 显示历史叶证书证据，WithSecure C3 显示 Web Controller 管理页证据，两者均可在端口详情查看研究来源。
 
@@ -227,22 +227,22 @@ Web 技术栈支持查看 OpenSearch 及响应声明的版本，可用 `tech = o
 
 QakBot 在完整详情中额外显示 daisyUI「历史证书启发式」徽标和复核说明，紧凑徽标的提示也说明该限制；不能将其视为已确认家族或当前恶意活动。来源和原始证据继续在现有折叠详情内显示，沿用明暗主题。
 
-高级搜索使用 `product = sliver`、`product = qakbot` 或 `product IN (sliver, qakbot)`。无需配置 IOC 来源；已有端点何时进入搜索、缺失证据的处理及规则依据见[服务端使用说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#sliver-与-qakbot-的候选边界)。
+高级搜索使用 `product = sliver`、`product = qakbot` 或 `product IN (sliver, qakbot)`。无需配置 IOC 来源；已有端点何时进入搜索、缺失证据的处理及规则依据见[服务端使用说明](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#sliver-与-qakbot-的候选边界)。
 
 ### Mythic 与 Empire 管理端
 
-配套服务端从内置规则 v5 起输出「Mythic · Web UI · 疑似」和「Empire · Starkiller · 疑似」。在「识别依据」中可查看匹配的页面结构和正文来源，候选限定到观察到的管理界面。高级搜索可使用 `product IN (mythic, empire)`。v6 支持服务端加载外部规则包，控制台按服务端实际返回的候选和规则修订号展示。[服务端证据与覆盖范围](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#mythic-与-empire-管理端) · [服务端规则包](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PRODUCT_RULES.md)
+配套服务端从内置规则 v5 起输出「Mythic · Web UI · 疑似」和「Empire · Starkiller · 疑似」。在「识别依据」中可查看匹配的页面结构和正文来源，候选限定到观察到的管理界面。高级搜索可使用 `product IN (mythic, empire)`。v6 支持服务端加载外部规则包，控制台按服务端实际返回的候选和规则修订号展示。[服务端证据与覆盖范围](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#mythic-与-empire-管理端) · [服务端规则包](https://docs.abdc.world/s/SERVICE_PRODUCT_RULES/)
 
 ### 检测方式与 JARM
 
 端口「产品识别」增加 daisyUI 检测方式表，分别说明 JARM、TLS Certificate、HTTP Fingerprint、Protocol Fingerprint 的主动采集、额外连接、采集情况和基本原理。每条产品证据标明实际采用的方式；方式清单不代表已经存在对应的 C2 产品规则。
 
-实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。详情显示观察时间、命中的公开参考样本、来源及已知重合数。 服务端加载自定义 JARM 规则后，详情会标明「自定义 JARM 线索」。完整采集但未匹配时会明确显示该状态，证书与管理页候选按各自结果展示。高级搜索支持 `jarm` 完整指纹和 `EXISTS(jarm)`，并可与同端点的 `product` 组合。产品候选依赖服务端规则的证据条件。[搜索语法](https://github.com/wshijiang/network-mapping/blob/main/docs/SEARCH_SYNTAX.md#jarm-指纹)
+实际得到可用 JARM 结果时，以 62 个十六进制字符展示 TLS 配置指纹，服务列增加紧凑 JARM 徽标；不完整或全部拒绝显示采集状态，旧服务端没有这些字段时保留既有显示。详情显示观察时间、命中的公开参考样本、来源及已知重合数。 服务端加载自定义 JARM 规则后，详情会标明「自定义 JARM 线索」。完整采集但未匹配时会明确显示该状态，证书与管理页候选按各自结果展示。高级搜索支持 `jarm` 完整指纹和 `EXISTS(jarm)`，并可与同端点的 `product` 组合。产品候选依赖服务端规则的证据条件。[搜索语法](https://docs.abdc.world/s/SEARCH_SYNTAX/#jarm-指纹)
 
-在「扫描器 → 配置 → JARM 主动采集」设置开关、并发端点（1–32）、单次握手超时（1–30 秒）和块级预算（1–3600 秒）。默认启用；本地和服务端均可显式关闭，需配套新版 worker。对已有 TLS 证据的端点额外最多建立 10 次连接，并受每 IP 限速和任务预算约束。JARM 每槽发送 ClientHello 并读取 ServerHello 或拒绝结果，不要求完成 10 次 TLS 会话。配置在下次任务生效。完整配置、采集边界、API 与旧数据说明见[服务端使用文档](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#检测方式与-jarm-主动采集)。
+在「扫描器 → 配置 → JARM 主动采集」设置开关、并发端点（1–32）、单次握手超时（1–30 秒）和块级预算（1–3600 秒）。默认启用；本地和服务端均可显式关闭，需配套新版 worker。对已有 TLS 证据的端点额外最多建立 10 次连接，并受每 IP 限速和任务预算约束。JARM 每槽发送 ClientHello 并读取 ServerHello 或拒绝结果，不要求完成 10 次 TLS 会话。配置在下次任务生效。完整配置、采集边界、API 与旧数据说明见[服务端使用文档](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#检测方式与-jarm-主动采集)。
 
 
-JARM 配置页与服务器 CLI 共用配置文档、修订和审计。CLI 可用 `network_mapping_server scanner-config show <ID>` 查看配置，使用 `scanner-config set-jarm <ID> --enabled true --concurrency 4 --probe-timeout-seconds 3 --max-stage-seconds 60` 修改；`--enabled false` 可暂停额外握手。只给出需要修改的字段即可，Web 发布时保留其他配置；修订冲突会重新加载最新文档。完整命令和参数边界见[服务端 Web/CLI 使用说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PROTOCOLS.md#通过-web-或服务器-cli-管理-jarm)。
+JARM 配置页与服务器 CLI 共用配置文档、修订和审计。CLI 可用 `network_mapping_server scanner-config show <ID>` 查看配置，使用 `scanner-config set-jarm <ID> --enabled true --concurrency 4 --probe-timeout-seconds 3 --max-stage-seconds 60` 修改；`--enabled false` 可暂停额外握手。只给出需要修改的字段即可，Web 发布时保留其他配置；修订冲突会重新加载最新文档。完整命令和参数边界见[服务端 Web/CLI 使用说明](https://docs.abdc.world/s/SERVICE_PROTOCOLS/#通过-web-或服务器-cli-管理-jarm)。
 
 历史记录即使只保留产品元数据、没有 Banner 或原始数据，也可点击「查看」展开对应产品证据和采集状态。
 
@@ -274,7 +274,7 @@ JARM 配置页与服务器 CLI 共用配置文档、修订和审计。CLI 可用
 
 导入完整包会替换草稿；单条片段导入追加规则，重复 ID 会被拒绝。规则包上限 512 KiB，回放文件上限 1 MiB、256 个样本。并发冲突会阻止保存和发布，当前本地修改仍可下载，重新加载前需确认放弃修改。
 
-需要配套新版服务端。首次启动可从文件初始化规则库，之后启动加载数据库已发布版本，文件和程序升级不会覆盖 Web 修改。JARM 单独命中仍表示线索；只有同一服务观测和 SNI 下已有候选，才附加佐证。[服务端完整说明](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_PRODUCT_RULES.md)
+需要配套新版服务端。首次启动可从文件初始化规则库，之后启动加载数据库已发布版本，文件和程序升级不会覆盖 Web 修改。JARM 单独命中仍表示线索；只有同一服务观测和 SNI 下已有候选，才附加佐证。[服务端完整说明](https://docs.abdc.world/s/SERVICE_PRODUCT_RULES/)
 
 识别规则页面在 SSE 事件后查询轻量进度接口，不重新获取完整规则、草稿和历史版本。完整数据仅在首次加载、手动重新加载或写操作完成后获取；后台响应不会覆盖未保存编辑。
 

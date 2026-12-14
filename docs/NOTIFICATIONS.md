@@ -19,18 +19,18 @@
 
 邮件收件人可每行一个或用逗号分隔，最多 32 个。留空时登录通知发给用户本人，报告使用计划所选管理员，其余为当前启用的管理员。旧 SMTP 配置只导入一次，旧测试收件人不会变成真实收件人。
 
-飞书自定义机器人关键词校验须允许 **Network Mapping**。飞书机器人类型创建后不可更改，历史渠道为自定义机器人；应用机器人可选择群聊或个人聊天，每个渠道配置一个目标。渠道测试只验证普通消息，报告图片须通过实际发送报告验证。Telegram 机器人须先加入目标群/频道并可发送消息，私聊须先发送 `/start`。服务端出口分别允许 `open.feishu.cn:443`、`api.telegram.org:443` 和 SMTP 服务器；Web 不需要公开机器人回调。
+飞书自定义机器人关键词校验须允许 **Cyberspace Mapping**。飞书机器人类型创建后不可更改，历史渠道为自定义机器人；应用机器人可选择群聊或个人聊天，每个渠道配置一个目标。渠道测试只验证普通消息，报告图片须通过实际发送报告验证。Telegram 机器人须先加入目标群/频道并可发送消息，私聊须先发送 `/start`。服务端出口分别允许 `open.feishu.cn:443`、`api.telegram.org:443` 和 SMTP 服务器；Web 不需要公开机器人回调。
 
 ### 飞书机器人与报告图片
 
 - **群聊自定义机器人**：在飞书目标群添加机器人，使用该机器人的 Webhook 和可选签名密钥发送；WebHook 已绑定目标群，无须填写群聊 ID。若要附加报告趋势图，还需另外填写飞书自建应用的 App ID、App Secret，并使该应用具备图片上传权限；不配置应用凭据时报告只发送文字。
 - **应用机器人**：在飞书开放平台创建自建应用并启用、发布机器人。在本页面选择「群聊」或「个人聊天」并填写 App ID、App Secret。群聊填写 chat ID（通常以 `oc_` 开头），并将机器人加入群；个人渠道保存后点击「绑定个人」，将页面显示的 `/bind ABC123` 指令私聊发送给应用机器人，绑定成功后启用渠道。用户须在应用可用范围内。应用凭据既用于发消息，也用于上传报告趋势图，不需要 Webhook 或群机器人签名密钥。
 
-应用机器人发送报告卡片时，飞书卡片文档列出的消息权限为「以应用的身份发消息」`im:message:send_as_bot` 和「获取与发送单聊、群组消息」`im:message`；上传图片还需「获取与上传图片或文件资源」`im:resource`。在应用权限管理中申请并按飞书要求发布、审批后生效。群聊自定义机器人若要发送报告图片，额外配置的上传应用也需图片上传权限。权限要求和详细步骤见服务端[通知渠道文档](https://github.com/wshijiang/network-mapping/blob/main/docs/NOTIFICATIONS.md#添加飞书渠道)，并以[飞书发送卡片](https://open.feishu.cn/document/feishu-cards/send-feishu-card)与[上传图片](https://open.feishu.cn/document/server-docs/im-v1/image/create)文档为准。
+应用机器人发送报告卡片时，飞书卡片文档列出的消息权限为「以应用的身份发消息」`im:message:send_as_bot` 和「获取与发送单聊、群组消息」`im:message`；上传图片还需「获取与上传图片或文件资源」`im:resource`。在应用权限管理中申请并按飞书要求发布、审批后生效。群聊自定义机器人若要发送报告图片，额外配置的上传应用也需图片上传权限。权限要求和详细步骤见服务端[通知渠道文档](https://docs.abdc.world/s/NOTIFICATIONS/#添加飞书渠道)，并以[飞书发送卡片](https://open.feishu.cn/document/feishu-cards/send-feishu-card)与[上传图片](https://open.feishu.cn/document/server-docs/im-v1/image/create)文档为准。
 
 在飞书客户端 7.60 及以上，可从目标群右上角的群设置查看群 ID，其他方法见[飞书群 ID 说明](https://open.feishu.cn/document/server-docs/group/chat/chat-id-description)。保存并启用渠道后先执行「测试发送」，再在报告详情实际发送报告并检查趋势图；前者不验证图片上传。上传应用和自定义机器人的组合应在实际租户验证图片是否可见。
 
-个人绑定需要在飞书开放平台授予 `im:message.p2p_msg:readonly`、选择长连接接收事件并订阅 `im.message.receive_v1`，发布版本并完成审批。先保存个人渠道或生成绑定码以建立长连接，再在飞书后台保存订阅。绑定码只显示一次，10 分钟有效；只有预期接收者应持有该代码。更换 App ID 后须重新绑定。同一应用多个渠道的密钥和代理须一致；其他程序同时使用该应用的长连接可能接走绑定事件。绑定成功前原目标继续生效；解除个人绑定会停用渠道并取消未完成投递。需要配套新版后端，详细步骤及排障见[服务端通知文档](https://github.com/wshijiang/network-mapping/blob/main/docs/NOTIFICATIONS.md#个人绑定的事件订阅)。
+个人绑定需要在飞书开放平台授予 `im:message.p2p_msg:readonly`、选择长连接接收事件并订阅 `im.message.receive_v1`，发布版本并完成审批。先保存个人渠道或生成绑定码以建立长连接，再在飞书后台保存订阅。绑定码只显示一次，10 分钟有效；只有预期接收者应持有该代码。更换 App ID 后须重新绑定。同一应用多个渠道的密钥和代理须一致；其他程序同时使用该应用的长连接可能接走绑定事件。绑定成功前原目标继续生效；解除个人绑定会停用渠道并取消未完成投递。需要配套新版后端，详细步骤及排障见[服务端通知文档](https://docs.abdc.world/s/NOTIFICATIONS/#个人绑定的事件订阅)。
 
 在应用机器人的单聊中直接发送纯文本 `/bind ABC123`，将示例代码替换为页面最新生成的六位代码，指令和代码之间用一个半角空格；不要添加 @、其他文字或换行，也不要在群聊中发送。重新生成后旧代码立即失效。绑定窗口显示「已连接」仅表示长连接已建立；若一直等待，检查事件订阅、权限、版本和应用可用范围，并在飞书开放平台的「日志检索 → 事件日志检索」查看对应时段的事件推送。当前服务端不记录消息正文或过滤原因。
 
@@ -67,7 +67,7 @@ pnpm build
 
 后端须同步升级，新增 API 位于 `/api/notifications/templates/{provider}/{event}`，提供 GET 详情和 POST preview/draft/publish/restore。写入使用 revision 防止覆盖其他管理员的修改。保存冲突保留本地编辑，重新加载前请备份需要保留的文本。邮件 API 不变，旧模板和已归档报告不变。
 
-详细格式、变量、消息长度和迁移约定见服务端文档：[分渠道通知模板](https://github.com/wshijiang/network-mapping/blob/main/docs/NOTIFICATION_TEMPLATES.md)。
+详细格式、变量、消息长度和迁移约定见服务端文档：[分渠道通知模板](https://docs.abdc.world/s/NOTIFICATION_TEMPLATES/)。
 
 
 ### 与邮件一致的变量和模板测试

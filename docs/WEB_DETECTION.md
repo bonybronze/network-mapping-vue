@@ -27,7 +27,7 @@
 
 当前结果针对 IP 端点，无法代表该 IP 上所有域名。页面引用 JS/CSS 不代表运行时使用，
 置信度是规则分级。支持范围及未来采集能力以
-[服务端说明](https://github.com/wshijiang/network-mapping/blob/main/docs/WEB_DETECTION.md)为准。
+[服务端说明](https://docs.abdc.world/s/WEB_DETECTION/)为准。
 
 搜索示例：
 
@@ -54,7 +54,7 @@ SSR 测试验证证据文本转义、本地图标路径、未知技术回退、�
 ## 扩展技术目录
 
 新增产品沿用同一 `web` 返回结构，前端无需按产品硬编码。完整清单和分批状态见
-[服务端技术目录](https://github.com/wshijiang/network-mapping/blob/main/docs/WEB_TECHNOLOGY_CATALOG.md)。
+[服务端技术目录](https://docs.abdc.world/s/WEB_TECHNOLOGY_CATALOG/)。
 第一批新增 MinIO、通用 S3、GitLab 等明确特征规则；可使用 `tech = minio`、`tech = s3`、
 `tech = gitlab`。S3 兼容性不等于 MinIO 产品身份，GitLab 页面也不等于已识别 Git 协议服务。
 
@@ -74,4 +74,4 @@ Elasticsearch 和 OpenSearch 使用各自的本地品牌 SVG。缺少图标的 `
 
 查询使用 `tech = elasticsearch` 或 `tech = "elasticsearch@8.19.0"`。响应只含产品头时不展示版本；多个版本显示冲突，截断/过期状态沿用既有提示。该标签指 HTTP/HTTPS REST 产品证据，不证明无需认证，也不代表已经识别 TCP Transport。
 
-UDP 创建任务、TCP/UDP 同端口展示和原生 Transport 将在后续批次交付，见[服务探测分批计划](https://github.com/wshijiang/network-mapping/blob/main/docs/SERVICE_DETECTION_ROADMAP.md)。
+UDP 创建任务、TCP/UDP 同端口展示和原生 Transport 将在后续批次交付，见[服务探测分批计划](https://docs.abdc.world/s/SERVICE_DETECTION_ROADMAP/)。

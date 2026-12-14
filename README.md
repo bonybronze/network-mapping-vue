@@ -1,6 +1,8 @@
-# Network Mapping Web
+# Cyberspace Mapping Web
 
-**Network Mapping 的 Web 控制台**
+> **实验性项目** · 接口、配置和数据格式可能发生不兼容变更。升级前请备份数据并在独立环境中验证。
+
+**Cyberspace Mapping 的 Web 控制台**
 
 基于 Vue 3 与 Vite，提供扫描任务、扫描器管理、资产搜索、分析报告及运维界面。使用 Tailwind CSS 与 daisyUI 保持一致的页面布局和交互。
 
@@ -8,7 +10,7 @@
 
 ## 版本与升级
 
-本次准备 **控制台 0.1.25**，配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。release PR 待审，tag 尚未推送；更新内容见[CHANGELOG](docs/CHANGELOG.md)，升级顺序与合并后 tag 核对见[配套发布指南](https://github.com/wshijiang/network-mapping/blob/main/docs/RELEASING.md)。原计划沿用 0.1.24，因远端已存在该 tag 而自动递增为 0.1.25。
+本次准备 **控制台 0.1.25**，配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。release PR 待审，tag 尚未推送；更新内容见[CHANGELOG](docs/CHANGELOG.md)，升级顺序与合并后 tag 核对见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。原计划沿用 0.1.24，因远端已存在该 tag 而自动递增为 0.1.25。
 
 ## 功能概览
 
@@ -52,7 +54,7 @@ pnpm build
 
 GitHub 自动构建及服务端 Docker 镜像集成见 [Docker 集成指南](docs/DOCKER.md)。
 
-构建产物位于 `dist/`，默认由 Network Mapping 服务端托管。独立托管可使用前端服务器转发或浏览器直连。见[独立托管前端](docs/DOCKER.md#独立托管前端)。服务端配置示例：
+构建产物位于 `dist/`，默认由 Cyberspace Mapping 服务端托管。独立托管可使用前端服务器转发或浏览器直连。见[独立托管前端](docs/DOCKER.md#独立托管前端)。服务端配置示例：
 
 ```toml
 [frontend]

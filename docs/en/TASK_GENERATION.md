@@ -1,6 +1,6 @@
 # Task generation policies
 
-Administrators open the policy library from runtime settings, or manage a binding from scanner details. This interface requires the [matching server feature](https://github.com/wshijiang/network-mapping/blob/main/docs/en/task-generation.md).
+Administrators open the policy library from runtime settings, or manage a binding from scanner details. This interface requires the [matching server feature](https://docs.abdc.world/s/en/task-generation/).
 
 ## Create and preview
 
@@ -15,4 +15,4 @@ Saving a revision leaves existing bindings unchanged. Saving and applying update
 
 Closing an editor or leaving the page offers one prompt with **Save and leave**, **Discard and leave**, and **Continue editing**. Failed saves, Escape and backdrop clicks preserve the draft. Stale defaults responses cannot replace a newer editor.
 
-Missing or stale required ASN/location data stops generation without relaxing filters. Errors remain visible in the editor. See the [Chinese guide](https://github.com/wshijiang/network-mapping-vue/blob/main/docs/TASK_GENERATION.md) for the complete workflow.
+Missing or stale required ASN/location data stops generation without relaxing filters. Errors remain visible in the editor. See the [Chinese guide](https://docs.abdc.world/w/TASK_GENERATION/) for the complete workflow.

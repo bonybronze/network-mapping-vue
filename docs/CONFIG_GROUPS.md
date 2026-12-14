@@ -30,7 +30,7 @@ ASN 搜索与连续选择界面截图：[桌面](screenshots/asn-picker-desktop.
 
 用户组所有用户模式返回 `user_mode: 'all'` 和空 `user_ids`，表示匹配规则；指定用户模式的空 `user_ids` 表示没有有效成员，二者不可混同。合并成功不代表拥有扫描、通知或授权权限。
 
-本次仅交付组配置和通用选择能力，未改变扫描创建、搜索、通知或授权页面。内容规则、接口和迁移见[服务端组配置说明](https://github.com/wshijiang/network-mapping/blob/main/docs/CONFIG_GROUPS.md)。
+本次仅交付组配置和通用选择能力，未改变扫描创建、搜索、通知或授权页面。内容规则、接口和迁移见[服务端组配置说明](https://docs.abdc.world/s/CONFIG_GROUPS/)。
 
 验证命令：`pnpm test:groups`、`pnpm test:i18n`、`pnpm test:ui`、`pnpm test:theme`、`pnpm build`。界面截图使用模拟账号、组和用户数据；后端另有隔离数据库与 HTTP/CSRF 集成测试。
 
@@ -44,7 +44,7 @@ ASN 搜索与连续选择界面截图：[桌面](screenshots/asn-picker-desktop.
 
 组按 ID 引用保存，不复制地址；后续组内容修改会影响新的密码登录及 TOTP 验证。失效组显示在标签中，可移除后重新保存；全部地址和组都移除才会关闭限制。直接地址最多 64 条，组最多 50 个，服务端合并前最多 10000 条，最终以服务端校验为准。候选按当前账号过滤；连续选择保留搜索及页码，移焦收起，翻页保持固定高度。
 
-管理员用户管理页复用同一组件添加地址、查看和移除已有组引用，便于恢复错误配置；新组由账号本人选择。旧服务端没有声明 `maximumGroups` 和返回 `groupIds` 时，只开放直接地址输入，避免引用字段被旧版静默忽略。升级顺序及接口见[服务端规则](https://github.com/wshijiang/network-mapping/blob/main/docs/CONFIG_GROUPS.md#登录-ip-白名单引用)。
+管理员用户管理页复用同一组件添加地址、查看和移除已有组引用，便于恢复错误配置；新组由账号本人选择。旧服务端没有声明 `maximumGroups` 和返回 `groupIds` 时，只开放直接地址输入，避免引用字段被旧版静默忽略。升级顺序及接口见[服务端规则](https://docs.abdc.world/s/CONFIG_GROUPS/#登录-ip-白名单引用)。
 
 界面截图：[桌面](screenshots/login-ip-allowlist-desktop.png)、[手机](screenshots/login-ip-allowlist-mobile.png)。截图与浏览器交互使用模拟接口数据；动态登录规则、越权拒绝、管理员恢复和事务回滚另以真实 PostgreSQL 隔离 schema 验证。
 
