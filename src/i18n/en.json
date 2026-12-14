@@ -632,6 +632,7 @@
   "完成": "Complete",
   "失败": "Failed",
   "已停止": "Stopped",
+  "扫描器已上报停止状态。频繁重启时请查看错误诊断。": "The scanner reported a stopped state. Check error diagnostics if it restarts repeatedly.",
   "处理中 / 尚未完成": "In progress / incomplete",
   "文章": "Article",
   "会话": "Session",
