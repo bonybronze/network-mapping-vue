@@ -15,7 +15,7 @@ const props = defineProps({
   valueTitle: { type: String, default: '' },
   toolbarExportName: { type: String, default: '' },
 })
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 const containerRef = ref(null)
 const chartWidth = ref('100%')
 let observer

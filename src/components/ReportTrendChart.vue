@@ -8,7 +8,7 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   filename: { type: String, default: 'report-trend' }
 })
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 const series = computed(() => [
   { rawName: "成功", get name() { return tr("成功") }, data: props.items.map((d) => d.succeeded || 0) },
   { rawName: "失败", get name() { return tr("失败") }, data: props.items.map((d) => d.failed || 0) },

@@ -12,7 +12,7 @@ import { formatChartTooltipTime, renderChartTooltip } from '@/utils/chartTooltip
 import { buildSystemMaintenanceAnnotations, loadSystemMaintenanceHistory, useSystemMaintenanceAnnotations } from '@/utils/systemMaintenanceAnnotations'
 
 const formFieldId = useId()
-const ApexChart = defineAsyncComponent(() => import('vue3-apexcharts/core'))
+const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
 
 const emit = defineEmits(['error'])
 

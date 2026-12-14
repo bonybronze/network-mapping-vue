@@ -1,5 +1,6 @@
 allowBuilds:
   esbuild: false
+  pnpm: false
 minimumReleaseAgeExclude:
   - pnpm@11.9.0
   - esbuild@0.28.1
