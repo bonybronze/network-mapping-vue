@@ -7,8 +7,8 @@
 The frontend uses Vue 3, Vite, Tailwind CSS and daisyUI. Node.js must satisfy `^20.19.0 || >=22.12.0`; use pnpm with the frozen lockfile. A configured Cyberspace Mapping server is required for authentication and business APIs.
 
 ```sh
-git clone https://github.com/wshijiang/network-mapping-vue.git
-cd network-mapping-vue
+git clone https://github.com/wshijiang/network-mapping-vue.git cyberspace-mapping-vue
+cd cyberspace-mapping-vue
 pnpm install --frozen-lockfile
 pnpm build
 ```
@@ -17,7 +17,7 @@ The build writes `dist/` with the dashboard, sign-in, standalone search and asse
 
 ```toml
 [frontend]
-directory = "../network-mapping-vue/dist"
+directory = "../cyberspace-mapping-vue/dist"
 ```
 
 The relative path is resolved from the server configuration file. The server checks authentication and declared page routes; unknown routes and missing resources remain real 404 responses. Keep frontend and server API versions compatible. See the [Docker integration guide (Chinese)](https://docs.abdc.world/w/DOCKER/) for pinned frontend commits in server images.

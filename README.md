@@ -6,11 +6,11 @@
 
 基于 Vue 3 与 Vite，提供扫描任务、扫描器管理、资产搜索、分析报告及运维界面。使用 Tailwind CSS 与 daisyUI 保持一致的页面布局和交互。
 
-[快速开始](#快速开始) · [功能指南](docs/FEATURES.md) · [开发指南](docs/maintenance-guide.md) · [文档中心](docs/README.md)
+[快速开始](#快速开始) · [功能指南](https://docs.abdc.world/w/FEATURES/) · [开发指南](https://docs.abdc.world/w/maintenance-guide/) · [文档中心](https://docs.abdc.world/w/)
 
 ## 版本与升级
 
-本次准备 **控制台 0.1.25**，配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。release PR 待审，tag 尚未推送；更新内容见[CHANGELOG](docs/CHANGELOG.md)，升级顺序与合并后 tag 核对见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。原计划沿用 0.1.24，因远端已存在该 tag 而自动递增为 0.1.25。
+本次准备 **控制台 0.1.25**，配套服务端 **0.1.31**、扫描器 **0.1.22**、控制台 **0.1.25**。release PR 待审，tag 尚未推送；更新内容见[CHANGELOG](https://docs.abdc.world/w/CHANGELOG/)，升级顺序与合并后 tag 核对见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。原计划沿用 0.1.24，因远端已存在该 tag 而自动递增为 0.1.25。
 
 ## 功能概览
 
@@ -33,8 +33,8 @@ Node.js 版本要求为 `^20.19.0 || >=22.12.0`，使用 pnpm 安装和运行。
 ### 2. 安装依赖
 
 ```sh
-git clone https://github.com/wshijiang/network-mapping-vue.git
-cd network-mapping-vue
+git clone https://github.com/wshijiang/network-mapping-vue.git cyberspace-mapping-vue
+cd cyberspace-mapping-vue
 pnpm install --frozen-lockfile
 ```
 
@@ -52,13 +52,13 @@ pnpm dev
 pnpm build
 ```
 
-GitHub 自动构建及服务端 Docker 镜像集成见 [Docker 集成指南](docs/DOCKER.md)。
+GitHub 自动构建及服务端 Docker 镜像集成见 [Docker 集成指南](https://docs.abdc.world/w/DOCKER/)。
 
-构建产物位于 `dist/`，默认由 Cyberspace Mapping 服务端托管。独立托管可使用前端服务器转发或浏览器直连。见[独立托管前端](docs/DOCKER.md#独立托管前端)。服务端配置示例：
+构建产物位于 `dist/`，默认由 Cyberspace Mapping 服务端托管。独立托管可使用前端服务器转发或浏览器直连。见[独立托管前端](https://docs.abdc.world/w/DOCKER/#独立托管前端)。服务端配置示例：
 
 ```toml
 [frontend]
-directory = "../network-mapping-vue/dist"
+directory = "../cyberspace-mapping-vue/dist"
 ```
 
 此相对路径以服务端配置文件所在目录为基准。构建包含控制台、登录、搜索和资产独立入口；服务端按已声明路由提供页面，未知路径和缺失资源返回真实 404。
@@ -102,10 +102,10 @@ docs/             使用与开发文档
 
 | 我想了解 | 阅读入口 |
 | --- | --- |
-| 搜索与扫描页面行为 | [功能指南](docs/FEATURES.md) |
-| 路由、组件、HTTP 与扩展约定 | [维护与扩展指南](docs/maintenance-guide.md) |
-| 主题及扫描器诊断面板 | [文档中心](docs/README.md) |
-| 前端与文档多语言支持 | [语言切换与构建](docs/LOCALIZATION.md) |
+| 搜索与扫描页面行为 | [功能指南](https://docs.abdc.world/w/FEATURES/) |
+| 路由、组件、HTTP 与扩展约定 | [维护与扩展指南](https://docs.abdc.world/w/maintenance-guide/) |
+| 主题及扫描器诊断面板 | [文档中心](https://docs.abdc.world/w/) |
+| 前端与文档多语言支持 | [语言切换与构建](https://docs.abdc.world/w/LOCALIZATION/) |
 
 ## 许可证
 

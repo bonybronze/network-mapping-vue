@@ -31,7 +31,7 @@ function defaultSettings() {
   return {
     enabled: false,
     facility: 'local0',
-    appName: 'network-mapping',
+    appName: 'cyberspace-mapping',
     minLevel: 'info',
     forwardAuditEvents: true,
     forwardAccessLogs: true,

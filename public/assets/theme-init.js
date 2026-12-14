@@ -22,7 +22,7 @@
     for (const listener of listeners) listener({ preference, theme })
   }
 
-  window.networkMappingTheme = {
+  window.cyberspaceMappingTheme = window.networkMappingTheme = {
     getPreference: () => preference,
     getTheme,
     setPreference(value) {
