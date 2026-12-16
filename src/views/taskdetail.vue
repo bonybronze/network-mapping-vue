@@ -6,7 +6,7 @@ import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import http from '@/utils/http'
-import { useResourceEvents } from '@/composables/useResourceEvents.js'
+
 import WebTechnologies from '@/components/WebTechnologies.vue'
 import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNotice.vue'
 import AssetFavicon from '@/components/AssetFavicon.vue'
@@ -37,9 +37,15 @@ const actionLoading = ref(false)
 const page = ref(1)
 const selectedExecutionId = ref('')
 const dnsComparison = ref([])
+const dnsCursors = ref([null]), dnsPage = ref(1), dnsNext = ref(null)
+const vulnerabilityCursors = ref([null]), vulnerabilityPage = ref(1)
+async function changeDnsPage(next) { dnsPage.value = next; await loadDnsComparison() }
+async function changeVulnerabilityPage(next) { vulnerabilityPage.value = next; await loadTask() }
 const dnsComparisonLoading = ref(false)
 const dnsComparisonError = ref('')
 const confirmDialog = ref(null)
+let pollTimer
+const resultCursors = ref([null])
 let taskRequestVersion = 0
 let isUnmounted = false
 
@@ -256,11 +262,15 @@ async function loadTask({ silent = false } = {}) {
     const response = await http.get(`/api/task/${taskId.value}`, { params: {
       page: page.value,
       page_size: 20,
+      vulnerability_after: vulnerabilityCursors.value[vulnerabilityPage.value - 1] ? JSON.stringify(vulnerabilityCursors.value[vulnerabilityPage.value - 1]) : undefined,
+      after: resultCursors.value[page.value - 1] ? JSON.stringify(resultCursors.value[page.value - 1]) : undefined,
       execution_id: selectedExecutionId.value || undefined
     } })
     if (isUnmounted || version !== taskRequestVersion) return
     if (response.data?.success !== true || !response.data?.data) throw new Error(tr("服务器未返回有效任务数据"))
     task.value = response.data.data
+    vulnerabilityCursors.value[vulnerabilityPage.value] = task.value.vulnerability_next
+    resultCursors.value[page.value] = task.value.pagination?.next_after
     selectedExecutionId.value = response.data.data.selected_execution_id || ''
     if (response.data.data.task_kind === 'dns') await loadDnsComparison(version)
     else dnsComparison.value = []
@@ -270,7 +280,7 @@ async function loadTask({ silent = false } = {}) {
     console.error('load task detail failed', error)
     if (!silent) errorMessage.value = error?.response?.status === 404 ? tr("任务不存在或无权查看") : tr("任务详情加载失败")
   } finally {
-    if (!isUnmounted && version === taskRequestVersion) loading.value = false
+    if (!isUnmounted && version === taskRequestVersion) { loading.value = false; schedulePoll() }
   }
 }
 
@@ -278,10 +288,12 @@ async function loadDnsComparison(version = taskRequestVersion) {
   dnsComparisonLoading.value = true
   dnsComparisonError.value = ''
   try {
-    const response = await http.get(`/api/task/${taskId.value}/dns-comparison`)
+    const response = await http.get(`/api/task/${taskId.value}/dns-comparison`, { params: { after: dnsCursors.value[dnsPage.value - 1] ? JSON.stringify(dnsCursors.value[dnsPage.value - 1]) : undefined } })
     if (isUnmounted || version !== taskRequestVersion) return
     if (response.data?.success !== true || !Array.isArray(response.data?.data?.records)) throw new Error('invalid DNS comparison')
     dnsComparison.value = response.data.data.records
+    dnsNext.value = response.data.data.next_after
+    dnsCursors.value[dnsPage.value] = dnsNext.value
   } catch (error) {
     if (isUnmounted || version !== taskRequestVersion) return
     console.error('load DNS comparison failed', error)
@@ -296,6 +308,9 @@ async function changeExecution(executionId) {
   if (!executionId || executionId === task.value?.selected_execution_id) return
   selectedExecutionId.value = executionId
   page.value = 1
+  resultCursors.value = [null]
+  dnsCursors.value = [null]; dnsPage.value = 1; dnsNext.value = null
+  vulnerabilityCursors.value = [null]; vulnerabilityPage.value = 1
   await loadTask()
 }
 
@@ -382,20 +397,24 @@ async function exportTask(format) {
   }
 }
 
-useResourceEvents(() => {
-  if (!taskId.value) return null
-  const query = selectedExecutionId.value ? `?execution_id=${encodeURIComponent(selectedExecutionId.value)}` : ''
-  return `/api/task/${taskId.value}/events${query}`
-}, () => loadTask({ silent: true }), { settleDelays: [2000, 10000, 30000] })
+function schedulePoll() {
+  clearTimeout(pollTimer)
+  if (isUnmounted || !['pending', 'running'].includes(task.value?.task_status)) return
+  pollTimer = setTimeout(() => { if (document.hidden) schedulePoll(); else loadTask({ silent: true }) }, 10000)
+}
 
 watch(taskId, () => {
   page.value = 1
+  resultCursors.value = [null]
+  dnsCursors.value = [null]; dnsPage.value = 1; dnsNext.value = null
+  vulnerabilityCursors.value = [null]; vulnerabilityPage.value = 1
   task.value = null
   selectedExecutionId.value = ''
   loadTask()
 }, { immediate: true })
 
 onBeforeUnmount(() => {
+  clearTimeout(pollTimer)
   isUnmounted = true
   ++taskRequestVersion
   uuidObserver?.disconnect()
@@ -508,7 +527,8 @@ onBeforeUnmount(() => {
         <div v-if="isVulnerabilityTask" class="card bg-base-100 card-border border-base-300 p-4">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-semibold">{{ tr("漏洞结果") }}</h3>
-            <span class="text-xs opacity-60">{{ tr("最多展示最近 500 条，共") }} {{ vulnerabilitiesAvailable ? task.summary?.vulnerability_count || 0 : '-' }} {{ tr("条") }}</span>
+            <div class="join"><button class="btn btn-sm join-item" :disabled="loading || vulnerabilityPage <= 1" @click="changeVulnerabilityPage(vulnerabilityPage - 1)">{{ tr('上一页') }}</button><span class="px-2">{{ vulnerabilityPage }}</span><button class="btn btn-sm join-item" :disabled="loading || !task.vulnerability_next" @click="changeVulnerabilityPage(vulnerabilityPage + 1)">{{ tr('下一页') }}</button></div>
+            <span class="text-xs opacity-60">{{ tr("共") }} {{ vulnerabilitiesAvailable ? task.summary?.vulnerability_count || 0 : '-' }} {{ tr("条") }}</span>
           </div>
           <div v-if="!vulnerabilitiesAvailable" class="rounded-lg bg-warning/10 p-4 text-sm text-warning"> {{ tr("漏洞结果索引暂不可用，请稍后刷新。") }} </div>
           <div v-else-if="!task.vulnerabilities?.length" class="rounded-lg bg-base-200/60 p-6 text-center text-sm opacity-70"> {{ tr("暂未发现符合当前 Nuclei 策略的漏洞。") }} </div>
@@ -563,6 +583,7 @@ onBeforeUnmount(() => {
           <h3 class="font-semibold mb-3 shrink-0">{{ tr("结果展示") }}</h3>
           <div class="min-h-0 flex-1 overflow-y-auto">
           <div v-if="isDnsTask" class="flex flex-col gap-3">
+            <div class="join"><button class="btn btn-sm join-item" :disabled="dnsComparisonLoading || dnsPage <= 1" @click="changeDnsPage(dnsPage - 1)">{{ tr('上一页') }}</button><span class="px-2">{{ dnsPage }}</span><button class="btn btn-sm join-item" :disabled="dnsComparisonLoading || !dnsNext" @click="changeDnsPage(dnsPage + 1)">{{ tr('下一页') }}</button></div>
             <div v-if="dnsComparisonLoading" class="rounded-lg bg-base-200/60 p-6 text-center text-sm opacity-70"><span class="loading loading-spinner loading-xs mr-2"></span>{{ tr("正在加载 DNS 对比结果...") }}</div>
             <div v-else-if="dnsComparisonError" class="rounded-lg bg-warning/10 p-4 text-sm text-warning">{{ dnsComparisonError }}</div>
             <div v-else-if="dnsComparison.length === 0" class="rounded-lg bg-base-200/60 p-6 text-center text-sm opacity-70">{{ tr("暂无 DNS 查询观察。") }}</div>
@@ -618,7 +639,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="!isDnsTask && endpointResultsAvailable && task.pagination.total_pages > 1" class="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-base-300 pt-3">
             <span class="text-sm opacity-70">{{ tr("第") }} {{ task.pagination.page }} / {{ task.pagination.total_pages }} {{ tr("页") }}</span>
-            <TablePagination :page="task.pagination.page" :total-pages="task.pagination.total_pages" :disabled="loading" @change="changePage" />
+            <div class="join"><button class="btn btn-sm join-item" :disabled="loading || page <= 1" @click="changePage(page - 1)">{{ tr("上一页") }}</button><button class="btn btn-sm join-item" :disabled="loading || !task.pagination.next_after" @click="changePage(page + 1)">{{ tr("下一页") }}</button></div>
           </div>
         </div>
       </div>

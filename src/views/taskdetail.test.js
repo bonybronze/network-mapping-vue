@@ -14,7 +14,7 @@ const source = compiled.scriptSetupAst.filter(node => node.type === 'ImportDecla
 
 function taskResponse(webStatus, osStatus = 'identified', status = 'succeeded', projection = 'ready') {
   return { data: { success: true, data: {
-    selected_execution_id: 'selected-execution',
+    task_status: status, selected_execution_id: 'selected-execution',
     executions: [{ execution_id: 'selected-execution', status, projection_status: projection }],
     results: [{ ip: '192.0.2.1', ports: [{ port: 443, web: webStatus ? { status: webStatus } : null, os: { status: osStatus } }] }],
   } } }
@@ -23,34 +23,37 @@ function taskResponse(webStatus, osStatus = 'identified', status = 'succeeded', 
 function createPage(responses) {
   const requests = []
   let dispose, observation
+  const timers = new Map()
+  let timerId = 0
   const page = localizedVm(`${source}\n;({ loadTask, task, selectedExecutionId })`, {
     computed, ref, inject: () => ref(null), isProjectionPending, projectionMessage,
     useRoute: () => ({ params: { taskid: 'task-id' } }), useRouter: () => ({}),
     watch: () => {}, onBeforeUnmount: callback => { dispose = callback },
     useResourceEvents: (url, refresh, options) => { observation = { url, refresh, options } },
     http: { get: async (url, options) => { requests.push({ url, options }); const response = responses.shift(); return typeof response === 'function' ? response() : response } },
-    console,
+    console, document: { hidden: false },
+    setTimeout: callback => { timers.set(++timerId, callback); return timerId },
+    clearTimeout: id => timers.delete(id),
   })
-  return { ...page, observation, requests, dispose: () => dispose() }
+  return { ...page, observation, requests, timers, dispose: () => dispose() }
 }
 
-test('task observation keeps its resource and selected execution semantics', async () => {
-  const page = createPage([taskResponse('pending')])
-  assert.equal(page.observation.url(), '/api/task/task-id/events')
+test('running tasks poll without SSE and stop when complete', async () => {
+  const page = createPage([taskResponse('pending', 'pending', 'running'), taskResponse('identified')])
+  assert.equal(page.observation, undefined)
   await page.loadTask()
-  assert.equal(page.observation.url(), '/api/task/task-id/events?execution_id=selected-execution')
-  assert.deepEqual(Array.from(page.observation.options.settleDelays), [2000, 10000, 30000])
+  assert.equal(page.timers.size, 1)
+  await [...page.timers.values()][0]()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.equal(page.requests.length, 2)
+  assert.equal(page.timers.size, 0)
   page.dispose()
 })
 
-test('completed tasks still refresh Web and OS identification on resource events', async () => {
-  const page = createPage([taskResponse('pending', 'pending'), taskResponse('identified', 'identified')])
+test('completed tasks do not schedule automatic refresh', async () => {
+  const page = createPage([taskResponse('identified')])
   await page.loadTask()
-  await page.observation.refresh()
-  assert.equal(page.requests.length, 2)
-  assert.equal(page.requests[1].options.params.execution_id, 'selected-execution')
-  assert.equal(page.task.value.results[0].ports[0].web.status, 'identified')
-  assert.equal(page.task.value.results[0].ports[0].os.status, 'identified')
+  assert.equal(page.timers.size, 0)
   page.dispose()
 })
 
@@ -75,7 +78,7 @@ test('unmount ignores in-flight responses and future refresh callbacks', async (
   page.dispose()
   release(taskResponse('pending')); await request
   assert.equal(page.task.value, null)
-  await page.observation.refresh()
+  await page.loadTask()
   assert.equal(page.requests.length, 1)
 })
 

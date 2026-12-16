@@ -6056,5 +6056,11 @@
   "服务端尚不支持登录 IP 组引用，请先升级服务端。": "The server does not support login IP group references yet. Upgrade the server first.",
   "登录白名单组配置无效，后续登录将被拒绝；请调整或移除 IP 组后保存。": "The login allowlist group configuration is invalid. Future logins will be denied. Adjust or remove IP groups and save.",
   "{0}条": "{0} entries",
-  "聚焦搜索框后加载组。": "Focus the search box to load groups."
+  "聚焦搜索框后加载组。": "Focus the search box to load groups.",
+  "任务结束时发送站内通知": "Send an inbox notification when the task ends",
+  "确定对选中的 {0} 个根域执行此操作？": "Apply this action to the {0} selected root domains?",
+  "请先添加输入内容或选择组，再保存配置。": "Add the entered values or select a group before saving.",
+  "选择当前页": "Select current page",
+  "批量操作已完成": "Bulk operation completed",
+  "最多查询 366 天；图表、分页表格与导出使用相同筛选条件。": "Query up to 366 days; charts, paged tables and exports share the same filters."
 }

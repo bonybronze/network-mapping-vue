@@ -17,6 +17,7 @@ const items = ref([]), nextBefore = ref(null), alerts = ref([])
 const loading = ref(false), failed = ref(false), busy = ref(false)
 const category = ref(''), unreadOnly = ref(false)
 const prefsDialog = ref(null), prefsDraft = ref({ ...prefs.value }), prefsSaving = ref(false)
+const page = ref(1), pageCursors = ref([null])
 let browsingHistory = false
 let pendingRefresh = false
 let sequence = 0, controller = null, disposed = false
@@ -26,9 +27,10 @@ function notify(type, title, description = '') {
 }
 function errorText(error) { return error.response?.data?.message || tr("操作失败，请检查网络连接后重试。") }
 
-async function loadList(append = false) {
+async function loadList(append = false, targetPage = 1) {
   if (disposed) return
-  browsingHistory = append
+  if (append) targetPage = page.value + 1
+  browsingHistory = targetPage > 1
   controller?.abort()
   controller = new AbortController()
   const request = ++sequence
@@ -36,13 +38,17 @@ async function loadList(append = false) {
   const params = {}
   if (category.value) params.category = category.value
   if (unreadOnly.value) params.unread = true
-  if (append && nextBefore.value) params.before = nextBefore.value
+  const cursor = append ? nextBefore.value : pageCursors.value[targetPage - 1]
+  if (cursor) params.before = cursor
   try {
     const response = await http.get('/api/inbox/notifications', { params, signal: controller.signal })
     if (disposed || request !== sequence) return
     const data = response.data?.data
     if (response.data?.success !== true || !Array.isArray(data?.items)) throw new Error(tr("站内通知响应无效"))
-    items.value = append ? [...items.value, ...data.items] : data.items
+    items.value = data.items
+    page.value = targetPage
+    if (targetPage === 1) pageCursors.value = [null]
+    pageCursors.value[targetPage] = data.next_before
     nextBefore.value = data.next_before
     failed.value = false
   } catch (error) {
@@ -172,8 +178,10 @@ onBeforeUnmount(() => {
           <button type="button" class="btn btn-ghost btn-xs text-error shrink-0" :disabled="busy" :aria-label="tr('删除通知')" @click="removeItem(item)">{{ tr("删除") }}</button>
         </li>
       </ul>
-      <div class="mt-4 flex justify-center">
-        <button v-if="nextBefore" class="btn btn-sm" :disabled="loading" @click="loadList(true)">{{ loading ? tr("正在加载…") : tr("加载更多") }}</button>
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
+        <button class="btn btn-sm" :disabled="loading || page <= 1" @click="loadList(false, page - 1)">{{ tr("上一页") }}</button>
+        <span>{{ tr("第") }} {{ page }} {{ tr("页") }}</span>
+        <button v-if="nextBefore" class="btn btn-sm" :disabled="loading" @click="loadList(true)">{{ tr("下一页") }}</button>
       </div>
     </section>
     <dialog ref="prefsDialog" class="modal" @cancel.prevent="prefsDialog?.close()">
