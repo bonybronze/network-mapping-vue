@@ -1081,7 +1081,7 @@
   "定位精度": "Location accuracy",
   "纬度": "Latitude",
   "经度": "Longitude",
-  "地图边界数据加载失败，请稍后重试。": "Could not load map boundaries. Try again later.",
+  "地图加载失败，请稍后重试。": "Could not load the map. Try again later.",
   "请输入需要查看的资产 IP。": "Enter an asset IP address.",
   "资产聚合数据加载失败。": "Could not load aggregated asset data.",
   "端口数据加载失败。": "Could not load port data.",
