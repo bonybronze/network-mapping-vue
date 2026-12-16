@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
           <span class="mt-1.5 size-2.5 shrink-0 rounded-full" :class="item.read_at ? 'bg-base-300' : inboxSeverityClass(item.severity)" aria-hidden="true"></span>
           <button type="button" class="min-w-0 flex-1 text-left" @click="openItem(item)">
             <span class="flex flex-wrap items-center gap-2">
-              <span class="text-sm" :class="{ 'font-semibold': !item.read_at }">{{ item.title }}</span>
+              <span class="min-w-0 max-w-full break-words text-sm" :class="{ 'font-semibold': !item.read_at }">{{ item.title }}</span>
               <span class="badge badge-outline badge-xs">{{ inboxCategoryLabel(item.category) }}</span>
             </span>
             <span class="mt-1 block truncate text-xs opacity-60">{{ item.body }}</span>

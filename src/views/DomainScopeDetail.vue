@@ -336,9 +336,9 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
       <main class="page-shell space-y-5">
         <ConfirmDialog ref="confirmDialog" />
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="min-w-0">
+          <div class="min-w-0 max-w-full">
             <router-link to="/domain-discovery" class="btn btn-ghost btn-xs mb-1"><ArrowLeft class="size-3.5" />{{ tr('全部范围') }}</router-link>
-            <h1 class="page-title flex flex-wrap items-center gap-2">{{ scope?.name || tr('发现范围') }}
+            <h1 class="page-title flex flex-wrap items-center gap-2"><span class="min-w-0 max-w-full break-all">{{ scope?.name || tr('发现范围') }}</span>
               <span v-if="scope" class="badge badge-soft badge-sm">{{ scopeModes[scope.config.mode] }}</span>
               <span v-if="scope && !scope.enabled" class="badge badge-ghost badge-sm">{{ tr('已停用') }}</span>
             </h1>

@@ -15,8 +15,12 @@ const anchor = ref(null), panel = ref(null), position = ref({})
 async function place() {
   await nextTick()
   if (!anchor.value || !panel.value) return
+  const width = document.documentElement.clientWidth
+  const height = document.documentElement.clientHeight
+  const maxWidth = `${Math.max(0, width - 16)}px`
+  panel.value.style.maxWidth = maxWidth
   const a = anchor.value.getBoundingClientRect(), p = panel.value.getBoundingClientRect()
-  position.value = { left: `${Math.max(8, Math.min(a.right - p.width, innerWidth - p.width - 8))}px`, top: `${Math.max(8, Math.min(a.bottom + 8, innerHeight - p.height - 8))}px` }
+  position.value = { maxWidth, left: `${Math.max(8, Math.min(a.right - p.width, width - p.width - 8))}px`, top: `${Math.max(8, Math.min(a.bottom + 8, height - p.height - 8))}px` }
 }
 watch(open, value => {
   if (typeof document === 'undefined') return
@@ -89,7 +93,7 @@ function viewAll() {
     </button>
     <template v-if="open">
 
-      <div ref="panel" popover="auto" :style="position" @toggle="open = $event.newState === 'open'" class="fixed m-0 p-0 max-h-[calc(100dvh-1rem)] overflow-y-auto w-80 max-w-[calc(100vw-1rem)] rounded-box border border-base-300 bg-base-100 shadow-xl" role="dialog" :aria-label="tr('站内通知')">
+      <div ref="panel" popover="auto" :style="position" @toggle="open = $event.newState === 'open'" class="fixed m-0 p-0 max-h-[calc(100dvh-1rem)] overflow-y-auto w-80 max-w-[calc(100vw-1rem)] rounded-box border border-base-300 bg-base-100 text-base-content shadow-xl" role="dialog" :aria-label="tr('站内通知')">
         <div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
           <h2 class="text-sm font-semibold">{{ tr("站内通知") }}</h2>
           <button type="button" class="btn btn-ghost btn-xs" :disabled="unreadCount === 0" @click="readAll">{{ tr("全部已读") }}</button>

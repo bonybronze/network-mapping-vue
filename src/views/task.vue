@@ -405,18 +405,18 @@ onMounted(async () => {
                   <tr class="cursor-pointer" :class="{ 'bg-base-200': expandedRow === taskItem.taskId }" @click="toggleRow(taskItem.taskId)">
                     <td class="text-xs text-base-content/50">{{ (currentPage - 1) * pageSize + index + 1 }}</td>
                     <td class="max-w-48">
-                      <AutoTooltip :content="taskItem.taskId"><router-link class="link block truncate font-mono text-xs" :to="`/task/${taskItem.taskId}`" :title="taskItem.taskId" @click.stop>
+                      <AutoTooltip :content="taskItem.taskId"><router-link class="link block truncate font-mono text-xs" :to="`/task/${taskItem.taskId}`" @click.stop>
                         {{ taskItem.taskId }}
                       </router-link></AutoTooltip>
                       <span v-if="taskItem.source === 'search'" class="badge badge-info badge-soft badge-xs mt-1">{{ tr("搜索生成") }}</span>
                     </td>
-                    <td class="max-w-32 truncate font-mono text-xs" :title="taskItem.scannerId"><AutoTooltip :content="taskItem.scannerId"><span tabindex="0">{{ taskItem.scannerId }}</span></AutoTooltip></td>
-                    <td class="max-w-60 truncate" :title="taskItem.target">
+                    <td class="max-w-32 truncate font-mono text-xs"><AutoTooltip :content="taskItem.scannerId"><span tabindex="0">{{ taskItem.scannerId }}</span></AutoTooltip></td>
+                    <td class="max-w-60 truncate">
                       <span class="mr-1 badge badge-outline badge-xs">{{ taskItem.taskKind === 'dns' ? tr('域名') : 'IP' }}</span><AutoTooltip :content="taskItem.target"><span tabindex="0">{{ taskItem.target }}</span></AutoTooltip>
                     </td>
                     <td><span class="badge badge-outline badge-xs">{{ taskItem.addressFamily }}</span></td>
-                    <td class="max-w-32 truncate font-mono text-xs" :title="taskItem.port"><AutoTooltip :content="taskItem.port"><span tabindex="0">{{ taskItem.port }}</span></AutoTooltip></td>
-                    <td class="max-w-32 truncate" :title="taskItem.operator">{{ taskItem.operator }}</td>
+                    <td class="max-w-32 truncate font-mono text-xs"><AutoTooltip :content="taskItem.port"><span tabindex="0">{{ taskItem.port }}</span></AutoTooltip></td>
+                    <td class="max-w-32 truncate"><AutoTooltip :content="taskItem.operator"><span tabindex="0">{{ taskItem.operator }}</span></AutoTooltip></td>
                     <td>
                       <span class="badge badge-sm whitespace-nowrap" :class="stateConfig[taskItem.statusKey].class">
                         {{ stateConfig[taskItem.statusKey].text }}
