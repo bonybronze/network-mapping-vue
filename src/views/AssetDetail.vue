@@ -6,7 +6,6 @@ import ServiceLabel from '@/components/ServiceLabel.vue'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, markRaw, onMounted, ref, watch } from 'vue'
 import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
-import ApexMaps from 'vue-apexmaps'
 import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
 import IntelEvidence from '../components/IntelEvidence.vue'
@@ -72,6 +71,8 @@ const tagActionLoading = ref(false)
 const tagError = ref('')
 const selectedTagId = ref('')
 const mapError = ref('')
+const mapLoading = ref(true)
+const assetMapComponent = ref(null)
 const worldCountriesGeometry = ref(null)
 const assetMapRef = ref(null)
 const mapRenderKey = ref(0)
@@ -206,7 +207,7 @@ const countryTooltipSeries = computed(() => ({
   scale: { type: 'ordinal', palette: [isDark.value ? '#374151' : '#e8ecf2'] },
   stroke: { color: isDark.value ? '#64748b' : '#cbd5e1', width: 1 },
 }))
-const mapCanRender = computed(() => Boolean(worldCountriesGeometry.value && mapCoordinates.value))
+const mapCanRender = computed(() => Boolean(assetMapComponent.value && worldCountriesGeometry.value && mapCoordinates.value))
 const mapSeries = computed(() => {
   const point = mapPoint.value
   const coordinates = mapCoordinates.value
@@ -322,12 +323,19 @@ function normalizeWorldMap(geoJson) {
 
 async function loadWorldMap() {
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`)
+    // A failed map module must not prevent the asset page from mounting.
+    const [response, { default: component }] = await Promise.all([
+      fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`),
+      import('vue-apexmaps'),
+    ])
     if (!response.ok) throw new Error(`map data request failed with status ${response.status}`)
     worldCountriesGeometry.value = normalizeWorldMap(await response.json())
+    assetMapComponent.value = markRaw(component)
   } catch (error) {
     console.error('load detailed world map failed', error)
-    mapError.value = tr("地图边界数据加载失败，请稍后重试。")
+    mapError.value = tr('地图加载失败，请稍后重试。')
+  } finally {
+    mapLoading.value = false
   }
 }
 
@@ -632,8 +640,9 @@ const columnHelp = {
                   />
                 </div>
               </div>
-              <ApexMaps
+              <component
                 v-if="mapCanRender && !mapError"
+                :is="assetMapComponent"
                 :key="mapRenderKey"
                 ref="assetMapRef"
                 class="mt-4 h-[360px] touch-none overflow-hidden rounded-lg border border-base-300 bg-base-200/40"
@@ -645,6 +654,7 @@ const columnHelp = {
                 @resized="constrainLocationMapPan"
               />
               <div v-else-if="mapError" class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ mapError }}</div>
+              <div v-else-if="mapLoading" class="mt-4 flex h-[180px] items-center justify-center"><span class="loading loading-spinner loading-md"></span></div>
               <div v-else-if="mapPoint" class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ tr("地图暂时无法加载：未找到该国家的边界数据。") }}</div>
               <div v-else class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60"> {{ tr("暂无该 IP 的地理位置数据。") }} </div>
             </div>

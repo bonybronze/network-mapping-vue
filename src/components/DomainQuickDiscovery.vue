@@ -17,6 +17,7 @@ const pagination = ref(null), pageLoading = ref(false)
 const requests = new AbortController()
 let filterTimer, pageRequests, disposed = false, requestVersion = 0
 const activeJob = ref(null)
+const notifyOnCompletion = ref(false)
 const active = computed(() => ['pending', 'running'].includes(activeJob.value?.status))
 const candidates = computed(() => evidence.value?.candidates || relations.value?.candidates || [])
 const certificates = computed(() => evidence.value?.certificates || relations.value?.certificates || [])
@@ -107,7 +108,7 @@ async function create() {
   if (busy.value) return
   busy.value = true; error.value = ''; notice.value = ''
   try {
-    const data = (await http.post('/api/domain-discovery/jobs', { seed: seed.value.trim(), include_related: includeRelated.value, refresh: refresh.value }, { signal: requests.signal })).data.data
+    const data = (await http.post('/api/domain-discovery/jobs', { seed: seed.value.trim(), include_related: includeRelated.value, refresh: refresh.value, notify_on_completion: notifyOnCompletion.value }, { signal: requests.signal })).data.data
     if (disposed) return
     await loadJobs(); await openJob(data.job.id)
     notice.value = data.reused ? tr("已复用进行中的作业或 24 小时内的发现结果。") : tr("发现作业已提交，完成后可选择域名执行 DNS 验证。")
@@ -142,6 +143,7 @@ async function openRelations(domain) {
     if (!disposed && requestVersion === version) relations.value = data
   } catch (e) { if (requestVersion === version) fail(e) } finally { if (requestVersion === version) loading.value = false }
 }
+watch(() => route.query.job, job => { if (job && !route.params.domain && String(job) !== activeId.value) openJob(String(job)) })
 watch(() => route.params.domain, domain => { if (domain) openRelations(String(domain)) }, { immediate: true })
 useResourceEvents('/api/domain-discovery/jobs/events', async () => {
   if (disposed) return
@@ -185,6 +187,7 @@ onBeforeUnmount(() => { disposed = true; requestVersion++; requests.abort(); pag
       <label for="discovery-seed" class="font-medium">{{ tr("种子域名") }}</label>
       <div class="flex flex-col gap-3 sm:flex-row"><input id="discovery-seed" v-model="seed" class="input input-bordered grow" maxlength="254" required placeholder="example.com" /><button class="btn btn-neutral" :disabled="busy || !seed.trim()">{{ busy ? tr("提交中…") : tr("发起发现") }}</button></div>
       <div class="flex flex-wrap gap-5 text-sm"><label class="flex items-center gap-2"><input v-model="includeRelated" type="checkbox" class="checkbox checkbox-sm" />{{ tr("补充完整证书与关联域名") }}</label><label class="flex items-center gap-2"><input v-model="refresh" type="checkbox" class="checkbox checkbox-sm" />{{ tr("重新查询（不复用近期结果）") }}</label></div>
+      <label class="flex items-center gap-2 text-sm"><input v-model="notifyOnCompletion" type="checkbox" class="checkbox checkbox-sm" />{{ tr("任务结束时发送站内通知") }}</label>
       <p class="text-xs opacity-60">{{ tr("输入子域时只查询该子域及其后代。证书共同出现不代表同一组织或服务存活；通配证书不展开为实际主机。刷新受冷却和配额限制。") }}</p>
     </form>
     <section class="card border border-base-300 bg-base-100 p-4 space-y-3">

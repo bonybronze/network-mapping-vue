@@ -47,7 +47,7 @@ const activeType = computed(() => types.value.find((t) => t.id === result.value?
 const fingerprint = computed(() => JSON.stringify({ ...filters.value, range: undefined, timezone: timeSettings.timezone }))
 const dirty = computed(() => overview.value ? !!overviewApplied.value && overviewApplied.value !== fingerprint.value : !!result.value && applied.value !== fingerprint.value)
 const charts = computed(() => availableCharts(activeType.value, result.value?.meta.group_by, display.value.metric))
-const plottedRows = computed(() => result.value ? chartRows(result.value.data.rows, result.value.meta, display.value.top, display.value.metric) : [])
+const plottedRows = computed(() => result.value ? chartRows(result.value.data.chart_rows || result.value.data.rows, result.value.meta, display.value.top, display.value.metric) : [])
 const canExport = computed(() => result.value && !error.value && !dirty.value && !loading.value && !exporting.value && hasData.value)
 const hasData = computed(() => !!result.value && Object.entries(result.value.data.summary).some(([key, value]) => !['success_rate', 'avg_duration_ms', 'p95_ms'].includes(key) && Number(value) > 0))
 const title = computed(() => display.value.title.trim() || tr("{0}统计", [statisticsTypeLabel(activeType.value)]))
@@ -68,8 +68,8 @@ const sortedRows = computed(() => {
     return direction * compared
   })
 })
-const pages = computed(() => Math.max(1, Math.ceil(sortedRows.value.length / pageSize.value)))
-const pagedRows = computed(() => sortedRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+const pages = computed(() => Math.max(1, Math.ceil((result.value?.data.pagination?.matched ?? sortedRows.value.length) / pageSize.value)))
+const pagedRows = computed(() => result.value?.data.pagination ? result.value.data.rows : sortedRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const visibleMetrics = computed(() => (result.value?.meta.metrics || activeType.value?.metrics || []).filter((key) => metrics[key]))
 watch(dirty, () => { detailRow.value = null })
 watch([search, pageSize], () => { page.value = 1 })
@@ -129,7 +129,8 @@ function openSpecialty(kind) {
   filters.value = { ...overviewFilters.value, data_type: kind, group_by: types.value.find((type) => type.id === kind).groups[0] }
   generate()
 }
-async function generate() {
+async function generate(preserve = false) {
+  if (preserve !== true) page.value = 1
   if (overview.value) {
     try { queryBody(filters.value, timeSettings.timezone) } catch (e) { error.value = e.message; return }
     overviewFilters.value = { ...filters.value }
@@ -141,6 +142,7 @@ async function generate() {
   if (!selectedType.value) return
   let body
   try { body = queryBody(filters.value, timeSettings.timezone) } catch (e) { error.value = e.message; return }
+  if (body.data_type === 'port') Object.assign(body, { page: page.value, page_size: pageSize.value, search: search.value, sort_key: sort.value.key, sort_direction: sort.value.direction })
   body.metrics = selectedType.value.metrics.filter((key) => filters.value.percentiles || !['p50_ms', 'p95_ms'].includes(key))
   controller?.abort()
   const request = new AbortController()
@@ -159,10 +161,9 @@ async function generate() {
     applied.value = appliedFingerprint
     const definition = types.value.find((t) => t.id === data.meta.data_type)
     const metric = definition.metrics[0]
-    display.value = { ...display.value, metric, chart: availableCharts(definition, data.meta.group_by, metric)[0], title: '' }
-    sort.value = { key: 'label', direction: 1 }
-    page.value = 1
-    search.value = ''
+    if (preserve !== true) display.value = { ...display.value, metric, chart: availableCharts(definition, data.meta.group_by, metric)[0], title: '' }
+
+
   } catch (e) {
     if (disposed || request.signal.aborted) return
     error.value = e.response?.data?.message || e.message || tr("统计生成失败，请重试。")
@@ -171,21 +172,32 @@ async function generate() {
   }
 }
 
+let pageTimer
+watch([page, pageSize, search, sort], () => { clearTimeout(pageTimer); if (result.value?.data.pagination && !dirty.value) pageTimer = setTimeout(() => generate(true), 250) })
+onBeforeUnmount(() => clearTimeout(pageTimer))
+
 function reset() {
   filters.value = defaultFilters()
   generate()
 }
 
-function exportData(format, scope = 'full') {
+async function exportData(format, scope = 'full') {
   if (!canExport.value) return
   exportError.value = ''
-  const rows = scope === 'chart' ? plottedRows.value : result.value.data.rows
+  let fullResult = result.value
+  if (scope === 'full' && result.value.data.pagination) {
+    exporting.value = true
+    try { fullResult = enrichStatistics((await http.post('/api/analysis/statistics/query', { ...queryBody(filters.value, timeSettings.timezone), metrics: result.value.meta.metrics })).data) }
+    catch (e) { exportError.value = e.message; return }
+    finally { exporting.value = false }
+  }
+  const rows = scope === 'chart' ? plottedRows.value : fullResult.data.rows
   const metricKeys = scope === 'chart' ? (display.value.chart === 'stacked' ? ['succeeded', 'failed', 'partial', 'cancelled'] : [display.value.metric]) : visibleMetrics.value
   if (format === 'json') {
-    const data = { ...result.value, export: { scope, title: title.value, metric_keys: metricKeys }, data: { ...result.value.data, rows } }
+    const data = { ...fullResult, export: { scope, title: title.value, metric_keys: metricKeys }, data: { ...fullResult.data, rows } }
     downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }), `${filename.value}-${scope}.json`)
   } else {
-    downloadBlob(new Blob([statisticsCsv(result.value, activeType.value, rows, metricKeys)], { type: 'text/csv;charset=utf-8' }), `${filename.value}-${scope}.csv`)
+    downloadBlob(new Blob([statisticsCsv(fullResult, activeType.value, rows, metricKeys)], { type: 'text/csv;charset=utf-8' }), `${filename.value}-${scope}.csv`)
   }
 }
 
@@ -228,7 +240,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); setupController?.a
             <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-6`">{{ tr("任务来源") }}</label></legend><select :id="`${formFieldId}-6`" v-model="filters.task_source" class="select select-bordered w-full" :disabled="loading || exporting"><option value="">{{ tr("全部来源") }}</option><option value="manual">{{ tr("手动任务") }}</option><option value="automatic">{{ tr("自动任务") }}</option><option value="search">{{ tr("搜索生成") }}</option></select></fieldset>
           </div>
           <div v-if="!overview" class="flex flex-wrap gap-4 text-sm"><label class="flex items-center gap-2"><input v-model="filters.comparison" type="checkbox" class="checkbox checkbox-sm" :disabled="loading || exporting" />{{ tr("对比前一等长周期") }}</label><label v-if="filters.data_type === 'scanners'" class="flex items-center gap-2"><input v-model="filters.percentiles" type="checkbox" class="checkbox checkbox-sm" :disabled="loading || exporting" />{{ tr("计算 P50 / P95 耗时") }}</label></div>
-          <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-xs text-base-content/50">{{ tr("最多查询 366 天；图表、表格与导出使用同一次统计结果。") }}</p><div class="flex gap-2"><button class="btn btn-sm btn-ghost" :disabled="loading || exporting" @click="reset">{{ tr("重置") }}</button><button class="btn btn-sm btn-neutral" :disabled="loading || exporting" @click="generate"><span v-if="loading" class="loading loading-spinner loading-xs"></span>{{ loading ? tr("统计中…") : tr("生成统计") }}</button></div></div>
+          <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-xs text-base-content/50">{{ tr("最多查询 366 天；图表、分页表格与导出使用相同筛选条件。") }}</p><div class="flex gap-2"><button class="btn btn-sm btn-ghost" :disabled="loading || exporting" @click="reset">{{ tr("重置") }}</button><button class="btn btn-sm btn-neutral" :disabled="loading || exporting" @click="generate"><span v-if="loading" class="loading loading-spinner loading-xs"></span>{{ loading ? tr("统计中…") : tr("生成统计") }}</button></div></div>
         </div>
       </section>
       <AppAlert v-if="dirty" type="warning" :title="tr(&quot;条件已修改，待重新生成&quot;)" :description="tr(&quot;下方仍展示上一次生成的结果，请生成统计后再导出。&quot;)" :timeout="0" :closable="false" class="mt-4" />
@@ -268,8 +280,8 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); setupController?.a
         </section>
         <section class="mt-5 card border border-base-300 bg-base-100 shadow-sm">
           <div class="card-body p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr("完整汇总数据") }}</h2><p class="mt-1 text-xs text-base-content/60">{{ tr("共") }} {{ result.data.rows.length }} {{ tr("个分组；导出包含所有分组，不受 Top N 和分页影响。") }}</p></div><div class="flex gap-2"><button class="btn btn-sm" :disabled="!canExport" @click="exportData('csv')">{{ tr("导出 CSV") }}</button><button class="btn btn-sm" :disabled="!canExport" @click="exportData('json')">{{ tr("导出 JSON") }}</button></div></div>
-            <div class="flex flex-wrap items-center gap-3"><input v-model="search" class="input input-bordered input-sm" :placeholder="tr(&quot;搜索分组名称&quot;)" :aria-label="tr(&quot;搜索分组名称&quot;)" /><label class="flex items-center gap-2 text-xs">{{ tr("每页") }}<select v-model.number="pageSize" class="select select-bordered select-sm"><option :value="20">{{ tr("20 条") }}</option><option :value="50">{{ tr("50 条") }}</option><option :value="100">{{ tr("100 条") }}</option></select></label><span class="text-xs opacity-60">{{ tr("筛选后") }} {{ sortedRows.length }} {{ tr("组；完整导出仍包含全部分组") }}</span></div>
+            <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr("完整汇总数据") }}</h2><p class="mt-1 text-xs text-base-content/60">{{ tr("共") }} {{ result.data.pagination?.total ?? result.data.rows.length }} {{ tr("个分组；导出包含所有分组，不受 Top N 和分页影响。") }}</p></div><div class="flex gap-2"><button class="btn btn-sm" :disabled="!canExport" @click="exportData('csv')">{{ tr("导出 CSV") }}</button><button class="btn btn-sm" :disabled="!canExport" @click="exportData('json')">{{ tr("导出 JSON") }}</button></div></div>
+            <div class="flex flex-wrap items-center gap-3"><input v-model="search" class="input input-bordered input-sm" :placeholder="tr(&quot;搜索分组名称&quot;)" :aria-label="tr(&quot;搜索分组名称&quot;)" /><label class="flex items-center gap-2 text-xs">{{ tr("每页") }}<select v-model.number="pageSize" class="select select-bordered select-sm"><option :value="20">{{ tr("20 条") }}</option><option :value="50">{{ tr("50 条") }}</option><option :value="100">{{ tr("100 条") }}</option></select></label><span class="text-xs opacity-60">{{ tr("筛选后") }} {{ result.data.pagination?.matched ?? sortedRows.length }} {{ tr("组；完整导出仍包含全部分组") }}</span></div>
             <div class="overflow-x-auto"><table class="table table-sm"><thead><tr><th><button class="whitespace-nowrap" @click="sortBy('label')">{{ groupLabels[result.meta.group_by] }} {{ sort.key === 'label' ? (sort.direction === 1 ? '↑' : '↓') : '↕' }}</button></th><th v-for="key in visibleMetrics" :key="key"><button class="whitespace-nowrap" @click="sortBy(key)">{{ metrics[key].label }}（{{ metrics[key].unit }}） {{ sort.key === key ? (sort.direction === 1 ? '↑' : '↓') : '↕' }}</button></th></tr></thead><tbody><tr v-for="row in pagedRows" :key="row.label"><td class="max-w-80 break-words"><button class="link link-hover text-left" :disabled="dirty || loading" @click="detailRow = row">{{ rowLabel(row.label, result.meta.group_by) }}</button></td><td v-for="key in visibleMetrics" :key="key">{{ formatMetric(row[key], key) }}</td></tr><tr v-if="!pagedRows.length"><td :colspan="visibleMetrics.length + 1" class="py-6 text-center opacity-60">{{ tr("暂无汇总数据") }}</td></tr></tbody></table></div>
             <div class="flex items-center justify-end gap-3"><span class="text-xs opacity-60">{{ page }} / {{ pages }}</span><button class="btn btn-sm" :disabled="page <= 1" @click="page--">{{ tr("上一页") }}</button><button class="btn btn-sm" :disabled="page >= pages" @click="page++">{{ tr("下一页") }}</button></div>
           </div>

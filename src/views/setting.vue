@@ -1,4 +1,7 @@
 <script setup>
+import GroupValueInput from '@/components/GroupValueInput.vue'
+const proxyPending = ref(0)
+
 import { tr } from '../i18n/index.js'
 
 import { computed, inject, onMounted, ref, useId } from 'vue'
@@ -298,6 +301,7 @@ async function fetchTrustedProxySettings() {
 
 async function saveTrustedProxySettings() {
   if (savingTrustedProxySettings.value) return false
+  if (proxyPending.value > 0) { pushAlert('warning', tr('请先添加输入内容或选择组，再保存配置。')); return false }
   if (customClientIpHeaderError.value) {
     pushAlert('warning', tr("自定义请求头无效"), customClientIpHeaderError.value)
     return false
@@ -469,12 +473,7 @@ onMounted(() => {
 
             <fieldset class="fieldset min-w-0 w-full lg:col-span-2">
               <legend class="fieldset-legend"><label for="setting-trustedproxysettings-trustedproxycidrstext">{{ tr("可信代理 CIDR") }}</label></legend>
-              <textarea
-                id="setting-trustedproxysettings-trustedproxycidrstext"
-                v-model="trustedProxySettings.trustedProxyCidrsText"
-                class="textarea textarea-bordered min-h-28 w-full font-mono text-sm"
-                placeholder="127.0.0.1/32&#10;::1/128"
-              ></textarea>
+              <GroupValueInput v-model="trustedProxySettings.trustedProxyCidrsText" kind="ip" input-id="setting-trustedproxysettings-trustedproxycidrstext" :maximum="trustedProxyLimits.maximumCidrs" :disabled="savingTrustedProxySettings" @pending="proxyPending += $event" />
               <span class="label text-wrap text-xs opacity-60"> {{ tr("每行一条，也可使用逗号分隔；当前") }} {{ trustedProxyCidrs.length }}/{{ trustedProxyLimits.maximumCidrs }} {{ tr("条。") }} </span>
             </fieldset>
           </div>

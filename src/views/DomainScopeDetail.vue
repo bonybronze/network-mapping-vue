@@ -54,6 +54,7 @@ const form = ref(null), formErrors = ref([]), resolvers = ref([])
 const runModules = ref(passiveModules.filter(module => module !== 'federation'))
 // Related roots tab state.
 const roots = ref([]), rootsInfo = ref(null), rootsLoading = ref(false), rootStatus = ref('')
+const selectedRoots = ref([])
 const rootsPage = ref(1), runsPage = ref(1)
 const rootsTotal = ref(0), runsTotal = ref(0), pendingRoots = ref(0)
 const runsLoading = ref(false)
@@ -173,6 +174,26 @@ async function loadRoots() {
   } catch (e) { if (version === rootsVersion) fail(e) } finally { if (version === rootsVersion) rootsLoading.value = false }
 }
 
+async function decideRoots(action) {
+  if (busy.value || !selectedRoots.value.length) return
+  if (!await confirmDialog.value.ask({ message: tr('确定对选中的 {0} 个根域执行此操作？', [selectedRoots.value.length]), confirmText: tr('确定') })) return
+  busy.value = true; error.value = ''
+  const remaining = [...selectedRoots.value]
+  let failure = ''
+  try {
+    for (const root of [...remaining]) {
+      await http.post(`/api/domain-scopes/${id.value}/related-roots/${encodeURIComponent(root)}`, { action }, { signal: requests.signal })
+      remaining.splice(remaining.indexOf(root), 1)
+    }
+  } catch (e) { failure = scopeError(e) }
+  finally {
+    selectedRoots.value = remaining; busy.value = false
+    await Promise.all([loadRoots(), loadScope()])
+    if (failure) error.value = failure
+    else notice.value = tr('批量操作已完成')
+  }
+}
+watch([rootsPage, rootStatus], () => { selectedRoots.value = [] })
 async function decideRoot(root, action) {
   if (busy.value) return
   if (action === 'revoke' && !await confirmDialog.value.ask({ message: tr('撤销纳入「{0}」后，其下的域名资产将被标记为已排除，在途任务会被作废。确定撤销？', [root.root]), confirmText: tr('撤销'), danger: true })) return
@@ -315,9 +336,9 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
       <main class="page-shell space-y-5">
         <ConfirmDialog ref="confirmDialog" />
         <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="min-w-0">
+          <div class="min-w-0 max-w-full">
             <router-link to="/domain-discovery" class="btn btn-ghost btn-xs mb-1"><ArrowLeft class="size-3.5" />{{ tr('全部范围') }}</router-link>
-            <h1 class="page-title flex flex-wrap items-center gap-2">{{ scope?.name || tr('发现范围') }}
+            <h1 class="page-title flex flex-wrap items-center gap-2"><span class="min-w-0 max-w-full break-all">{{ scope?.name || tr('发现范围') }}</span>
               <span v-if="scope" class="badge badge-soft badge-sm">{{ scopeModes[scope.config.mode] }}</span>
               <span v-if="scope && !scope.enabled" class="badge badge-ghost badge-sm">{{ tr('已停用') }}</span>
             </h1>
@@ -474,13 +495,14 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <button type="button" class="btn btn-ghost btn-sm" :disabled="rootsLoading" @click="loadRoots"><RefreshCw class="size-4" />{{ tr('刷新') }}</button>
               <span v-if="pendingRoots" class="badge badge-warning badge-soft">{{ tr('{0} 个待处理', [pendingRoots]) }}</span>
             </div>
+            <div v-if="canManage" class="flex flex-wrap items-center gap-2 my-3"><button class="btn btn-sm" :disabled="busy" @click="selectedRoots = roots.map(r => r.root)">{{ tr('选择当前页') }}</button><button class="btn btn-ghost btn-sm" @click="selectedRoots = []">{{ tr('清空') }}</button><span>{{ selectedRoots.length }}</span><button v-for="action in ['include', 'ignore', 'revoke']" :key="action" class="btn btn-sm" :disabled="busy || !selectedRoots.length" @click="decideRoots(action)">{{ action === 'include' ? tr('纳入') : action === 'ignore' ? tr('忽略') : tr('撤销') }}</button></div>
             <div v-if="rootsLoading && !roots.length" class="skeleton h-24" role="status" :aria-label="tr('加载中')"></div>
             <EmptyState v-else-if="!roots.length" :title="tr('暂无关联根域')" :message="tr('被动回流模块在 DNS 引用和证书中发现范围外的根域后会出现在这里。')" />
             <div v-else class="overflow-x-auto">
               <table class="table table-sm table-zebra">
-                <thead><tr><th>{{ tr('根域') }}</th><th>{{ tr('关系') }}</th><th>{{ tr('依据') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('更新时间') }}</th><th v-if="canManage"></th></tr></thead>
+                <thead><tr><th v-if="canManage">{{ tr('选择') }}</th><th>{{ tr('根域') }}</th><th>{{ tr('关系') }}</th><th>{{ tr('依据') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('更新时间') }}</th><th v-if="canManage"></th></tr></thead>
                 <tbody>
-                  <tr v-for="root in roots" :key="root.root">
+                  <tr v-for="root in roots" :key="root.root"><td v-if="canManage"><input v-model="selectedRoots" type="checkbox" class="checkbox checkbox-sm" :value="root.root" :disabled="busy" :aria-label="root.root" /></td>
                     <td class="font-mono text-sm">{{ root.root }}<span v-if="root.passive_only" class="badge badge-ghost badge-xs ml-1">{{ tr('仅被动') }}</span></td>
                     <td><span class="badge badge-sm badge-soft" :class="root.strong ? 'badge-success' : 'badge-ghost'">{{ root.strong ? tr('强') : tr('弱') }}</span><span class="ml-1 text-xs opacity-60">{{ tr('深度 {0}', [root.depth]) }}</span></td>
                     <td class="max-w-md text-xs">

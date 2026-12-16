@@ -1,4 +1,5 @@
 <script setup>
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import { useChartTheme } from '@/composables/useChartTheme'
@@ -517,22 +518,22 @@ onMounted(loadAll)
             <tr v-for="item in items" :key="item.id">
               <td class="whitespace-nowrap text-xs">{{ formatTime(item.occurred_at) }}</td>
               <td><span class="badge badge-outline badge-sm font-mono">{{ item.http_method }}</span></td>
-              <td class="max-w-64 truncate" :title="item.request_path">{{ item.request_path }}</td>
+              <td class="max-w-64"><AutoTooltip :content="String(item.request_path || '')" :disabled="!(item.request_path)"><span class="block truncate" :tabindex="(item.request_path) ? 0 : undefined">{{ item.request_path }}</span></AutoTooltip></td>
               <td><span class="badge badge-sm" :class="statusClass(item.status_code)">{{ item.status_code }}</span></td>
               <td class="font-mono text-xs">{{ formatDuration(item.duration_ms) }}</td>
-              <td class="font-mono text-xs">{{ item.client_ip || '--' }}</td>
+              <td class="font-mono text-xs"><AutoTooltip :content="String(item.client_ip || '')" :disabled="!(item.client_ip)"><span class="block truncate" :tabindex="(item.client_ip) ? 0 : undefined">{{ item.client_ip || '--' }}</span></AutoTooltip></td>
               <td>{{ item.actor_name || '--' }}</td>
               <td class="max-w-48">
-                <span class="truncate font-mono text-xs" :title="item.request_id">{{ item.request_id }}</span>
+                <AutoTooltip :content="String(item.request_id || '')" :disabled="!(item.request_id)"><span class="block truncate font-mono text-xs" :tabindex="(item.request_id) ? 0 : undefined">{{ item.request_id }}</span></AutoTooltip>
               </td>
               <td>
-                <span v-if="item.error_type" class="badge badge-sm" :class="{ 'badge-error': item.error_level === 'server_error', 'badge-warning': item.error_level === 'client_error' }">
+                <AutoTooltip v-if="item.error_type" :content="errorTypeLabel(item.error_type) + ' · ' + item.error_type"><span tabindex="0" class="badge badge-sm" :class="{ 'badge-error': item.error_level === 'server_error', 'badge-warning': item.error_level === 'client_error' }">
                   {{ errorTypeLabel(item.error_type) }}
-                </span>
+                </span></AutoTooltip>
                 <span v-else class="text-base-content/40">--</span>
               </td>
               <td class="max-w-64">
-                <span v-if="item.reason_code" class="block truncate font-mono text-xs" :title="item.reason_code">{{ item.reason_code }}</span>
+                <AutoTooltip v-if="item.reason_code" :content="item.reason_code"><span tabindex="0" class="block truncate font-mono text-xs">{{ item.reason_code }}</span></AutoTooltip>
                 <span v-else class="text-base-content/40">--</span>
               </td>
             </tr>

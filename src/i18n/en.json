@@ -1081,7 +1081,7 @@
   "定位精度": "Location accuracy",
   "纬度": "Latitude",
   "经度": "Longitude",
-  "地图边界数据加载失败，请稍后重试。": "Could not load map boundaries. Try again later.",
+  "地图加载失败，请稍后重试。": "Could not load the map. Try again later.",
   "请输入需要查看的资产 IP。": "Enter an asset IP address.",
   "资产聚合数据加载失败。": "Could not load aggregated asset data.",
   "端口数据加载失败。": "Could not load port data.",
@@ -6056,5 +6056,16 @@
   "服务端尚不支持登录 IP 组引用，请先升级服务端。": "The server does not support login IP group references yet. Upgrade the server first.",
   "登录白名单组配置无效，后续登录将被拒绝；请调整或移除 IP 组后保存。": "The login allowlist group configuration is invalid. Future logins will be denied. Adjust or remove IP groups and save.",
   "{0}条": "{0} entries",
-  "聚焦搜索框后加载组。": "Focus the search box to load groups."
+  "聚焦搜索框后加载组。": "Focus the search box to load groups.",
+  "任务结束时发送站内通知": "Send an inbox notification when the task ends",
+  "确定对选中的 {0} 个根域执行此操作？": "Apply this action to the {0} selected root domains?",
+  "请先添加输入内容或选择组，再保存配置。": "Add the entered values or select a group before saving.",
+  "选择当前页": "Select current page",
+  "批量操作已完成": "Bulk operation completed",
+  "最多查询 366 天；图表、分页表格与导出使用相同筛选条件。": "Query up to 366 days; charts, paged tables and exports share the same filters.",
+  "至少选择一个导出保存位置。": "Select at least one export storage location.",
+  "{0}须为 1–{1} 的整数。": "{0} must be an integer from 1 to {1}.",
+  "请检查导出设置": "Check the export settings",
+  "允许范围：1–{0}。": "Allowed range: 1–{0}.",
+  "较大批次会分段读取并降低进度刷新频率。提高任务并发会增加 Elasticsearch 和数据库负载；上传并发按每个任务计算，会增加网络连接和带宽占用，请按服务器资源设置。": "Larger batches are read in smaller segments and update progress less often. More concurrent tasks increase Elasticsearch and database load. Upload concurrency applies per task and increases network connections and bandwidth use. Choose values to suit your server resources."
 }

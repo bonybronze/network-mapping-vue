@@ -14,6 +14,8 @@ const form = ref(null)
 const saved = ref('')
 const revision = ref(0)
 const s3Configured = ref(false)
+// Older servers do not return limits; retain their accepted ranges.
+const limits = ref({ batch_size: 10_000, workers: 4, upload_concurrency: 8 })
 const loading = ref(true)
 const saving = ref(false)
 const testing = ref(false)
@@ -23,12 +25,18 @@ const conflict = ref(false)
 const alert = ref(null)
 const controller = new AbortController()
 const dirty = computed(() => !!form.value && JSON.stringify(form.value) !== saved.value)
-const valid = computed(() => {
+const validationErrors = computed(() => {
   const value = form.value
-  return !!value && (value.local || value.s3) && (!value.s3 || s3Configured.value)
-    && inRange(value.batch_size, 10_000) && inRange(value.workers, 4)
-    && inRange(value.upload_concurrency, 8)
+  if (!value) return {}
+  const errors = {}
+  if (!value.local && !value.s3) errors.storage = tr('至少选择一个导出保存位置。')
+  else if (value.s3 && !s3Configured.value) errors.storage = tr('启用前请先保存 S3 连接。')
+  for (const [key, label] of [['batch_size', '每批读取行数'], ['workers', '同时运行的导出任务数'], ['upload_concurrency', 'S3 分片上传并发数']]) {
+    if (!inRange(value[key], limits.value[key])) errors[key] = tr('{0}须为 1–{1} 的整数。', [tr(label), limits.value[key]])
+  }
+  return errors
 })
+const valid = computed(() => !!form.value && !Object.keys(validationErrors.value).length)
 
 function inRange(value, max) {
   return Number.isInteger(value) && value >= 1 && value <= max
@@ -39,6 +47,7 @@ function apply(data) {
   saved.value = JSON.stringify(form.value)
   revision.value = data.revision
   s3Configured.value = data.s3_configured
+  if (data.limits) limits.value = { ...data.limits }
   conflict.value = false
 }
 
@@ -66,7 +75,11 @@ async function load() {
 }
 
 async function save() {
-  if (saving.value || loading.value || failed.value || conflict.value || !dirty.value || !valid.value) return false
+  if (saving.value || loading.value || failed.value || conflict.value || !dirty.value) return false
+  if (!valid.value) {
+    alert.value = { type: 'error', title: tr('请检查导出设置'), description: Object.values(validationErrors.value).join(' ') }
+    return false
+  }
   saving.value = true
   alert.value = null
   try {
@@ -132,7 +145,7 @@ onBeforeUnmount(() => controller.abort())
       <button type="button" class="btn btn-outline btn-sm" @click="load">{{ tr('重新加载') }}</button>
     </div>
 
-    <form v-else-if="form" class="space-y-4" @submit.prevent="save">
+    <form v-else-if="form" class="space-y-4" novalidate @submit.prevent="save">
       <AppAlert v-if="alert" :type="alert.type" :title="alert.title" :description="alert.description" @close="alert = null" />
 
       <fieldset class="card card-border border-base-300 bg-base-100 p-4" :disabled="saving">
@@ -154,6 +167,7 @@ onBeforeUnmount(() => controller.abort())
           </button>
         </div>
         <p v-if="!s3Configured" class="mt-2 text-sm opacity-70">{{ tr('启用前请先保存 S3 连接。') }}</p>
+        <p v-if="validationErrors.storage" role="alert" class="mt-2 text-sm text-error">{{ validationErrors.storage }}</p>
       </fieldset>
 
       <fieldset class="card card-border border-base-300 bg-base-100 p-4" :disabled="saving">
@@ -161,22 +175,26 @@ onBeforeUnmount(() => controller.abort())
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${fieldId}-batch`">{{ tr('每批读取行数') }}</label></legend>
-            <input :id="`${fieldId}-batch`" v-model.number="form.batch_size" type="number" min="1" max="10000" required class="input input-sm w-full">
+            <input :id="`${fieldId}-batch`" v-model.number="form.batch_size" type="number" min="1" :max="limits.batch_size" step="1" required class="input input-sm w-full" :class="{ 'input-error': validationErrors.batch_size }" :aria-invalid="!!validationErrors.batch_size" :aria-describedby="`${fieldId}-batch-help`">
+            <p :id="`${fieldId}-batch-help`" class="text-xs" :class="validationErrors.batch_size ? 'text-error' : 'opacity-70'">{{ validationErrors.batch_size || tr('允许范围：1–{0}。', [limits.batch_size]) }}</p>
           </fieldset>
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${fieldId}-workers`">{{ tr('同时运行的导出任务数') }}</label></legend>
-            <input :id="`${fieldId}-workers`" v-model.number="form.workers" type="number" min="1" max="4" required class="input input-sm w-full">
+            <input :id="`${fieldId}-workers`" v-model.number="form.workers" type="number" min="1" :max="limits.workers" step="1" required class="input input-sm w-full" :class="{ 'input-error': validationErrors.workers }" :aria-invalid="!!validationErrors.workers" :aria-describedby="`${fieldId}-workers-help`">
+            <p :id="`${fieldId}-workers-help`" class="text-xs" :class="validationErrors.workers ? 'text-error' : 'opacity-70'">{{ validationErrors.workers || tr('允许范围：1–{0}。', [limits.workers]) }}</p>
           </fieldset>
           <fieldset v-if="form.s3" class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${fieldId}-upload`">{{ tr('S3 分片上传并发数') }}</label></legend>
-            <input :id="`${fieldId}-upload`" v-model.number="form.upload_concurrency" type="number" min="1" max="8" required class="input input-sm w-full">
+            <input :id="`${fieldId}-upload`" v-model.number="form.upload_concurrency" type="number" min="1" :max="limits.upload_concurrency" step="1" required class="input input-sm w-full" :class="{ 'input-error': validationErrors.upload_concurrency }" :aria-invalid="!!validationErrors.upload_concurrency" :aria-describedby="`${fieldId}-upload-help`">
+            <p :id="`${fieldId}-upload-help`" class="text-xs" :class="validationErrors.upload_concurrency ? 'text-error' : 'opacity-70'">{{ validationErrors.upload_concurrency || tr('允许范围：1–{0}。', [limits.upload_concurrency]) }}</p>
           </fieldset>
         </div>
+        <p class="mt-3 text-sm opacity-70">{{ tr('较大批次会分段读取并降低进度刷新频率。提高任务并发会增加 Elasticsearch 和数据库负载；上传并发按每个任务计算，会增加网络连接和带宽占用，请按服务器资源设置。') }}</p>
       </fieldset>
 
       <div class="flex flex-wrap justify-end gap-2">
         <button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="load">{{ tr('重新加载') }}</button>
-        <button type="submit" class="btn btn-neutral btn-sm" :disabled="!dirty || !valid || saving || conflict">
+        <button type="submit" class="btn btn-neutral btn-sm" :disabled="!dirty || saving || conflict">
           <span v-if="saving" class="loading loading-spinner loading-xs"></span>
           {{ tr('保存设置') }}
         </button>

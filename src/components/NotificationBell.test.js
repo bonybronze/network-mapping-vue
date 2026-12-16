@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { inboxCategoryLabel, inboxSeverityClass, unreadBadge } from '../utils/inbox.js'
 import { formatRelativeTime } from '../i18n/time.js'
@@ -31,7 +31,7 @@ function createBell() {
   }
   let dispose
   const sandbox = {
-    tr, ref, watch,
+    tr, ref, watch, nextTick,
     onBeforeUnmount: callback => { dispose = callback },
     useRouter: () => ({ push: path => pushes.push(path) }),
     inboxNotifications: inbox,

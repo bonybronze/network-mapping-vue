@@ -1,7 +1,7 @@
 <script setup>
 import { tr } from '../i18n/index.js'
 
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, BellRing } from '@lucide/vue'
 import { inboxNotifications } from '@/composables/useInboxNotifications'
@@ -11,6 +11,22 @@ import { formatRelativeTime } from '../i18n/time.js'
 const { unreadCount, recent, recentLoading, loadRecent, markRead } = inboxNotifications
 const router = useRouter()
 const open = ref(false)
+const anchor = ref(null), panel = ref(null), position = ref({})
+async function place() {
+  await nextTick()
+  if (!anchor.value || !panel.value) return
+  const width = document.documentElement.clientWidth
+  const height = document.documentElement.clientHeight
+  const maxWidth = `${Math.max(0, width - 16)}px`
+  panel.value.style.maxWidth = maxWidth
+  const a = anchor.value.getBoundingClientRect(), p = panel.value.getBoundingClientRect()
+  position.value = { maxWidth, left: `${Math.max(8, Math.min(a.right - p.width, width - p.width - 8))}px`, top: `${Math.max(8, Math.min(a.bottom + 8, height - p.height - 8))}px` }
+}
+watch(open, value => {
+  if (typeof document === 'undefined') return
+  if (value) { nextTick(() => { panel.value?.showPopover(); place() }); globalThis.addEventListener('resize', place); globalThis.addEventListener('scroll', place, true) }
+  else { panel.value?.hidePopover(); globalThis.removeEventListener('resize', place); globalThis.removeEventListener('scroll', place, true) }
+})
 const shaking = ref(false)
 let shakeTimer = null
 
@@ -37,6 +53,8 @@ watch(open, value => {
 })
 
 onBeforeUnmount(() => {
+  globalThis.removeEventListener('resize', place)
+  globalThis.removeEventListener('scroll', place, true)
   globalThis.clearInterval(periodicTimer)
   globalThis.clearTimeout(shakeTimer)
   globalThis.removeEventListener?.('keydown', onKeydown)
@@ -63,7 +81,7 @@ function viewAll() {
 <template>
   <div class="relative">
     <button
-      type="button"
+      ref="anchor" type="button"
       class="btn btn-ghost btn-square relative"
       :aria-label="tr('站内通知')"
       :aria-expanded="open"
@@ -74,8 +92,8 @@ function viewAll() {
       <span v-if="unreadCount > 0" class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-error px-1 text-center text-[10px] font-semibold leading-4 text-error-content">{{ unreadBadge(unreadCount) }}</span>
     </button>
     <template v-if="open">
-      <div class="fixed inset-0 z-40" aria-hidden="true" @click="open = false"></div>
-      <div class="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 shadow-xl" role="dialog" :aria-label="tr('站内通知')">
+
+      <div ref="panel" popover="auto" :style="position" @toggle="open = $event.newState === 'open'" class="fixed m-0 p-0 max-h-[calc(100dvh-1rem)] overflow-y-auto w-80 max-w-[calc(100vw-1rem)] rounded-box border border-base-300 bg-base-100 text-base-content shadow-xl" role="dialog" :aria-label="tr('站内通知')">
         <div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
           <h2 class="text-sm font-semibold">{{ tr("站内通知") }}</h2>
           <button type="button" class="btn btn-ghost btn-xs" :disabled="unreadCount === 0" @click="readAll">{{ tr("全部已读") }}</button>

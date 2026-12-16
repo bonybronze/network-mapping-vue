@@ -54,7 +54,7 @@ function createPage({ onMarkRead, onDismiss, getResponse } = {}) {
     formatDateTime, formatRelativeTime,
     http, AbortController, crypto: globalThis.crypto,
   }
-  const page = vm.runInNewContext(`${source}\n;({ items, category, unreadOnly, failed, loading, nextBefore, prefsDraft, loadList, openItem, removeItem, readAll, openPrefs, savePreferences })`, sandbox)
+  const page = vm.runInNewContext(`${source}\n;({ items, page, category, unreadOnly, failed, loading, nextBefore, prefsDraft, loadList, openItem, removeItem, readAll, openPrefs, savePreferences })`, sandbox)
   return { ...page, invalidate: () => onResourceEvent(), inbox, requests, reads, dismissals, pushes, savedPrefs, mount: () => mount(), dispose: () => dispose() }
 }
 
@@ -183,7 +183,7 @@ test('pending mutation refreshes are discarded on unmount', async () => {
 test('mutation events do not reset older notification history', async () => {
   const write = deferred()
   const page = createPage({ onDismiss: () => write.promise, getResponse: (url, options) =>
-    options?.params?.before ? inboxResponse([{ ...fixtureItems[0], id: 'older-item' }]) : inboxResponse(fixtureItems, 'cursor') })
+    options?.params?.before ? inboxResponse([{ ...fixtureItems[0], id: 'older-first' }, { ...fixtureItems[1], id: 'older-item' }]) : inboxResponse(fixtureItems, 'cursor') })
   await page.mount(); await page.loadList(true)
   const before = page.requests.length
   const pending = page.removeItem(page.items.value[0])
@@ -191,5 +191,18 @@ test('mutation events do not reset older notification history', async () => {
   write.resolve(); await pending
   assert.equal(page.requests.length, before)
   assert.ok(page.items.value.some(item => item.id === 'older-item'))
+  page.dispose()
+})
+
+test('cursor pagination replaces the visible page and can return to page one', async () => {
+  const page = createPage({ getResponse: (url, options) => options?.params?.before ? inboxResponse([{ ...fixtureItems[0], id: 'older' }]) : inboxResponse(fixtureItems, 'cursor') })
+  await page.mount()
+  await page.loadList(true)
+  assert.equal(page.items.value.length, 1)
+  assert.equal(page.items.value[0].id, 'older')
+  assert.equal(page.page.value, 2)
+  await page.loadList(false, 1)
+  assert.equal(page.items.value.length, 2)
+  assert.equal(page.page.value, 1)
   page.dispose()
 })

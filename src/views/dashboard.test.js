@@ -9,15 +9,16 @@ const { descriptor } = parse(readFileSync(new URL('./dashboard.vue', import.meta
 const compiled = compileScript(descriptor, { id: 'dashboard-events-test' })
 const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration').reverse().reduce((s, n) => s.slice(0, n.start) + s.slice(n.end), descriptor.scriptSetup.content)
 function page(admin = true, get) {
+  const requestOptions = []
   const observations = [], requests = [], disposers = [], isAdmin = ref(admin)
-  const state = vm.runInNewContext(`${source}\n;({systemData, dashboardData, isFirstLoad, fetchSystemData})`, {
+  const state = vm.runInNewContext(`${source}\n;({systemData, dashboardData, isFirstLoad, fetchSystemData, taskPage, taskList, changeTaskPage})`, {
     computed, ref, watch, inject: () => isAdmin, defineAsyncComponent: () => ({}),
     useChartTheme: value => value, timeSettings: {}, tr: value => value, crypto: globalThis.crypto,
     useResourceEvents: (url, refresh, options) => observations.push({ url, refresh, options }),
-    http: { get: async url => { requests.push(url); if (get) return get(url); return { data: { total_c: 0, status_item: [], system_info: {} } } } },
+    http: { get: async (url, options) => { requests.push(url); requestOptions.push(options); if (get) return get(url, options); return { data: { total_c: 0, status_item: [], system_info: {} } } } },
     onBeforeUnmount: fn => disposers.push(fn), onMounted: () => {},
   })
-  return { ...state, isAdmin, observations, requests, dispose: () => disposers.forEach(fn => fn()) }
+  return { ...state, isAdmin, observations, requests, requestOptions, dispose: () => disposers.forEach(fn => fn()) }
 }
 
 test('dashboard uses sampler snapshots directly without starting HTTP resource polling', async () => {
@@ -53,5 +54,28 @@ test('a late fallback HTTP response cannot replace a newer resource snapshot', a
   complete({ data: { total_c: 1, status_item: [{ create_at: 10 }] } })
   await pending
   assert.equal(p.systemData.value.status_item[0].create_at, 20)
+  p.dispose()
+})
+
+
+test('dashboard task pages retain selection on events and omit empty tooltips', async () => {
+  let shrink = false
+  const p = page(true, (url, options) => {
+    const current = shrink ? 1 : options.params.tasks_page
+    return { data: { success: true, data: { current_tasks: [{ task_id: `page-${current}`, scanner: null, target: [], remark: null }], current_tasks_pagination: { page: current, total_pages: shrink ? 1 : 4 } } } }
+  })
+  await p.observations[1].refresh()
+  await p.changeTaskPage(2)
+  assert.equal(p.requestOptions.at(-1).params.tasks_page, 2)
+  assert.equal(p.requestOptions.at(-1).params.tasks_page_size, 5)
+  assert.equal(p.taskList.value[0].taskid, 'page-2')
+  assert.equal(p.taskList.value[0].scannerIdTip, false)
+  assert.equal(p.taskList.value[0].targetTip, false)
+  assert.equal(p.taskList.value[0].remarkTip, false)
+  await p.observations[1].refresh()
+  assert.equal(p.taskPage.value, 2)
+  shrink = true
+  await p.observations[1].refresh()
+  assert.equal(p.taskPage.value, 1)
   p.dispose()
 })

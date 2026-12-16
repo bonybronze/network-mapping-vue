@@ -81,8 +81,8 @@ export function chartRows(rows, meta, topN, metric) {
   const shown = ordered.slice(0, topN)
   if (['port', 'service'].includes(meta.data_type) && ordered.length > topN) {
     const rest = ordered.slice(topN)
-    const count = rest.reduce((sum, row) => sum + row.count, 0)
-    const total = ordered.reduce((sum, row) => sum + row.count, 0)
+    const total = meta.distribution_total ?? ordered.reduce((sum, row) => sum + row.count, 0)
+    const count = total - shown.reduce((sum, row) => sum + row.count, 0)
     shown.push({ synthetic: true, get label() { return tr("其他") }, count, percentage: total ? Math.round(count / total * 1000) / 10 : 0 })
   }
   return shown
@@ -149,7 +149,9 @@ export function downloadBlob(blob, filename) {
 }
 
 export function enrichStatistics(result) {
-  const { rows, summary } = result.data
+  const { summary } = result.data
+  const rows = result.data.chart_rows || result.data.rows
+  if (result.data.pagination) result.meta = { ...result.meta, distribution_total: summary.count }
   const enriched = { ...summary }
   if (result.meta.data_type === 'discovery' && result.meta.group_by === 'day') {
     enriched.observed_days = rows.filter((r) => r.count > 0).length
