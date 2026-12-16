@@ -256,6 +256,7 @@ function severityBadge(severity) {
 
 async function loadTask({ silent = false } = {}) {
   if (isUnmounted) return
+  clearTimeout(pollTimer)
   const version = ++taskRequestVersion
   if (!silent) loading.value = true
   try {
@@ -399,8 +400,15 @@ async function exportTask(format) {
 
 function schedulePoll() {
   clearTimeout(pollTimer)
-  if (isUnmounted || !['pending', 'running'].includes(task.value?.task_status)) return
-  pollTimer = setTimeout(() => { if (document.hidden) schedulePoll(); else loadTask({ silent: true }) }, 10000)
+  if (isUnmounted) return
+  const needsRefresh = ['pending', 'running'].includes(task.value?.task_status)
+    || isProjectionPending(projectionStatus.value)
+    || task.value?.results?.some(row => row.ports?.some(port => port.web?.status === 'pending' || port.os?.status === 'pending'))
+  if (!needsRefresh) return
+  pollTimer = setTimeout(() => {
+    if (document.hidden) schedulePoll()
+    else return loadTask({ silent: true })
+  }, 10000)
 }
 
 watch(taskId, () => {
