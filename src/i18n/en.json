@@ -6062,5 +6062,10 @@
   "请先添加输入内容或选择组，再保存配置。": "Add the entered values or select a group before saving.",
   "选择当前页": "Select current page",
   "批量操作已完成": "Bulk operation completed",
-  "最多查询 366 天；图表、分页表格与导出使用相同筛选条件。": "Query up to 366 days; charts, paged tables and exports share the same filters."
+  "最多查询 366 天；图表、分页表格与导出使用相同筛选条件。": "Query up to 366 days; charts, paged tables and exports share the same filters.",
+  "至少选择一个导出保存位置。": "Select at least one export storage location.",
+  "{0}须为 1–{1} 的整数。": "{0} must be an integer from 1 to {1}.",
+  "请检查导出设置": "Check the export settings",
+  "允许范围：1–{0}。": "Allowed range: 1–{0}.",
+  "较大批次会分段读取并降低进度刷新频率。提高任务并发会增加 Elasticsearch 和数据库负载；上传并发按每个任务计算，会增加网络连接和带宽占用，请按服务器资源设置。": "Larger batches are read in smaller segments and update progress less often. More concurrent tasks increase Elasticsearch and database load. Upload concurrency applies per task and increases network connections and bandwidth use. Choose values to suit your server resources."
 }
