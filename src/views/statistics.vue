@@ -194,7 +194,7 @@ async function exportData(format, scope = 'full') {
   const rows = scope === 'chart' ? plottedRows.value : fullResult.data.rows
   const metricKeys = scope === 'chart' ? (display.value.chart === 'stacked' ? ['succeeded', 'failed', 'partial', 'cancelled'] : [display.value.metric]) : visibleMetrics.value
   if (format === 'json') {
-    const data = { ...fullResult, export: { scope, title: title.value, metric_keys: metricKeys }, data: { ...result.value.data, rows } }
+    const data = { ...fullResult, export: { scope, title: title.value, metric_keys: metricKeys }, data: { ...fullResult.data, rows } }
     downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }), `${filename.value}-${scope}.json`)
   } else {
     downloadBlob(new Blob([statisticsCsv(fullResult, activeType.value, rows, metricKeys)], { type: 'text/csv;charset=utf-8' }), `${filename.value}-${scope}.csv`)
