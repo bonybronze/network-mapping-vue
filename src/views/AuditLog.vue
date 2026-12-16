@@ -1,4 +1,5 @@
 <script setup>
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime, localToIso } from '../i18n/time.js'
@@ -323,15 +324,15 @@ onMounted(loadEvents)
               <td class="whitespace-nowrap text-xs">{{ formatTime(event.occurred_at) }}</td>
               <td>{{ actorLabel(event) }}</td>
               <td>
-                <div class="font-medium">{{ actionLabels[event.action] || event.action }}</div>
+                <AutoTooltip :content="String(actionLabels[event.action] || event.action || '')" :disabled="!(actionLabels[event.action] || event.action)"><span class="font-medium" :tabindex="(actionLabels[event.action] || event.action) ? 0 : undefined">{{ actionLabels[event.action] || event.action }}</span></AutoTooltip>
                 <div class="text-xs text-base-content/50">{{ categoryLabels[event.category] || event.category }}</div>
               </td>
-              <td class="max-w-64 truncate" :title="resourceLabel(event)">{{ resourceLabel(event) }}</td>
+              <td class="max-w-64"><AutoTooltip :content="String(resourceLabel(event) || '')" :disabled="!(event.resource_type || event.resource_id)"><span class="block truncate" :tabindex="(event.resource_type || event.resource_id) ? 0 : undefined">{{ resourceLabel(event) }}</span></AutoTooltip></td>
               <td class="max-w-48">
-                <span v-if="event.request_id" class="block truncate font-mono text-xs" :title="event.request_id">{{ event.request_id }}</span>
+                <AutoTooltip v-if="event.request_id" :content="event.request_id"><span tabindex="0" class="block truncate font-mono text-xs">{{ event.request_id }}</span></AutoTooltip>
                 <span v-else class="text-base-content/40">--</span>
               </td>
-              <td class="font-mono text-xs">{{ event.source_ip || '--' }}</td>
+              <td class="font-mono text-xs"><AutoTooltip :content="String(event.source_ip || '')" :disabled="!(event.source_ip)"><span class="block truncate" :tabindex="(event.source_ip) ? 0 : undefined">{{ event.source_ip || '--' }}</span></AutoTooltip></td>
               <td><span class="badge badge-sm" :class="resultClass(event.outcome)">{{ resultLabel(event.outcome) }}</span></td>
               <td><button class="btn btn-ghost btn-xs" @click="selectedEvent = event">{{ tr("详情") }}</button></td>
             </tr>

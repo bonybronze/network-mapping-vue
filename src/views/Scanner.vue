@@ -310,12 +310,10 @@ onBeforeUnmount(() => { disposed = true })
                 <tr v-for="item in pagedScannerList" :key="item.id">
                   <td>{{ item.index }}</td>
                   <td>
-                    <router-link class="link" :to="`/scanner/${item.id}`">
-                      {{ item.name }}
-                    </router-link>
+                    <AutoTooltip :content="item.name"><router-link class="link block max-w-48 truncate" :to="`/scanner/${item.id}`">{{ item.name }}</router-link></AutoTooltip>
                   </td>
-                  <td>{{ item.region }}</td>
-                  <td>{{ item.ip }}</td>
+                  <td class="max-w-40"><AutoTooltip :content="String(item.region || '')" :disabled="!(item.region !== '-')"><span class="block truncate" :tabindex="(item.region !== '-') ? 0 : undefined">{{ item.region }}</span></AutoTooltip></td>
+                  <td class="max-w-48"><AutoTooltip :content="String(item.ip || '')" :disabled="!(item.ip !== '-')"><span class="block truncate" :tabindex="(item.ip !== '-') ? 0 : undefined">{{ item.ip }}</span></AutoTooltip></td>
                   <td><AutoTooltip :content="item.statusTitle" :disabled="!item.statusTitle" :copyable="false"><span class="badge badge-sm" :class="[item.statusClass, { 'cursor-help': item.statusTitle }]" :tabindex="item.statusTitle ? 0 : undefined">{{ item.statusText }}</span></AutoTooltip></td>
                   <td>
                     <div class="flex items-center gap-2 whitespace-nowrap">
@@ -331,7 +329,7 @@ onBeforeUnmount(() => { disposed = true })
                   </td>
                   <td><span class="badge badge-sm whitespace-nowrap" :class="item.latencyClass" :title="item.latencyTitle">{{ item.latencyText }}</span></td>
                   <td>{{ item.creator }}</td>
-                  <td class="whitespace-nowrap">{{ formatDate(item.lastSeenAt) }}</td>
+                  <td class="whitespace-nowrap"><AutoTooltip :content="String(formatDate(item.lastSeenAt) || '')" :disabled="!(formatDate(item.lastSeenAt) !== '-')"><span class="block truncate" :tabindex="(formatDate(item.lastSeenAt) !== '-') ? 0 : undefined">{{ formatDate(item.lastSeenAt) }}</span></AutoTooltip></td>
                   <td>
                     <router-link v-if="item.currentTaskId" class="link link-neutral text-xs" :to="`/task/${item.currentTaskId}`"> {{ tr("查看任务") }} </router-link>
                     <span v-else>-</span>

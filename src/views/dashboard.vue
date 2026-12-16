@@ -97,10 +97,11 @@
     <!-- 系统信息卡片结束 -->
 
     <!-- 当前任务卡片 -->
-    <div class="big_card">
+    <div class="min-w-0" :class="{ 'xl:relative': isAdmin }">
+    <div data-dashboard-tasks class="card bg-base-100 card-border border-base-300 w-full p-2.5 flex min-h-0 flex-col overflow-hidden" :class="{ 'xl:absolute xl:inset-0': isAdmin }">
       <div v-if="isFirstLoad" class="skeleton h-56 w-full rounded-box"></div>
 
-      <div v-else class="overflow-x-auto">
+      <div v-else class="min-h-0 max-h-80 flex-1 overflow-auto xl:max-h-none" :aria-busy="tasksLoading">
         <table class="table table-fixed min-w-[600px]">
           <!-- head -->
           <thead>
@@ -116,34 +117,27 @@
           </thead>
           <!-- tbody -->
           <tbody class="">
-            <!-- row start -->
-            <!-- <tr>
-              <th class="w-10">1</th>
-              <th>121212</th>
-              <th class="w-28 truncate">sadfeadsf</th>
-              <th class="w-36 truncate">221.233.151.58/24</th>
-              <th>System</th>
-              <th>Today</th>
-              <th class="w-24"><span class="scan_status scan_faild">错误</span></th>
-              <th></th>
-            </tr> -->
-
             <transition-group name="tasktable">
               <tr v-for="(taskitem, index) in taskList" :key="taskitem.taskid" class="hover:bg-base-300">
-                <td class="w-8">{{ index + 1}}</td>
-                <td class="w-20 truncate">{{ taskitem.taskid }}</td>
-                <td class="w-24 truncate">{{ taskitem.scannerId }}</td>
-                <td class="w-36 max-w-36 truncate">{{ taskitem.target }}</td>
+                <td class="w-8">{{ (taskPage - 1) * TASK_PAGE_SIZE + index + 1 }}</td>
+                <td class="w-20 truncate"><AutoTooltip :content="String(taskitem.taskid || '')" :disabled="!(taskitem.taskid)"><span class="block truncate" :tabindex="(taskitem.taskid) ? 0 : undefined">{{ taskitem.taskid }}</span></AutoTooltip></td>
+                <td class="w-24 truncate"><AutoTooltip :content="String(taskitem.scannerId || '')" :disabled="!(taskitem.scannerIdTip)"><span class="block truncate" :tabindex="(taskitem.scannerIdTip) ? 0 : undefined">{{ taskitem.scannerId }}</span></AutoTooltip></td>
+                <td class="w-36 max-w-36 truncate"><AutoTooltip :content="String(taskitem.target || '')" :disabled="!(taskitem.targetTip)"><span class="block truncate" :tabindex="(taskitem.targetTip) ? 0 : undefined">{{ taskitem.target }}</span></AutoTooltip></td>
                 <td class="w-20">{{ taskitem.operationPerson }}</td>
-                <td class="w-24"><span class="scan_status w-full" :class="stateConfig[taskitem.status].class">{{ stateConfig[taskitem.status].text }}</span></td>
-                <td class="max-w-36 truncate">{{ taskitem.remark }}</td>
+                <td class="w-24"><span class="scan_status w-full" :class="stateConfig[taskitem.status]?.class">{{ stateConfig[taskitem.status]?.text || taskitem.status }}</span></td>
+                <td class="max-w-36 truncate"><AutoTooltip :content="String(taskitem.remark || '')" :disabled="!(taskitem.remarkTip)"><span class="block truncate" :tabindex="(taskitem.remarkTip) ? 0 : undefined">{{ taskitem.remark }}</span></AutoTooltip></td>
               </tr>
             </transition-group>
           </tbody>
 
         </table>
+        <p v-if="!taskList.length" class="py-6 text-center text-sm opacity-60">{{ tr('暂无任务') }}</p>
       </div>
-
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-base-300 pt-3 mt-2 text-sm">
+        <span>{{ tr('第') }} {{ taskPage }} / {{ taskPages }} {{ tr('页') }}</span>
+        <div class="join"><button class="btn btn-sm join-item" :disabled="tasksLoading || taskPage <= 1" @click="changeTaskPage(taskPage - 1)">{{ tr('上一页') }}</button><button class="btn btn-sm join-item" :disabled="tasksLoading || taskPage >= taskPages" @click="changeTaskPage(taskPage + 1)">{{ tr('下一页') }}</button></div>
+      </div>
+    </div>
     </div>
     <!-- 当前任务卡片结束 -->
 
@@ -163,6 +157,7 @@
 </style>
 
 <script setup>
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 
@@ -181,6 +176,13 @@ const alerts = ref([])
 
 const systemData = ref(null)
 const dashboardData = ref(null)
+const TASK_PAGE_SIZE = 5
+const taskPage = ref(1), tasksLoading = ref(false)
+const taskPages = computed(() => dashboardData.value?.current_tasks_pagination?.total_pages || 1)
+async function changeTaskPage(next) {
+  if (tasksLoading.value || next < 1 || next > taskPages.value) return
+  await fetchDashboardData(next)
+}
 const systemDataErrorVisible = ref(false)
 const isFirstLoad = ref(true)
 const percentFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
@@ -235,18 +237,21 @@ async function fetchSystemData() {
   }
 }
 
-async function fetchDashboardData() {
+async function fetchDashboardData(nextPage = taskPage.value) {
   if (disposed) return
+  tasksLoading.value = true
   const version = ++dashboardVersion
   try {
-    const response = await http.get('/api/dashboard/overview')
+    const response = await http.get('/api/dashboard/overview', { params: { tasks_page: nextPage, tasks_page_size: TASK_PAGE_SIZE } })
     if (!disposed && version === dashboardVersion && response.data?.success === true) {
       dashboardData.value = response.data.data
+      taskPage.value = response.data.data.current_tasks_pagination?.page || nextPage
       if (!isAdmin?.value) isFirstLoad.value = false
     }
   } catch (error) {
     console.error('fetch dashboard data failed', error)
   }
+  finally { if (version === dashboardVersion) tasksLoading.value = false }
 }
 
 const overviewCards = computed(() => {
@@ -492,7 +497,7 @@ function formatBytes(bytes) {
   return `${formatted} ${units[unitIndex]}`
 }
 
-watch(() => timeSettings.timezone, fetchDashboardData)
+watch(() => timeSettings.timezone, () => fetchDashboardData())
 
 useResourceEvents(() => isAdmin?.value ? '/api/data/system-data/events' : null, fetchSystemData, {
   snapshot(value) {
@@ -509,6 +514,9 @@ onBeforeUnmount(() => { disposed = true })
 // status: 0 => 扫描中 、1 => 扫描结束 、2 => 待扫描 、3 => 出现错误
 const taskList = computed(() => (dashboardData.value?.current_tasks || []).map((task) => ({
   taskid: task.task_id,
+  scannerIdTip: Boolean(task.scanner?.trim() && !['未分配', '-', '--'].includes(task.scanner.trim())),
+  targetTip: Boolean(task.target?.some(value => value?.trim() && !['-', '--'].includes(value.trim()))),
+  remarkTip: Boolean(task.remark?.trim() && !['-', '--'].includes(task.remark.trim())),
   scannerId: task.scanner || tr("未分配"),
   target: task.target?.join(', ') || '-',
   operationPerson: task.initiator,
