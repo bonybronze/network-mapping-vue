@@ -83,9 +83,16 @@ test('non-admins cannot restore or directly render system pages, including legac
 test('returning after a role switch or revoked grant uses current permissions', () => {
   for (const [access, target, expected] of [[auditor, '/task?page=2', '/audit'],
     [scanner, '/audit', '/create_scan'], [personal, '/task', '/user/info'],
-    [legacy, '/create_scan', '/task'], [reader, '/notifications', '/task'],
+    [legacy, '/create_scan', '/task'], [reader, '/reports/123', '/task'],
     [reader, '/task?page=2', '/task?page=2'], [legacy, '/reports/123', '/reports/123']]) {
     assert.equal(loginDestination(access, locationFor(target)), expected)
   }
   assert.equal(canAccessPage(null, '/user/info'), false)
+})
+
+test('login restores the personal inbox for every signed-in role', () => {
+  const location = locationFor('/notifications')
+  for (const access of [admin, reader, legacy, auditor, scanner, personal]) {
+    assert.equal(loginDestination(access, location), '/notifications')
+  }
 })

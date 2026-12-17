@@ -16,7 +16,7 @@ export function canAccessPage(access, path) {
     .some(prefix => path === prefix || path.startsWith(`${prefix}/`))) return false
   if (path === '/analysis/performance' || path.startsWith('/analysis/performance/')) return false
   if (path === '/analysis' || path.startsWith('/analysis/')) return Boolean(access.access_analysis)
-  if (path === '/user/info' || path === '/user/security' || path === '/user/groups') return true
+  if (['/user/info', '/user/security', '/user/groups', '/notifications'].includes(path)) return true
   if (path === '/create_scan') return Boolean(access.create_scan)
   if (path === '/audit') return Boolean(access.read_audit)
   if (path === '/') return false
@@ -24,6 +24,6 @@ export function canAccessPage(access, path) {
   if (path === '/task' || path.startsWith('/task/')
     || path === '/search.html' || path === '/asset' || path === '/asset.html') return Boolean(access.read_results)
   return Boolean(access.legacy_user) && (['/domain-discovery', '/monitor', '/open-platform',
-    '/developer/open-api', '/reports', '/open-source', '/notifications'].includes(path)
+    '/developer/open-api', '/reports', '/open-source'].includes(path)
     || path.startsWith('/domains/') || path.startsWith('/reports/') || path.startsWith('/open-platform/'))
 }

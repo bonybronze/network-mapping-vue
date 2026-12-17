@@ -8,6 +8,14 @@ test('account-owned groups are available independently of business grants', () =
   assert.equal(canAccessPage(null, '/user/groups'), false)
 })
 
+test('signed-in users can open their inbox independently of notification channel management', () => {
+  for (const role of [1, 2, 3, 4]) {
+    assert.equal(canAccessPage({ role }, '/notifications'), true)
+    assert.equal(canAccessPage({ role }, '/setting/notifications'), role === 1)
+  }
+  assert.equal(canAccessPage(null, '/notifications'), false)
+})
+
 test('analysis access is independent from result access', () => {
   for (const role of [2, 3]) {
     const analyst = { role, access_analysis: true }
