@@ -28,6 +28,7 @@ const access = ref(null)
 const isAdmin = computed(() => access.value?.role === 1)
 const canManageBackups = computed(() => isAdmin.value && access.value?.backup_management !== false)
 const unrestricted = computed(() => isAdmin.value || access.value?.legacy_user)
+const canOpenInbox = computed(() => canAccessPage(access.value, '/notifications'))
 provide('isAdmin', readonly(isAdmin))
 const inboxUnreadCount = inboxNotifications.unreadCount
 provide('access', readonly(access))
@@ -104,7 +105,7 @@ async function loadCurrentRole() {
     }
     else maintenanceStatus.value = null
     if (disposed || version !== roleVersion) return
-    if (unrestricted.value) inboxNotifications.start()
+    if (canOpenInbox.value) inboxNotifications.start()
     else inboxNotifications.stop()
   } catch (error) {
     if (disposed || version !== roleVersion) return
@@ -245,7 +246,7 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
         <span class="badge badge-warning badge-sm hidden sm:inline-flex">{{ tr("实验性") }}</span>
 
         <div class="ml-auto mr-2.5 flex items-center gap-2">
-          <NotificationBell v-if="unrestricted" />
+          <NotificationBell v-if="canOpenInbox" />
           <LanguageSelect />
           <ThemeToggle />
           <div class="p-2.5">
@@ -691,7 +692,7 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
             </router-link>
           </li>
 
-          <li v-if="unrestricted">
+          <li v-if="canOpenInbox">
             <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr(&quot;站内通知&quot;)" to="/notifications">
               <Bell class="my-1.5 inline-block size-4" aria-hidden="true" />
               <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr("站内通知") }}</span>
