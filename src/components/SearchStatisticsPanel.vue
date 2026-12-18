@@ -17,6 +17,8 @@ const groups = computed(() => ({
   port: tr('端口'),
   protocol: tr('传输协议'),
   country: tr('国家／地区'),
+  asn: 'ASN',
+  isp: 'ISP',
   tech: tr('技术栈'),
 }))
 const data = computed(() => props.result?.data)
