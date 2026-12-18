@@ -3,7 +3,7 @@ import AutoTooltip from '@/components/AutoTooltip.vue'
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime, localToIso } from '../i18n/time.js'
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { inject, onMounted, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import http from '@/utils/http'
@@ -22,7 +22,7 @@ const hasLoadedEvents = ref(false)
 const selectedEvent = ref(null)
 const page = ref(1)
 const pageSize = 25
-const total = ref(0)
+const hasMore = ref(false)
 
 const filters = ref({
   keyword: '',
@@ -80,8 +80,6 @@ const actionLabels = {
   get 'audit.export'() { return tr("导出审计日志") }
 }
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
-
 function pushAlert(type, title, description = '', timeout = 7000) {
   alerts.value.unshift({
     id: crypto.randomUUID(),
@@ -122,33 +120,34 @@ function resourceLabel(event) {
   return [event.resource_type, event.resource_id].filter(Boolean).join(' / ')
 }
 
-function buildParams(includePagination = true) {
+function buildParams() {
   const params = {}
   for (const key of ['keyword', 'category', 'outcome', 'request_id']) {
     if (filters.value[key]) params[key] = filters.value[key]
   }
   if (filters.value.start) params.start = localToIso(filters.value.start)
   if (filters.value.end) params.end = localToIso(filters.value.end)
-  if (includePagination) {
-    params.page = page.value
-    params.page_size = pageSize
-  }
   return params
 }
 
-async function loadEvents() {
+async function loadEvents(nextPage = 1) {
+  if (loading.value) return
   loading.value = true
   try {
-    const response = await http.get('/api/audit/events', { params: buildParams() })
+    const response = await http.get('/api/audit/events', {
+      params: { ...buildParams(), page: nextPage, page_size: pageSize, include_total: false }
+    })
+    const pagination = response.data?.pagination
     events.value = response.data?.items || []
-    total.value = Number(response.data?.pagination?.total) || 0
+    page.value = nextPage
+    hasMore.value = pagination?.has_more ?? (nextPage * pageSize < Number(pagination?.total))
     initialLoadFailed.value = false
     hasLoadedEvents.value = true
   } catch (error) {
     console.error('load audit events failed', error)
     if (!hasLoadedEvents.value) {
       events.value = []
-      total.value = 0
+      hasMore.value = false
       initialLoadFailed.value = true
     }
     if (error.response?.status === 403) {
@@ -162,13 +161,11 @@ async function loadEvents() {
 }
 
 function applyFilters() {
-  page.value = 1
   loadEvents()
 }
 
 function resetFilters() {
   filters.value = { keyword: '', category: '', outcome: '', request_id: '', start: '', end: '' }
-  page.value = 1
   loadEvents()
 }
 
@@ -176,14 +173,12 @@ function filterByRequestId(id) {
   if (!id) return
   filters.value.request_id = id
   selectedEvent.value = null
-  page.value = 1
   loadEvents()
 }
 
 function changePage(nextPage) {
-  if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
-  page.value = nextPage
-  loadEvents()
+  if (nextPage < 1 || (nextPage > page.value && !hasMore.value)) return
+  loadEvents(nextPage)
 }
 
 const continuation = ref(null)
@@ -196,7 +191,7 @@ async function exportCsv(more = false) {
   const signature = JSON.stringify(filters.value)
   exporting.value = true
   try {
-    const params = buildParams(false)
+    const params = buildParams()
     if (previous) {
       params.before_at = previous.at
       params.before_id = previous.id
@@ -341,11 +336,11 @@ onMounted(loadEvents)
       </div>
     </div>
 
-    <div v-if="events.length" class="mt-4 flex items-center justify-between text-sm">
-      <span class="text-base-content/60">{{ tr("共") }} {{ total }} {{ tr("条，第") }} {{ page }} / {{ totalPages }} {{ tr("页") }}</span>
+    <div v-if="events.length || page > 1" class="mt-4 flex items-center justify-between text-sm">
+      <span class="text-base-content/60">{{ tr('第 {0} 页', [page]) }}</span>
       <div class="join">
         <button class="btn btn-sm join-item" :disabled="page <= 1 || loading" @click="changePage(page - 1)">{{ tr("上一页") }}</button>
-        <button class="btn btn-sm join-item" :disabled="page >= totalPages || loading" @click="changePage(page + 1)">{{ tr("下一页") }}</button>
+        <button class="btn btn-sm join-item" :disabled="!hasMore || loading" @click="changePage(page + 1)">{{ tr("下一页") }}</button>
       </div>
     </div>
 
