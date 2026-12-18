@@ -18,13 +18,23 @@ const isAdmin = inject('isAdmin', ref(false))
 const route = useRoute()
 const oidcInvitation = computed(() => typeof route.query.oidc_invitation === 'string' ? route.query.oidc_invitation : '')
 const oidcBusy = ref(false)
+const oidcBinding = ref(null)
 
-async function acceptOidcInvitation() {
-  if (oidcBusy.value || !oidcInvitation.value) return
+async function fetchOidcBinding() {
+  try {
+    const { data } = await http.get('/api/user/security/oidc')
+    oidcBinding.value = data.data
+  } catch (error) {
+    pushAlert('error', tr('企业身份状态加载失败'), error.response?.data?.message)
+  }
+}
+
+async function bindOidc(invitation) {
+  if (oidcBusy.value) return
   oidcBusy.value = true
   try {
     const response = await withAccountVerification(
-      () => http.post('/api/user/security/oidc', { id: oidcInvitation.value }),
+      () => http.post('/api/user/security/oidc', invitation ? { id: invitation } : {}),
       purpose => verification.value.verify(purpose), 'oidc_link',
     )
     if (response) window.location.assign(response.data.data.url)
@@ -382,7 +392,9 @@ onMounted(() => {
   fetchTotpStatus()
   fetchLoginAllowlist()
   fetchPasswordAvailability()
+  fetchOidcBinding()
   if (route.query.oidc === 'bound') pushAlert('success', tr('企业身份已绑定'))
+  if (route.query.oidc === 'local_failed') pushAlert('error', tr('企业单点登录失败'), tr('请重试或联系管理员。'))
 })
 </script>
 
@@ -409,7 +421,16 @@ onMounted(() => {
 
     <div v-if="oidcInvitation" class="card bg-base-100 card-border border-base-300 mb-5 gap-3 p-4">
       <h2 class="font-semibold">{{ tr('企业单点登录邀请') }}</h2>
-      <button class="btn btn-neutral btn-sm self-start" type="button" :disabled="oidcBusy" @click="acceptOidcInvitation">{{ tr('确认并前往身份提供方') }}</button>
+      <button class="btn btn-neutral btn-sm self-start" type="button" :disabled="oidcBusy" @click="bindOidc(oidcInvitation)">{{ tr('确认并前往身份提供方') }}</button>
+    </div>
+    <div v-else-if="oidcBinding?.available" class="card bg-base-100 card-border border-base-300 mb-5 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h3 class="font-semibold">{{ tr('企业身份') }}</h3>
+          <p class="mt-1 text-xs opacity-60">{{ oidcBinding.display_name }} · {{ tr(oidcBinding.bound ? '已绑定' : '未绑定') }}</p>
+        </div>
+        <button v-if="!oidcBinding.bound" class="btn btn-neutral btn-sm" type="button" :disabled="oidcBusy" @click="bindOidc()">{{ tr('绑定企业身份') }}</button>
+      </div>
     </div>
 
     <div v-if="canChangePassword" class="card bg-base-100 card-border border-base-300 mb-5 p-4">

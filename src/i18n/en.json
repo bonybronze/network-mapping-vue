@@ -1,4 +1,6 @@
 {
+  "企业身份状态加载失败": "Could not load SSO binding status",
+  "绑定企业身份": "Link enterprise identity",
   "此注册邀请无效、已过期或与登录邮箱不匹配": "This invitation is invalid, has expired, or does not match your sign-in email",
   "企业身份必须提供用户名和已验证邮箱": "Your identity provider must supply a username and verified email",
   "企业身份无法自动创建账户，请先绑定已有账户或联系管理员": "Could not create an account. Link your existing account or contact your administrator",
