@@ -5,6 +5,7 @@ import { tr } from '../i18n/index.js'
 import { formatDateTime } from '../i18n/time.js'
 import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
@@ -20,9 +21,10 @@ const binding = ref(null), bindingSaved = ref(''), bindingRevision = ref(0)
 const editor = ref(null), editorSaved = ref(''), preview = ref(null), previewing = ref(false), previewError = ref('')
 const confirmDialog = ref(null), alerts = ref([])
 const advanced = ref(false)
+const pendingGroups = ref(0)
 const policyDropdown = ref(null)
 const bindingDirty = computed(() => binding.value && JSON.stringify(binding.value) !== bindingSaved.value)
-const editorDirty = computed(() => editor.value && JSON.stringify(editor.value) !== editorSaved.value)
+const editorDirty = computed(() => editor.value && (pendingGroups.value > 0 || JSON.stringify(editor.value) !== editorSaved.value))
 const dirty = computed(() => bindingDirty.value || editorDirty.value)
 const selectedPolicy = computed(() => policies.value.find(p => p.id === binding.value?.policy_id))
 const editingPolicy = computed(() => policies.value.find(p => p.id === editor.value?.id))
@@ -113,7 +115,7 @@ async function edit(policy = null, copy = false) {
 }
 
 async function savePolicy(apply = false) {
-  if (!editor.value || saving.value) return false
+  if (!editor.value || saving.value || pendingGroups.value > 0) return false
   let payload
   try { payload = generationPayload(editor.value) } catch (error) { notify('warning', tr('请检查生成策略'), errorText(error)); return false }
   if (payload.document.pending_low_watermark > payload.document.pending_high_watermark) { notify('warning', tr('队列低水位不能超过高水位')); return false }
@@ -157,6 +159,7 @@ async function saveAll() {
 useUnsavedChanges(dirty, saveAll, confirmDialog)
 
 async function previewPolicy() {
+  if (pendingGroups.value > 0) return
   let payload
   try { payload = generationPayload(editor.value).document } catch (error) { notify('warning', tr('请检查生成策略'), errorText(error)); return }
   const version = ++previewVersion
@@ -253,16 +256,32 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++; editor
         <div class="flex flex-col gap-5">
           <h2 class="card-title">{{ editor.id ? tr('编辑策略') : tr('新建策略') }}</h2>
           <fieldset class="fieldset"><label :for="`${fieldId}-name`" class="fieldset-legend">{{ tr('策略名称') }}</label><input :id="`${fieldId}-name`" v-model="editor.name" required maxlength="80" class="input w-full" :disabled="saving" /></fieldset>
-          <div class="grid gap-4 md:grid-cols-2">
-            <fieldset class="fieldset"><label :for="`${fieldId}-cidrs`" class="fieldset-legend">{{ tr('目标网段') }}</label><textarea :id="`${fieldId}-cidrs`" v-model="editor.cidrsText" class="textarea min-h-28 w-full font-mono" placeholder="192.0.2.0/24" :disabled="saving"></textarea><p class="text-xs opacity-60">{{ tr('每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。') }}</p></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-excluded`" class="fieldset-legend">{{ tr('排除网段') }}</label><textarea :id="`${fieldId}-excluded`" v-model="editor.excludedText" class="textarea min-h-28 w-full font-mono" :disabled="saving"></textarea></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-asns`" class="fieldset-legend"><HelpTooltip :content="tr('使用所选数据源的 ASN 归属。多个值以逗号或空白分隔，留空不限制。')">{{ tr('包含 ASN') }}</HelpTooltip></label><input :id="`${fieldId}-asns`" v-model="editor.asnsText" class="input w-full" placeholder="AS64512, AS64513" :disabled="saving" /></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-excluded-asns`" class="fieldset-legend">{{ tr('排除 ASN') }}</label><input :id="`${fieldId}-excluded-asns`" v-model="editor.excludedAsnsText" class="input w-full" :disabled="saving" /></fieldset>
+          <div class="grid items-start gap-4 md:grid-cols-2">
+            <fieldset class="fieldset min-w-0">
+              <label :for="`${fieldId}-cidrs`" class="fieldset-legend">{{ tr('目标网段') }}</label>
+              <GroupValueInput :input-id="`${fieldId}-cidrs`" v-model="editor.cidrsText" kind="ip" :maximum="64" :disabled="saving" @pending="pendingGroups += $event" />
+              <p class="text-xs opacity-60">{{ tr('每行一个 CIDR，可留空。目标网段和包含 ASN 至少填写一项；只填 ASN 时在平台授权范围内筛选。') }}</p>
+            </fieldset>
+            <fieldset class="fieldset min-w-0">
+              <label :for="`${fieldId}-excluded`" class="fieldset-legend">{{ tr('排除网段') }}</label>
+              <GroupValueInput :input-id="`${fieldId}-excluded`" v-model="editor.excludedText" kind="ip" :maximum="128" :disabled="saving" @pending="pendingGroups += $event" />
+            </fieldset>
+            <fieldset class="fieldset min-w-0">
+              <label :for="`${fieldId}-asns`" class="fieldset-legend"><HelpTooltip :content="tr('使用所选数据源的 ASN 归属。多个值以逗号或空白分隔，留空不限制。')">{{ tr('包含 ASN') }}</HelpTooltip></label>
+              <GroupValueInput :input-id="`${fieldId}-asns`" v-model="editor.asnsText" kind="asn" :maximum="128" :disabled="saving" @pending="pendingGroups += $event" />
+            </fieldset>
+            <fieldset class="fieldset min-w-0">
+              <label :for="`${fieldId}-excluded-asns`" class="fieldset-legend">{{ tr('排除 ASN') }}</label>
+              <GroupValueInput :input-id="`${fieldId}-excluded-asns`" v-model="editor.excludedAsnsText" kind="asn" :maximum="128" :disabled="saving" @pending="pendingGroups += $event" />
+            </fieldset>
           </div>
-          <div class="grid gap-4 md:grid-cols-3">
+          <div class="grid items-start gap-4 md:grid-cols-3">
             <fieldset class="fieldset"><label :for="`${fieldId}-strategy`" class="fieldset-legend">{{ tr('生成算法') }}</label><select :id="`${fieldId}-strategy`" v-model="editor.document.strategy" class="select w-full" :disabled="saving"><option value="smart_refresh">{{ tr('智能刷新') }}</option><option value="sequential_subnet">{{ tr('顺序覆盖') }}</option></select></fieldset>
             <fieldset class="fieldset"><label :for="`${fieldId}-profile`" class="fieldset-legend">{{ tr('扫描配置') }}</label><select :id="`${fieldId}-profile`" v-model="editor.document.scan_profile" class="select w-full" :disabled="saving"><option value="vulnerability_scan">{{ tr('全部') }}</option><option value="udp_inventory">{{ tr('UDP 服务识别') }}</option><option value="port_only">{{ tr('仅端口') }}</option><option value="service_inventory">{{ tr('服务识别') }}</option></select></fieldset>
-            <fieldset class="fieldset"><label :for="`${fieldId}-ports`" class="fieldset-legend">{{ tr('端口') }}</label><input :id="`${fieldId}-ports`" v-model="editor.document.ports" class="input w-full" required :disabled="saving" /></fieldset>
+            <fieldset class="fieldset min-w-0">
+              <label :for="`${fieldId}-ports`" class="fieldset-legend">{{ tr('端口') }}</label>
+              <GroupValueInput :input-id="`${fieldId}-ports`" v-model="editor.document.ports" kind="port" :disabled="saving" @pending="pendingGroups += $event" />
+            </fieldset>
           </div>
           <div class="flex justify-end border-t border-base-300 pt-3 mt-3"><button type="button" class="btn btn-ghost btn-sm" :aria-expanded="advanced" @click="advanced = !advanced">{{ tr('高级设置') }} <span aria-hidden="true">{{ advanced ? '−' : '+' }}</span></button></div>
           <Transition name="advanced">
@@ -293,7 +312,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++; editor
               <ul class="list-inside list-disc break-all font-mono"><li v-for="sample in preview.samples" :key="sample">{{ sample }}</li></ul>
             </template>
           </div>
-          <div class="flex flex-wrap items-center justify-end gap-3"><button type="button" class="btn btn-outline" :disabled="saving || previewing" @click="previewPolicy"><span v-if="previewing" class="loading loading-spinner loading-xs"></span>{{ tr('预览匹配范围') }}</button><button type="button" class="btn btn-ghost" :disabled="saving" @click="discardEditor">{{ tr('取消') }}</button><button type="submit" class="btn btn-neutral" :disabled="saving || !editorDirty">{{ tr('保存新版本') }}</button><button v-if="editingPolicy?.bindings" type="button" class="btn btn-secondary" :disabled="saving || !editorDirty" @click="savePolicy(true)">{{ tr('保存并应用到绑定扫描器') }}</button></div>
+          <div class="flex flex-wrap items-center justify-end gap-3"><button type="button" class="btn btn-outline" :disabled="saving || previewing || pendingGroups > 0" @click="previewPolicy"><span v-if="previewing" class="loading loading-spinner loading-xs"></span>{{ tr('预览匹配范围') }}</button><button type="button" class="btn btn-ghost" :disabled="saving" @click="discardEditor">{{ tr('取消') }}</button><button type="submit" class="btn btn-neutral" :disabled="saving || !editorDirty || pendingGroups > 0">{{ tr('保存新版本') }}</button><button v-if="editingPolicy?.bindings" type="button" class="btn btn-secondary" :disabled="saving || !editorDirty || pendingGroups > 0" @click="savePolicy(true)">{{ tr('保存并应用到绑定扫描器') }}</button></div>
         </div>
       </form>
       </div>
