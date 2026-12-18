@@ -28,6 +28,7 @@ const conflict = ref(false)
 const alert = ref(null)
 const invitedEmail = ref('')
 const registrationLink = ref('')
+const pilotBound = ref(null)
 const fields = [
   { key: 'display_name', label: '登录入口名称', limit: 100, type: 'text' },
   { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
@@ -60,6 +61,17 @@ function apply(data) {
   secretReason.value = ''
   revisions.value = null
   registrationLink.value = ''
+  pilotBound.value = null
+  if (data.draft.document && data.draft.secret_version) void loadPilotStatus(data.revision)
+}
+
+async function loadPilotStatus(revision) {
+  try {
+    const { data } = await http.get(endpoint + '/pilot', { params: { revision } })
+    if (status.value?.revision === revision) pilotBound.value = data.data.bound
+  } catch (error) {
+    if (status.value?.revision === revision) failure(error, '企业身份状态加载失败')
+  }
 }
 
 function failure(error, title) {
@@ -134,17 +146,18 @@ async function validate(probe = false) {
   }
 }
 
-async function startTrial() {
+async function startPilot(operation, revision = status.value.revision) {
   if (action.value || dirty.value) return
-  action.value = 'trial'
+  action.value = operation
+  alert.value = null
   try {
     const response = await withAccountVerification(
-      () => http.post(endpoint + '/test', { revision: status.value.revision }),
+      () => http.post(endpoint + '/pilot', { revision, action: operation }),
       purpose => verification.value.verify(purpose), 'sso_configuration',
     )
-    if (response) window.location.assign(response.data.data.link)
+    if (response) window.location.assign(response.data.data.url)
   } catch (error) {
-    failure(error, '创建试登失败')
+    failure(error, operation === 'bind' ? '绑定试点身份失败' : '创建试登失败')
   } finally {
     action.value = ''
   }
@@ -217,8 +230,13 @@ async function toggleHistory() {
 useUnsavedChanges(dirty, () => save(secretDirty.value), confirmDialog)
 onMounted(async () => {
   await load()
-  if (status.value?.trial_passed && new URLSearchParams(window.location.search).get('oidc') === 'trial_passed') {
+  const outcome = new URLSearchParams(window.location.search).get('oidc')
+  if (outcome === 'trial_passed') {
     alert.value = { type: 'success', title: tr('企业登录试登成功') }
+  } else if (outcome === 'pilot_bound') {
+    alert.value = { type: 'success', title: tr('试点身份已绑定，可以试登') }
+  } else if (outcome === 'local_failed') {
+    alert.value = { type: 'error', title: tr('企业单点登录失败'), description: tr('试登时请选择已绑定的企业身份，并确认身份提供方返回用户名和已验证邮箱。') }
   }
 })
 </script>
@@ -245,7 +263,6 @@ onMounted(async () => {
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">{{ tr('本地校验') }}</button>
           <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">{{ tr('连接校验') }}</button>
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="startTrial">{{ tr('发起试登') }}</button>
           <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">{{ tr('修订历史') }}</button>
         </div>
         <div v-if="revisions" class="overflow-x-auto">
@@ -273,7 +290,13 @@ onMounted(async () => {
 
       <div class="card gap-4 border border-base-300 bg-base-100 p-5">
         <h2 class="text-lg font-semibold">{{ tr('登录入口') }}</h2>
-        <p v-if="!status.trial_passed && !status.active_revision" class="text-sm opacity-70">{{ tr('当前草稿通过试登后可启用企业单点登录。') }}</p>
+        <p class="text-sm opacity-70">{{ tr('先校验身份提供方连接，再绑定试点账户。用已绑定的企业身份完成试登后即可启用。') }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== false" @click="startPilot('bind')">{{ tr('绑定试点身份') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== true" @click="startPilot('trial')">{{ tr('发起试登') }}</button>
+          <span v-if="status.trial_passed" class="text-sm text-success">{{ tr('当前草稿已通过试登') }}</span>
+          <span v-else-if="pilotBound === true" class="text-sm opacity-70">{{ tr('试点身份已绑定，可以试登') }}</span>
+        </div>
         <fieldset class="grid gap-4 sm:grid-cols-2" :disabled="!!action">
           <label class="block">
             <span class="mb-2 block text-sm">{{ tr('变更原因') }}</span>
@@ -286,6 +309,7 @@ onMounted(async () => {
         </fieldset>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-neutral btn-sm" :disabled="!!action || dirty || !status.trial_passed || !transitionReason" @click="transition('activate', '启用当前已通过试登的 SSO 草稿？')">{{ tr('启用 SSO') }}</button>
+          <button v-if="status.active_revision && rollbackRevision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="startPilot('trial', rollbackRevision)">{{ tr('试登回滚修订') }}</button>
           <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !transitionReason || !rollbackRevision" @click="transition('rollback', '回滚到输入的 SSO 修订？')">{{ tr('回滚') }}</button>
           <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !transitionReason" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
         </div>

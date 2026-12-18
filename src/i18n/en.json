@@ -1,4 +1,11 @@
 {
+  "绑定试点身份失败": "Could not link the pilot identity",
+  "试点身份已绑定，可以试登": "Pilot identity linked. You can now run a trial sign-in",
+  "试登时请选择已绑定的企业身份，并确认身份提供方返回用户名和已验证邮箱。": "Use the linked enterprise identity for the trial. The identity provider must return a username and verified email.",
+  "先校验身份提供方连接，再绑定试点账户。用已绑定的企业身份完成试登后即可启用。": "Check the identity provider connection, link a pilot account, and complete a trial sign-in with that identity before enabling SSO.",
+  "绑定试点身份": "Link pilot identity",
+  "当前草稿已通过试登": "This draft passed the trial sign-in",
+  "试登回滚修订": "Test rollback revision",
   "企业身份状态加载失败": "Could not load SSO binding status",
   "绑定企业身份": "Link enterprise identity",
   "此注册邀请无效、已过期或与登录邮箱不匹配": "This invitation is invalid, has expired, or does not match your sign-in email",
