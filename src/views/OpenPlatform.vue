@@ -10,6 +10,7 @@ import { formatDateTime } from '../i18n/time.js'
 import OpenApiPolicyEditor from '../components/OpenApiPolicyEditor.vue'
 import OpenApiOAuthBindings from '../components/OpenApiOAuthBindings.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
+import AccessVerification from '../components/AccessVerification.vue'
 import { apiError, applicationStatus, cloneDocument, curlExample, endpointPath, isMutation, redactInvocationResult, samplePayload } from '../utils/openApi'
 
 const formFieldId = useId()
@@ -20,15 +21,15 @@ const selected = ref(null), details = ref(null), appTab = ref('overview'), appFi
 const settings = ref({ document: { enabled: false, retention_days: 30, audit_retention_days: 180, webhook_allowed_hosts: [] }, revision: 1 })
 const allowedHostsText = ref(''), roles = ref([]), roleForm = ref({ user_id: '', role: 'auditor' })
 const policyDraft = ref(null), metadataDraft = ref({ name: '', purpose: '' }), approval = ref(null), approvalPolicy = ref(null), approvalNote = ref('')
-const createDialog = ref(null), keyDialog = ref(null), secretDialog = ref(null), verificationDialog = ref(null), approvalDialog = ref(null), webhookDialog = ref(null), confirmDialog = ref(null)
+const createDialog = ref(null), keyDialog = ref(null), secretDialog = ref(null), verificationRef = ref(null), approvalDialog = ref(null), webhookDialog = ref(null), confirmDialog = ref(null)
 const createForm = ref({ name: '', purpose: '', kind: 'personal', environment: 'production', owner_user_id: '', policy: {} })
 const keyForm = ref({ name: '', expires_days: 90, ip_allowlist: '', scopes: [], overlap_hours: 0, rotate: null })
-const secret = ref(''), secretTitle = ref(''), verification = ref({ password: '', totp: '' }), subscriptions = ref([])
+const secret = ref(''), secretTitle = ref(''), subscriptions = ref([])
 const webhookForm = ref({ url: '', event_types: [], enabled: true }), applicationJobs = ref([])
 const endpointIndex = ref(0), credentialId = ref(''), payloadText = ref('{}'), parameterValues = ref({}), invocationResult = ref(''), invocationBusy = ref(false)
 const documentText = ref(''), documentKind = ref('integration'), approvalReason = ref(''), clock = ref(Date.now())
 const policyDatesValid = ref(true), createDatesValid = ref(true), approvalDatesValid = ref(true)
-let pendingAction = null, timer = null, applicationSequence = 0, subscriptionSequence = 0, sectionSequence = 0, browsingHistory = false
+let timer = null, applicationSequence = 0, subscriptionSequence = 0, sectionSequence = 0, browsingHistory = false
 
 const section = computed(() => route.path === '/developer/open-api' ? 'apps' : route.path.split('/')[2] || 'overview')
 const isAdmin = computed(() => role.value === 'admin'), isAuditor = computed(() => role.value === 'auditor')
@@ -62,22 +63,22 @@ async function api(method, path, payload, config = {}) { const response = await 
 async function act(action, success = '') {
   if (acting.value) return
   acting.value = true; message.value = null
-  try { await action(); if (success) notify('success', success) }
-  catch (error) {
+  try {
+    try {
+      await action()
+    } catch (error) {
+      if (apiError(error).code !== 'step_up_required') throw error
+      if (!await verificationRef.value?.verify('console')) return
+      await action()
+    }
+    if (success) notify('success', success)
+  } catch (error) {
     const info = apiError(error)
-    if (info.code === 'step_up_required') { pendingAction = () => act(action, success); verification.value = { password: '', totp: '' }; verificationDialog.value?.showModal() }
-    else notify('error', info.message, info.requestId)
-  } finally { acting.value = false }
+    notify('error', info.message, info.requestId)
+  } finally {
+    acting.value = false
+  }
 }
-async function verify() {
-  await act(async () => {
-    await api('POST', 'step-up', verification.value)
-    verification.value = { password: '', totp: '' }; verificationDialog.value?.close()
-    const action = pendingAction; pendingAction = null
-    if (action) window.setTimeout(action, 0)
-  })
-}
-function cancelVerification() { verification.value = { password: '', totp: '' }; pendingAction = null }
 async function loadApplications() { applications.value = (await api('GET', 'apps'))?.items || [] }
 async function loadApp(id, refreshDraft = true) {
   if (!id) return
@@ -258,7 +259,7 @@ onMounted(async () => {
   catch (error) { const info = apiError(error); notify('error', info.message, info.requestId) }
   timer = window.setInterval(() => { clock.value = Date.now() }, 30000)
 })
-onBeforeUnmount(() => { ++sectionSequence; ++applicationSequence; ++subscriptionSequence; if (timer) window.clearInterval(timer); clearSecret(); cancelVerification() })
+onBeforeUnmount(() => { ++sectionSequence; ++applicationSequence; ++subscriptionSequence; if (timer) window.clearInterval(timer); clearSecret() })
 useResourceEvents(() => initialized.value && ['overview', 'jobs', 'deliveries'].includes(section.value)
   ? `/api/open-platform/${section.value}/events` : null,
   () => { if (!browsingHistory) return loadSection() }, { busy: () => loading.value || acting.value })
@@ -324,7 +325,7 @@ useResourceEvents(() => initialized.value && ['overview', 'jobs', 'deliveries'].
     <dialog ref="createDialog" class="modal"><form class="modal-box max-w-5xl space-y-4" @submit.prevent="createApplication"><h2 class="text-xl font-semibold">{{ tr("申请应用") }}</h2><div class="grid gap-3 sm:grid-cols-2"><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-10`">{{ tr("应用名称") }}</label></legend><input :id="`${formFieldId}-10`" v-model="createForm.name" required maxlength="100" class="input input-bordered w-full" /></fieldset><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-11`">{{ tr("用途") }}</label></legend><input :id="`${formFieldId}-11`" v-model="createForm.purpose" required maxlength="2000" class="input input-bordered w-full" /></fieldset><fieldset v-if="isAdmin" class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-12`">{{ tr("应用类型") }}</label></legend><select :id="`${formFieldId}-12`" v-model="createForm.kind" class="select select-bordered w-full"><option value="personal">{{ tr("个人工具") }}</option><option value="partner">{{ tr("合作方系统") }}</option></select></fieldset><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-13`">{{ tr("环境") }}</label></legend><select :id="`${formFieldId}-13`" v-model="createForm.environment" class="select select-bordered w-full"><option value="production">{{ tr("生产") }}</option><option value="sandbox">{{ tr("沙箱（禁止真实扫描）") }}</option></select></fieldset><fieldset v-if="isAdmin" class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-14`">{{ tr("责任用户 ID（留空为本人）") }}</label></legend><input :id="`${formFieldId}-14`" v-model="createForm.owner_user_id" type="number" min="1" class="input input-bordered w-full" /></fieldset></div><OpenApiPolicyEditor v-model="createForm.policy" :catalog="catalog" @validity-change="createDatesValid = $event" /><div class="modal-action"><button type="button" class="btn btn-sm" @click="createDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="acting || !createDatesValid">{{ tr("提交申请") }}</button></div></form><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
     <dialog ref="keyDialog" class="modal"><form class="modal-box max-w-2xl space-y-4" @submit.prevent="issueKey"><h2 class="text-xl font-semibold">{{ keyForm.rotate ? tr("轮换凭据") : tr("创建凭据") }}</h2><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-15`">{{ tr("名称") }}</label></legend><input :id="`${formFieldId}-15`" v-model="keyForm.name" class="input input-bordered w-full" required maxlength="100" /></fieldset><div class="grid gap-3 sm:grid-cols-2"><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-16`">{{ tr("有效天数") }}</label></legend><input :id="`${formFieldId}-16`" v-model.number="keyForm.expires_days" type="number" min="1" max="365" required class="input input-bordered w-full" /></fieldset><fieldset v-if="keyForm.rotate" class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-17`">{{ tr("旧凭据重叠小时数") }}</label></legend><input :id="`${formFieldId}-17`" v-model.number="keyForm.overlap_hours" type="number" min="0" max="24" class="input input-bordered w-full" /></fieldset></div><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label for="openplatform-keyform-ip-allowlist">{{ tr("来源 CIDR") }}</label></legend><textarea id="openplatform-keyform-ip-allowlist" v-model="keyForm.ip_allowlist" class="textarea textarea-bordered w-full" rows="3" /></fieldset><div class="grid gap-2 sm:grid-cols-2"><label v-for="scope in details?.application?.policy?.scopes || []" :key="scope" class="flex items-center gap-2 text-xs"><input v-model="keyForm.scopes" :value="scope" type="checkbox" class="checkbox checkbox-sm" />{{ scope }}</label></div><div class="modal-action"><button type="button" class="btn btn-sm" @click="keyDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="acting">{{ tr("生成凭据") }}</button></div></form><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
     <dialog ref="secretDialog" class="modal" @close="clearSecret"><div class="modal-box max-w-2xl"><h2 class="text-xl font-semibold">{{ secretTitle }}</h2><p class="my-4 text-sm">{{ tr("请保存到调用方的密钥管理系统。关闭后无法再次查看。") }}</p><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label for="openplatform-secret">{{ tr("一次性密钥") }}</label></legend><textarea id="openplatform-secret" :value="secret" readonly class="textarea textarea-bordered w-full break-all font-mono text-xs" rows="4" :aria-label="tr(&quot;一次性密钥&quot;)" /></fieldset><div class="modal-action"><button class="btn btn-sm" @click="copy(secret)">{{ tr("复制") }}</button><button class="btn btn-neutral btn-sm" @click="secretDialog.close()">{{ tr("已保存，关闭") }}</button></div></div></dialog>
-    <dialog ref="verificationDialog" class="modal" @close="cancelVerification"><form class="modal-box space-y-4" @submit.prevent="verify"><h2 class="text-xl font-semibold">{{ tr("验证身份") }}</h2><p class="text-sm opacity-60">{{ tr("凭据和授权变更需要重新验证。验证有效期为 5 分钟。") }}</p><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-18`">{{ tr("当前密码") }}</label></legend><input :id="`${formFieldId}-18`" v-model="verification.password" type="password" autocomplete="current-password" required class="input input-bordered w-full" /></fieldset><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-19`">{{ tr("2FA 验证码（已启用时必填）") }}</label></legend><input :id="`${formFieldId}-19`" v-model="verification.totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="input input-bordered w-full" /></fieldset><div class="modal-action"><button type="button" class="btn btn-sm" @click="verificationDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="acting">{{ tr("验证并继续") }}</button></div></form></dialog>
+    <AccessVerification ref="verificationRef" />
     <dialog ref="approvalDialog" class="modal" @close="clearApprovalDraft"><div class="modal-box max-w-5xl space-y-4"><h2 class="text-xl font-semibold">{{ approval?.name }} {{ tr("· 申请详情") }}</h2><p class="text-sm">{{ approval?.reason }}</p><OpenApiPolicyEditor v-if="approvalPolicy" v-model="approvalPolicy" :catalog="catalog" :disabled="!isAdmin || approval?.status !== 'pending'" @validity-change="approvalDatesValid = $event" /><fieldset v-if="isAdmin && approval?.status === 'pending'" class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label for="openplatform-approvalnote">{{ tr("审批意见") }}</label></legend><textarea id="openplatform-approvalnote" v-model="approvalNote" class="textarea textarea-bordered w-full" maxlength="2000" /></fieldset><div class="modal-action"><button class="btn btn-sm" @click="approvalDialog.close()">{{ tr("关闭") }}</button><template v-if="isAdmin && approval?.status === 'pending'"><button class="btn btn-sm btn-outline btn-error" :disabled="acting" @click="submitReview(false)">{{ tr("驳回") }}</button><button class="btn btn-neutral btn-sm" :disabled="acting || !approvalDatesValid" @click="submitReview(true)">{{ tr("批准并发布授权") }}</button></template></div></div><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
     <dialog ref="webhookDialog" class="modal"><form class="modal-box space-y-4" @submit.prevent="createWebhook"><h2 class="text-xl font-semibold">{{ webhookForm.id ? tr("编辑事件订阅") : tr("创建事件订阅") }}</h2><fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-20`">{{ tr("回调 HTTPS 地址") }}</label></legend><input :id="`${formFieldId}-20`" v-model="webhookForm.url" type="url" required class="input input-bordered w-full" placeholder="https://hooks.example.com/network-events" /></fieldset><div class="grid gap-2"><label v-for="kind in catalog.event_types || []" :key="kind" class="flex items-center gap-2 text-sm"><input v-model="webhookForm.event_types" :value="kind" type="checkbox" class="checkbox checkbox-sm" />{{ kind }}</label></div><label class="flex items-center gap-2 text-sm"><input v-model="webhookForm.enabled" type="checkbox" class="toggle toggle-sm" />{{ tr("启用投递") }}</label><div class="modal-action"><button type="button" class="btn btn-sm" @click="webhookDialog.close()">{{ tr("取消") }}</button><button class="btn btn-neutral btn-sm" :disabled="acting">{{ webhookForm.id ? tr("保存订阅") : tr("创建订阅") }}</button></div></form><form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form></dialog>
   </main>

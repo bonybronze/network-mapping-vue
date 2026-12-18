@@ -1,4 +1,6 @@
 {
+  "使用2FA": "Use 2FA",
+  "使用密码": "Use password",
   "实验性": "Experimental",
   "粘贴内容过长，请分批添加。": "Pasted text is too long. Add it in smaller batches.",
   "变化明细加载失败，请重试。": "Failed to load change details. Please try again.",
