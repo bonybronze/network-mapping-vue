@@ -4,6 +4,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { computed, reactive, ref, watch } from 'vue'
 import { parse } from 'vue/compiler-sfc'
+import { asnValues, canonicalAsn } from '../utils/asnGroups.js'
 
 const { descriptor } = parse(readFileSync(new URL('./GroupValueInput.vue', import.meta.url), 'utf8'))
 const source = descriptor.scriptSetup.content.replace(/^import .*$/gm, '')
@@ -12,7 +13,7 @@ function picker(options, result) {
   const props = reactive({ modelValue: '', users: [], ...options })
   const pending = ref(0)
   const context = {
-    computed, ref, watch, AbortController, onBeforeUnmount() {},
+    computed, ref, watch, AbortController, asnValues, canonicalAsn, onBeforeUnmount() {},
     defineModel: () => ref(options.draft ?? ''),
     defineProps: () => props,
     defineEmits: () => (event, value) => {
@@ -61,4 +62,12 @@ test('port ranges keep comma serialization and merge duplicates', async () => {
   const input = picker({ kind: 'port', modelValue: '80,443' }, { values: ['443', '8000-8100'] })
   await input.choose({ id: 'group' })
   assert.equal(input.props.modelValue, '80,443,8000-8100')
+})
+
+test('ASN groups add numeric members and retain readable, deduplicated tags', async () => {
+  const input = picker({ kind: 'asn', modelValue: 'AS64512，64513' }, { values: [64513, 4294967295] })
+  await input.choose({ id: 'group' })
+  assert.equal(input.props.modelValue, '64512\n64513\n4294967295')
+  assert.equal(input.tags.value.at(-1).label, 'AS4294967295')
+  assert.equal(input.pending.value, 0)
 })

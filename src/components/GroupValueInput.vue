@@ -4,6 +4,7 @@ import TagSearchInput from './TagSearchInput.vue'
 import GroupOptionSummary from './GroupOptionSummary.vue'
 import http from '../utils/http'
 import { tr } from '../i18n/index.js'
+import { asnValues, canonicalAsn } from '../utils/asnGroups'
 import { groupData, groupError, groupKindLabel, GROUP_SEARCH_DEBOUNCE_MS, GROUP_OPTION_PREVIEW_LIMIT } from '../utils/configGroups'
 
 const props = defineProps({
@@ -29,6 +30,7 @@ if (pending.value) emit('pending', 1)
 watch(pending, active => emit('pending', active ? 1 : -1), { flush: 'sync' })
 const placeholder = computed(() => people.value ? tr('搜索用户或用户组') : tr('回车添加内容或搜索{0}', [groupKindLabel(props.kind)]))
 function split(text) {
+  if (props.kind === 'asn') return asnValues(text.replaceAll('，', ','))
   return text.split(/[,\n]+/).map(value => value.trim()).filter(Boolean)
 }
 const values = computed(() => [...new Set(people.value ? props.modelValue : split(props.modelValue))])
@@ -39,7 +41,11 @@ const tagStart = ref(0)
 watch(values, items => {
   if (tagStart.value >= items.length) tagStart.value = Math.floor(Math.max(0, items.length - 1) / tagLimit) * tagLimit
 })
-const tags = computed(() => values.value.slice(tagStart.value, tagStart.value + tagLimit).map(value => ({ value, label: people.value ? eligible.value.get(value) || '#' + value : value })))
+const tags = computed(() => values.value.slice(tagStart.value, tagStart.value + tagLimit).map(value => ({
+  value,
+  label: people.value ? eligible.value.get(value) || '#' + value
+    : props.kind === 'asn' && canonicalAsn(value) ? `AS${value}` : value,
+})))
 const matches = computed(() => {
   const selected = new Set(values.value)
   const keyword = query.value.toLowerCase()
@@ -123,11 +129,15 @@ async function choose(group) {
       if (!ids.length) throw new Error(tr('组内没有可用收件人'))
       add(ids)
     } else {
-      if (!Array.isArray(data.values) || !data.values.every(value => typeof value === 'string')) throw new Error(tr('组服务响应无效'))
-      if (props.family && data.values.some(value => value.includes(':') !== (props.family === 'ipv6'))) {
+      const isAsn = props.kind === 'asn'
+      if (!Array.isArray(data.values) || !data.values.every(value => isAsn
+        ? typeof value === 'number' && canonicalAsn(value)
+        : typeof value === 'string')) throw new Error(tr('组服务响应无效'))
+      const entries = isAsn ? data.values.map(String) : data.values
+      if (props.family && entries.some(value => value.includes(':') !== (props.family === 'ipv6'))) {
         throw new Error(tr('请选择仅包含 {0} 地址的组', [props.family.toUpperCase()]))
       }
-      add(data.values)
+      add(entries)
     }
   } catch (e) {
     if (!request.signal.aborted) error.value = groupError(e)

@@ -32,6 +32,7 @@ export function generationPayload(form) {
   document.excluded_cidrs = form.excludedText.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
   document.asns = parseAsns(form.asnsText)
   document.excluded_asns = parseAsns(form.excludedAsnsText)
+  document.ports = document.ports.replace(/\s*-\s*/g, '-').split(/[,\n]+/).map(s => s.trim()).filter(Boolean).join(',')
   for (const key of ['locations', 'excluded_locations']) {
     document[key] = document[key].map(location => ({
       country: String(location.country || '').trim().toUpperCase(),
@@ -41,6 +42,7 @@ export function generationPayload(form) {
     if (document[key].some(l => !/^[A-Z]{2}$/.test(l.country) || (l.region && !/^[A-Z0-9-]{1,8}$/.test(l.region)) || (l.city_id != null && (!Number.isInteger(l.city_id) || l.city_id < 1 || l.city_id > 4294967295)))) throw new Error(tr('请填写两位国家代码、有效行政区代码和城市 GeoNames ID。'))
   }
   if (!document.cidrs.length && !document.asns.length) throw new Error(tr('目标网段和包含 ASN 至少填写一项。'))
+  if (!document.ports) throw new Error(tr('请检查并手动填写目标端口。'))
   if (!form.name.trim()) throw new Error(tr('请填写策略名称。'))
   return { name: form.name.trim(), document, expected_revision: form.revision }
 }

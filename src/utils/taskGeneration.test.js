@@ -36,6 +36,15 @@ test('unlimited default budgets serialize as zero and explicit budgets are prese
   assert.equal(limited.daily_address_limit, 512)
 })
 
+test('port tags and bulk input serialize as a required port expression', () => {
+  const form = generationForm()
+  form.name = 'Inventory'; form.asnsText = 'AS64512'
+  form.document.ports = '80, 443\n8000 - 8100'
+  assert.equal(generationPayload(form).document.ports, '80,443,8000-8100')
+  form.document.ports = ' \n '
+  assert.throws(() => generationPayload(form), { message: tr('请检查并手动填写目标端口。') })
+})
+
 test('editing preserves structured location relationships and revision without mutating saved policy', () => {
   const source = { id: 'p', revision: 3, name: 'Inventory', document: { ...generationDefaults, cidrs: ['192.0.2.0/24'], locations: [{ country: 'CN', region: '31', city_id: null }] } }
   const form = reactive(generationForm(reactive(source)))

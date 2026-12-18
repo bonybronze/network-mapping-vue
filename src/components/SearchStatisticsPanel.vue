@@ -17,15 +17,23 @@ const groups = computed(() => ({
   port: tr('端口'),
   protocol: tr('传输协议'),
   country: tr('国家／地区'),
+  asn: 'ASN/ISP',
   tech: tr('技术栈'),
 }))
 const data = computed(() => props.result?.data)
+function bucketLabel({ key, isp }) {
+  if (props.group === 'country') return key.toUpperCase()
+  if (props.group !== 'asn') return key
+  const number = /^(?:as)?(\d+)$/i.exec(key)?.[1]
+  const label = number ? `AS${number}` : key
+  return isp ? `${label} · ${isp}` : label
+}
 const rows = computed(() => {
   if (!data.value) return []
-  const buckets = data.value.buckets.map(({ key, count }) => ({
-    key,
-    label: props.group === 'country' ? key.toUpperCase() : key,
-    count,
+  const buckets = data.value.buckets.map(bucket => ({
+    key: bucket.key,
+    label: bucketLabel(bucket),
+    count: bucket.count,
   }))
   if (data.value.missing_count > 0) {
     buckets.push({ key: null, label: tr('未知'), count: data.value.missing_count })
