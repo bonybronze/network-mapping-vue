@@ -1,4 +1,9 @@
 {
+  "邮件验证码": "Email verification code",
+  "使用邮件验证码": "Use email code",
+  "{0} 秒后可重发": "Resend in {0}s",
+  "发送验证码": "Send code",
+  "验证码已发送到你的账户邮箱。": "A code has been sent to your account email.",
   "使用2FA": "Use 2FA",
   "使用密码": "Use password",
   "实验性": "Experimental",
