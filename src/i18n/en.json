@@ -1,4 +1,13 @@
 {
+  "此注册邀请无效、已过期或与登录邮箱不匹配": "This invitation is invalid, has expired, or does not match your sign-in email",
+  "企业身份必须提供用户名和已验证邮箱": "Your identity provider must supply a username and verified email",
+  "企业身份无法自动创建账户，请先绑定已有账户或联系管理员": "Could not create an account. Link your existing account or contact your administrator",
+  "接受邀请并使用企业身份登录": "Accept invitation and sign in with SSO",
+  "创建注册邀请失败": "Could not create registration invitation",
+  "邀请新用户注册": "Invite a new user",
+  "受邀邮箱": "Invited email",
+  "生成注册邀请链接": "Create invitation link",
+  "邀请链接有效期为 15 分钟，只能使用一次。": "This single-use invitation link expires in 15 minutes.",
   "SSO 注册模式": "SSO registration mode",
   "邀请注册": "Invitation only",
   "自动注册": "Automatic registration",

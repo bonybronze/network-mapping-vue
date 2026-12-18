@@ -15,6 +15,7 @@ const username = ref('')
 const password = ref('')
 const oidc = ref(null)
 const oidcRedirect = ref('')
+const registrationInvitation = ref('')
 const { resolvedTheme } = useTheme()
 const verificationConfig = ref(null)
 const verificationLoading = ref(true)
@@ -64,11 +65,19 @@ function openLoginError(message = tr("登录失败"), description = '') {
 const usernameInputRef = ref(null)
 
 onMounted(() => {
-  const outcome = new URLSearchParams(window.location.search).get('oidc')
+  const params = new URLSearchParams(window.location.search)
+  const outcome = params.get('oidc')
+  registrationInvitation.value = params.get('oidc_registration') || ''
   if (outcome === 'complete') completeOidc()
   else {
     clearSessionToken()
-    if (outcome === 'failed') openLoginError(tr('企业单点登录失败'), tr('请重试或联系管理员。'))
+    const failures = {
+      failed: '请重试或联系管理员。',
+      invitation_invalid: '此注册邀请无效、已过期或与登录邮箱不匹配',
+      profile_required: '企业身份必须提供用户名和已验证邮箱',
+      account_conflict: '企业身份无法自动创建账户，请先绑定已有账户或联系管理员',
+    }
+    if (Object.hasOwn(failures, outcome)) openLoginError(tr('企业单点登录失败'), tr(failures[outcome]))
   }
   loadVerificationConfig()
   http.get('/api/auth/oidc/status', { timeout: 5000 }).then(response => {
@@ -96,6 +105,7 @@ function startOidc() {
   const target = safeReturnPath(new URLSearchParams(window.location.search).get('redirect'))
   const url = new URL(apiUrl('/api/auth/oidc/start'))
   if (target) url.searchParams.set('redirect', target)
+  if (registrationInvitation.value) url.searchParams.set('invitation', registrationInvitation.value)
   window.location.assign(url.href)
 }
 
@@ -303,7 +313,7 @@ function backToLogin() {
                 {{ isLoggingIn ? tr("登录中...") : tr("登录") }}
               </button>
               <button v-if="oidc?.enabled" type="button" class="btn btn-outline w-full" @click="startOidc">
-                {{ oidc.display_name || tr('企业单点登录') }}
+                {{ registrationInvitation ? tr('接受邀请并使用企业身份登录') : oidc.display_name || tr('企业单点登录') }}
               </button>
             </div>
           </div>

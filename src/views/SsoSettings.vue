@@ -26,6 +26,8 @@ const rollbackRevision = ref('')
 const action = ref('')
 const conflict = ref(false)
 const alert = ref(null)
+const invitedEmail = ref('')
+const registrationLink = ref('')
 const fields = [
   { key: 'display_name', label: '登录入口名称', limit: 100, type: 'text' },
   { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
@@ -57,6 +59,7 @@ function apply(data) {
   secret.value = ''
   secretReason.value = ''
   revisions.value = null
+  registrationLink.value = ''
 }
 
 function failure(error, title) {
@@ -142,6 +145,27 @@ async function startTrial() {
     if (response) window.location.assign(response.data.data.link)
   } catch (error) {
     failure(error, '创建试登失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function createRegistrationInvitation() {
+  if (action.value || !status.value?.active_revision || !invitedEmail.value) return
+  action.value = 'invite'
+  registrationLink.value = ''
+  alert.value = null
+  try {
+    const response = await withAccountVerification(
+      () => http.post(endpoint + '/registration-invitations', {
+        email: invitedEmail.value,
+        active_revision: status.value.active_revision,
+      }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (response) registrationLink.value = response.data.data.link
+  } catch (error) {
+    failure(error, '创建注册邀请失败')
   } finally {
     action.value = ''
   }
@@ -266,6 +290,19 @@ onMounted(async () => {
           <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !transitionReason" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
         </div>
       </div>
+
+      <form v-if="status.active_revision" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="createRegistrationInvitation">
+        <h2 class="text-lg font-semibold">{{ tr('邀请新用户注册') }}</h2>
+        <label class="block max-w-lg">
+          <span class="mb-2 block text-sm">{{ tr('受邀邮箱') }}</span>
+          <input v-model.trim="invitedEmail" class="input input-bordered w-full" type="email" maxlength="320" required :disabled="!!action" />
+        </label>
+        <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
+        <label v-if="registrationLink" class="block">
+          <span class="mb-2 block text-sm">{{ tr('邀请链接有效期为 15 分钟，只能使用一次。') }}</span>
+          <input :value="registrationLink" class="input input-bordered w-full" readonly @focus="$event.target.select()" />
+        </label>
+      </form>
 
       <form ref="draftForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save()">
         <h2 class="text-lg font-semibold">{{ tr('SSO 草稿') }}</h2>
