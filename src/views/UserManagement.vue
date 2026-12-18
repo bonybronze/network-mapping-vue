@@ -8,9 +8,62 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IpGroupInput from '@/components/IpGroupInput.vue'
 import UserAccessDialog from '@/components/UserAccessDialog.vue'
+import AccessVerification from '@/components/AccessVerification.vue'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import http from '@/utils/http'
 
 const confirmDialog = ref(null)
+const oidcDialog = ref(null)
+const oidcProof = ref(null)
+const oidcTarget = ref(null)
+const oidcBindings = ref([])
+const oidcRevision = ref(null)
+const oidcLink = ref('')
+const oidcBusy = ref(false)
+const oidcError = ref('')
+
+function oidcEndpoint(user) {
+  return `/api/admin/users/${user.id}/oidc-binding`
+}
+
+async function openOidc(user) {
+  oidcTarget.value = user
+  oidcBindings.value = []
+  oidcLink.value = ''
+  oidcError.value = ''
+  oidcBusy.value = true
+  oidcDialog.value.showModal()
+  try {
+    const [binding, config] = await Promise.all([http.get(oidcEndpoint(user)), http.get('/api/config/sso')])
+    oidcBindings.value = binding.data.data.bindings
+    oidcRevision.value = config.data.data.active_revision ?? config.data.data.revision
+  } catch (error) {
+    oidcError.value = error.response?.data?.message || tr('配置读取失败')
+  } finally {
+    oidcBusy.value = false
+  }
+}
+
+async function editOidc(revoke = false) {
+  if (oidcBusy.value || !oidcTarget.value) return
+  oidcBusy.value = true
+  oidcError.value = ''
+  const url = oidcEndpoint(oidcTarget.value)
+  try {
+    const response = await withAccountVerification(
+      () => revoke ? http.delete(url) : http.post(url, { revision: oidcRevision.value }),
+      purpose => oidcProof.value.verify(purpose), 'sso_configuration',
+    )
+    if (response && revoke) {
+      oidcBindings.value = []
+      oidcLink.value = ''
+    } else if (response) oidcLink.value = response.data.data.link
+  } catch (error) {
+    oidcError.value = error.response?.data?.message || tr('用户操作失败')
+  } finally {
+    oidcBusy.value = false
+  }
+}
 const alerts = ref([])
 const users = ref([])
 const stats = ref({ total: 0, active: 0, disabled: 0, locked: 0, activeSessions: 0 })
@@ -377,6 +430,7 @@ onMounted(() => loadUsers({ page: 1 }))
                 <div class="flex flex-wrap justify-end gap-1">
                   <button class="btn btn-ghost btn-xs" @click="openLoginDialog(managedUser)">{{ tr("登录记录") }}</button>
                   <template v-if="managedUser.status !== 'deleted'">
+                    <button v-if="managedUser.status === 'active'" class="btn btn-ghost btn-xs" @click="openOidc(managedUser)">{{ tr('企业身份') }}</button>
                     <button v-if="managedUser.role !== 1" class="btn btn-ghost btn-xs" @click="accessDialog.open(managedUser)">{{ tr('编辑权限') }}</button>
                     <button class="btn btn-ghost btn-xs" @click="openAllowlistDialog(managedUser)"> {{ tr("白名单") }}<span v-if="managedUser.loginIpAllowlistCount" class="badge badge-xs">{{ managedUser.loginIpAllowlistCount }}</span>
                     </button>
@@ -402,6 +456,27 @@ onMounted(() => loadUsers({ page: 1 }))
   </div>
 
   <UserAccessDialog ref="accessDialog" @saved="onAccessSaved" />
+
+  <AccessVerification ref="oidcProof" />
+  <dialog ref="oidcDialog" class="modal" @cancel="oidcBusy && $event.preventDefault()">
+    <div v-if="oidcTarget" class="modal-box w-[calc(100vw-2rem)] max-w-md space-y-3">
+      <h3 class="text-lg font-semibold">{{ tr('企业身份') }} · {{ oidcTarget.username }}</h3>
+      <p v-if="oidcError" class="alert alert-error" role="alert">{{ oidcError }}</p>
+      <ul v-if="oidcBindings.length" class="list-disc break-all pl-5">
+        <li v-for="binding in oidcBindings" :key="binding.issuer">{{ binding.issuer }}</li>
+      </ul>
+      <p v-else-if="!oidcBusy">{{ tr('未绑定') }}</p>
+      <label v-if="oidcLink" class="block">
+        <span class="mb-1 block text-sm">{{ tr('一次性绑定链接') }}</span>
+        <input :value="oidcLink" class="input input-bordered w-full" readonly @focus="$event.target.select()" />
+      </label>
+      <div class="modal-action flex-wrap">
+        <button type="button" class="btn" :disabled="oidcBusy" @click="oidcDialog.close()">{{ tr('关闭') }}</button>
+        <button v-if="oidcBindings.length" type="button" class="btn btn-outline btn-error" :disabled="oidcBusy" @click="editOidc(true)">{{ tr('撤销企业身份') }}</button>
+        <button type="button" class="btn btn-neutral" :disabled="oidcBusy || !oidcRevision" @click="editOidc()">{{ tr('创建绑定邀请') }}</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog ref="loginDialog" class="modal" @close="loginTarget = null; loginRecords = []">
     <div v-if="loginTarget" class="modal-box w-[calc(100vw-2rem)] max-w-5xl">

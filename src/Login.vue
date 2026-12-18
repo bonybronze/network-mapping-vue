@@ -8,10 +8,13 @@ import HumanVerificationWidget from '@/components/HumanVerificationWidget.vue'
 import { useTheme } from '@/composables/useTheme'
 import { loginProof, parseHumanVerificationConfig, requiresHumanVerification } from './utils/humanVerification.js'
 import http, { clearSessionToken } from './utils/http'
-import { loginDestination } from './utils/loginRedirect.js'
+import { apiUrl } from './utils/frontendDeployment.js'
+import { loginDestination, safeReturnPath } from './utils/loginRedirect.js'
 
 const username = ref('')
 const password = ref('')
+const oidc = ref(null)
+const oidcRedirect = ref('')
 const { resolvedTheme } = useTheme()
 const verificationConfig = ref(null)
 const verificationLoading = ref(true)
@@ -61,12 +64,40 @@ function openLoginError(message = tr("登录失败"), description = '') {
 const usernameInputRef = ref(null)
 
 onMounted(() => {
-  clearSessionToken()
+  const outcome = new URLSearchParams(window.location.search).get('oidc')
+  if (outcome === 'complete') completeOidc()
+  else {
+    clearSessionToken()
+    if (outcome === 'failed') openLoginError(tr('企业单点登录失败'), tr('请重试或联系管理员。'))
+  }
   loadVerificationConfig()
+  http.get('/api/auth/oidc/status', { timeout: 5000 }).then(response => {
+    oidc.value = response.data?.data
+  }).catch(() => {})
   nextTick(() => {
     usernameInputRef.value?.focus()
   })
 })
+
+async function completeOidc() {
+  try {
+    const { data } = await http.get('/api/auth/session', { timeout: 10000 })
+    if (!data?.username) throw new Error('missing_username')
+    username.value = data.username
+    oidcRedirect.value = safeReturnPath(data.redirect)
+    if (data.totp_pending) isTotpRequired.value = true
+    else await finishLogin()
+  } catch {
+    openLoginError(tr('企业单点登录失败'), tr('请重试或联系管理员。'))
+  }
+}
+
+function startOidc() {
+  const target = safeReturnPath(new URLSearchParams(window.location.search).get('redirect'))
+  const url = new URL(apiUrl('/api/auth/oidc/start'))
+  if (target) url.searchParams.set('redirect', target)
+  window.location.assign(url.href)
+}
 
 function onCardEnter() {
   if (isTotpRequired.value) {
@@ -80,7 +111,10 @@ async function finishLogin() {
   const response = await http.get('/api/access')
   if (!response.data?.success || !response.data?.data) throw new Error('missing_access_policy')
   localStorage.setItem('username', username.value)
-  window.location.replace(loginDestination(response.data.data))
+  const destination = oidcRedirect.value
+    ? loginDestination(response.data.data, { search: '?redirect=' + encodeURIComponent(oidcRedirect.value), hash: '' })
+    : loginDestination(response.data.data)
+  window.location.replace(destination)
 }
 
 async function handleLogin() {
@@ -163,6 +197,7 @@ async function handleTotpVerify() {
 function backToLogin() {
   clearSessionToken()
   isTotpRequired.value = false
+  oidcRedirect.value = ''
   totpToken.value = ''
   closeLoginError()
 }
@@ -266,6 +301,9 @@ function backToLogin() {
                 @click="handleLogin"
               >
                 {{ isLoggingIn ? tr("登录中...") : tr("登录") }}
+              </button>
+              <button v-if="oidc?.enabled" type="button" class="btn btn-outline w-full" @click="startOidc">
+                {{ oidc.display_name || tr('企业单点登录') }}
               </button>
             </div>
           </div>

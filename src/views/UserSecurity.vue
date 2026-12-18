@@ -2,6 +2,7 @@
 import { tr } from '../i18n/index.js'
 
 import { computed, inject, onMounted, ref, useId } from 'vue'
+import { useRoute } from 'vue-router'
 import VueQrcode from 'vue-qrcode'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -14,6 +15,25 @@ import { withAccountVerification } from '@/utils/accountVerification.js'
 
 const verification = ref(null)
 const isAdmin = inject('isAdmin', ref(false))
+const route = useRoute()
+const oidcInvitation = computed(() => typeof route.query.oidc_invitation === 'string' ? route.query.oidc_invitation : '')
+const oidcBusy = ref(false)
+
+async function acceptOidcInvitation() {
+  if (oidcBusy.value || !oidcInvitation.value) return
+  oidcBusy.value = true
+  try {
+    const response = await withAccountVerification(
+      () => http.post('/api/user/security/oidc', { id: oidcInvitation.value }),
+      purpose => verification.value.verify(purpose), 'oidc_link',
+    )
+    if (response) window.location.assign(response.data.data.url)
+  } catch (error) {
+    pushAlert('error', tr('企业单点登录失败'), error.response?.data?.message)
+  } finally {
+    oidcBusy.value = false
+  }
+}
 
 const formFieldId = useId()
 const isLoading = ref(true)
@@ -351,6 +371,7 @@ async function confirmTwoFactorBinding() {
 onMounted(() => {
   fetchTotpStatus()
   fetchLoginAllowlist()
+  if (route.query.oidc === 'bound') pushAlert('success', tr('企业身份已绑定'))
 })
 </script>
 
@@ -373,6 +394,11 @@ onMounted(() => {
     <div class="mb-4">
       <h1 class="page-title">{{ tr("用户安全") }}</h1>
       <p class="mt-1 text-xs opacity-60">{{ tr("管理当前用户的登录保护、双因素认证和安全验证状态。") }}</p>
+    </div>
+
+    <div v-if="oidcInvitation" class="card bg-base-100 card-border border-base-300 mb-5 gap-3 p-4">
+      <h2 class="font-semibold">{{ tr('企业单点登录邀请') }}</h2>
+      <button class="btn btn-neutral btn-sm self-start" type="button" :disabled="oidcBusy" @click="acceptOidcInvitation">{{ tr('确认并前往身份提供方') }}</button>
     </div>
 
     <div class="card bg-base-100 card-border border-base-300 mb-5 p-4">

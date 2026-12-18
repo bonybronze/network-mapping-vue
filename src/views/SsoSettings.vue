@@ -7,6 +7,7 @@ import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
+import { withAccountVerification } from '@/utils/accountVerification.js'
 import http from '@/utils/http'
 
 const endpoint = '/api/config/sso'
@@ -20,6 +21,8 @@ const reason = ref('')
 const secret = ref('')
 const secretReason = ref('')
 const revisions = ref(null)
+const transitionReason = ref('')
+const rollbackRevision = ref('')
 const action = ref('')
 const conflict = ref(false)
 const alert = ref(null)
@@ -113,15 +116,58 @@ async function save(credential = false) {
   }
 }
 
-async function validate() {
+async function validate(probe = false) {
   if (action.value) return
   action.value = 'validate'
   alert.value = null
   try {
-    await http.post(endpoint + '/validate', { revision: status.value.revision }, { timeout: 10000 })
-    alert.value = { type: 'success', title: tr('草稿和密钥已通过本地校验') }
+    await http.post(endpoint + '/validate', { revision: status.value.revision, probe }, { timeout: 15000 })
+    alert.value = { type: 'success', title: tr(probe ? '身份提供方连接校验通过' : '草稿和密钥已通过本地校验') }
   } catch (error) {
     failure(error, '本地校验失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function startTrial() {
+  if (action.value || dirty.value) return
+  action.value = 'trial'
+  try {
+    const response = await withAccountVerification(
+      () => http.post(endpoint + '/test', { revision: status.value.revision }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (response) window.location.assign(response.data.data.link)
+  } catch (error) {
+    failure(error, '创建试登失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function transition(operation, label) {
+  const changeReason = transitionReason.value.trim()
+  if (action.value || !changeReason) return
+  if (!await confirmDialog.value.ask({ message: tr(label), confirmText: tr('确认') })) return
+  action.value = operation
+  try {
+    const response = await withAccountVerification(
+      () => http.post(endpoint + '/' + operation, {
+        expected_revision: status.value.revision,
+        revision: operation === 'rollback' ? rollbackRevision.value : status.value.revision,
+        change_reason: changeReason,
+      }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (response) {
+      apply(response.data.data)
+      transitionReason.value = ''
+      rollbackRevision.value = ''
+      alert.value = { type: 'success', title: tr('SSO 状态已更新') }
+    }
+  } catch (error) {
+    failure(error, '配置保存失败')
   } finally {
     action.value = ''
   }
@@ -144,7 +190,12 @@ async function toggleHistory() {
 }
 
 useUnsavedChanges(dirty, () => save(secretDirty.value), confirmDialog)
-onMounted(load)
+onMounted(async () => {
+  await load()
+  if (status.value?.trial_passed && new URLSearchParams(window.location.search).get('oidc') === 'trial_passed') {
+    alert.value = { type: 'success', title: tr('企业登录试登成功') }
+  }
+})
 </script>
 
 <template>
@@ -167,7 +218,9 @@ onMounted(load)
           <div><dt class="opacity-60">{{ tr('客户端密钥版本') }}</dt><dd>{{ status.draft.secret_version ?? tr('未配置') }}</dd></div>
         </dl>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate">{{ tr('本地校验') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">{{ tr('本地校验') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">{{ tr('连接校验') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="startTrial">{{ tr('发起试登') }}</button>
           <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">{{ tr('修订历史') }}</button>
         </div>
         <div v-if="revisions" class="overflow-x-auto">
@@ -190,6 +243,26 @@ onMounted(load)
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="card gap-4 border border-base-300 bg-base-100 p-5">
+        <h2 class="text-lg font-semibold">{{ tr('登录入口') }}</h2>
+        <p v-if="!status.trial_passed && !status.active_revision" class="text-sm opacity-70">{{ tr('当前草稿通过试登后可启用企业单点登录。') }}</p>
+        <fieldset class="grid gap-4 sm:grid-cols-2" :disabled="!!action">
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('变更原因') }}</span>
+            <input v-model.trim="transitionReason" class="input input-bordered w-full" maxlength="500" />
+          </label>
+          <label v-if="status.active_revision" class="block">
+            <span class="mb-2 block text-sm">{{ tr('回滚修订') }}</span>
+            <input v-model.number="rollbackRevision" class="input input-bordered w-full" type="number" min="1" />
+          </label>
+        </fieldset>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-neutral btn-sm" :disabled="!!action || dirty || !status.trial_passed || !transitionReason" @click="transition('activate', '启用当前已通过试登的 SSO 草稿？')">{{ tr('启用 SSO') }}</button>
+          <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !transitionReason || !rollbackRevision" @click="transition('rollback', '回滚到输入的 SSO 修订？')">{{ tr('回滚') }}</button>
+          <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !transitionReason" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
         </div>
       </div>
 

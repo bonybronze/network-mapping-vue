@@ -198,11 +198,14 @@ async function handleLogout() {
   if (logoutLoading.value) return
   logoutLoading.value = true
   try {
-    const response = await http.get('/logout', {
+    let response = await http.post('/api/auth/logout', null, {
       validateStatus: () => true,
     })
+    if (response.status === 404 || response.status === 405) {
+      response = await http.get('/logout', { validateStatus: () => true })
+    }
 
-    if (response.status !== 200 && response.status !== 401) {
+    if (![200, 204, 401].includes(response.status)) {
       throw new Error(`logout failed with status ${response.status}`)
     }
 
