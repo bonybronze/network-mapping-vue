@@ -6131,5 +6131,15 @@
   "至少保留一个已启用双因素验证的本地管理员": "Keep at least one local administrator with two-factor authentication",
   "草稿与部署批准的 SSO 地址不一致": "The draft URLs do not match the deployment-approved SSO URLs",
   "身份提供方未声明支持所选客户端认证方式": "The identity provider did not advertise the selected client authentication method",
-  "身份提供方验证失败": "Identity provider verification failed"
+  "身份提供方验证失败": "Identity provider verification failed",
+  "OAuth 客户端绑定": "OAuth client bindings",
+  "资源受众": "Resource audience",
+  "令牌端点": "Token endpoint",
+  "机器主体（sub）": "Machine subject (sub)",
+  "暂无 OAuth 绑定": "No OAuth bindings",
+  "OAuth 绑定申请已提交": "OAuth binding requested",
+  "撤销后，此 OAuth 客户端将失去应用授权。": "Revoking this OAuth binding removes the client’s access to the application.",
+  "OAuth 绑定已更新": "OAuth binding updated",
+  "批准": "Approve",
+  "有效期（天）": "Lifetime (days)"
 }
