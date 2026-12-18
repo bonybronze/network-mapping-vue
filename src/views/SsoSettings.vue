@@ -49,6 +49,7 @@ function apply(data) {
     redirect_uri: '',
     web_origin: '',
     session_ttl_seconds: 28800,
+    registration_mode: 'invitation',
   }
   saved = JSON.stringify(document.value)
   conflict.value = false
@@ -288,6 +289,13 @@ onMounted(async () => {
           <label class="block">
             <span class="mb-2 block text-sm">{{ tr('会话时长上限（秒）') }}</span>
             <input v-model.number="document.session_ttl_seconds" class="input input-bordered w-full" type="number" min="60" max="28800" required />
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('SSO 注册模式') }}</span>
+            <select v-model="document.registration_mode" class="select select-bordered w-full">
+              <option value="invitation">{{ tr('邀请注册') }}</option>
+              <option value="automatic">{{ tr('自动注册') }}</option>
+            </select>
           </label>
           <label class="block">
             <span class="mb-2 block text-sm">{{ tr('变更原因') }}</span>

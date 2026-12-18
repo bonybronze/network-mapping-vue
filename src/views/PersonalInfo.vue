@@ -64,6 +64,7 @@ function normalizeUserInfo(rawUserInfo) {
   return {
     username: rawUserInfo?.username || '',
     email: rawUserInfo?.email || '',
+    ssoOnly: Boolean(rawUserInfo?.sso_only),
     userType: ({ 1: tr("管理员"), 2: tr("普通用户"), 3: tr("只读用户"), 4: tr("审计用户") })[rawUserInfo?.role] || tr("未知"),
     createdAt: rawUserInfo?.create_time,
     updatedAt: '--',
@@ -74,6 +75,7 @@ function normalizeUserInfo(rawUserInfo) {
 }
 
 function loginMethodLabel(value) {
+  if (value === 'oidc' || value === 'oidc_totp') return tr('企业单点登录')
   return value === 'password_totp' ? tr("密码 + 2FA") : tr("密码")
 }
 
@@ -223,7 +225,8 @@ onMounted(() => {
 
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("邮箱") }}</label></legend>
-          <input :id="`${formFieldId}-2`" v-model="userInfo.email" type="email" class="input input-bordered w-full" />
+          <input :id="`${formFieldId}-2`" v-model="userInfo.email" type="email" class="input input-bordered w-full" :readonly="userInfo.ssoOnly" />
+          <p v-if="userInfo.ssoOnly" class="label">{{ tr('企业账户邮箱由身份提供方管理') }}</p>
         </fieldset>
 
         <div class="rounded-lg bg-base-200/60 p-3">

@@ -1,4 +1,9 @@
 {
+  "SSO 注册模式": "SSO registration mode",
+  "邀请注册": "Invitation only",
+  "自动注册": "Automatic registration",
+  "身份验证方式加载失败": "Could not load verification methods",
+  "企业账户邮箱由身份提供方管理": "Your identity provider manages this email address",
   "邮件验证码": "Email verification code",
   "使用邮件验证码": "Use email code",
   "{0} 秒后可重发": "Resend in {0}s",

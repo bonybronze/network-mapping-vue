@@ -50,6 +50,7 @@ const newPassword = ref('')
 const confirmPassword = ref('')
 const passwordSaving = ref(false)
 const passwordDialogRef = ref(null)
+const canChangePassword = ref(null)
 const allowlistLoading = ref(true)
 const allowlistSaving = ref(false)
 const allowlistText = ref('')
@@ -167,6 +168,15 @@ async function fetchTotpStatus() {
     pushAlert('error', tr("2FA 状态获取失败"), tr("请稍后刷新页面重试。"))
   } finally {
     isLoading.value = false
+  }
+}
+
+async function fetchPasswordAvailability() {
+  try {
+    const { data } = await http.get('/api/user/security/verification-methods')
+    canChangePassword.value = data.data.password
+  } catch (error) {
+    pushAlert('error', tr('身份验证方式加载失败'), error.response?.data?.message)
   }
 }
 
@@ -371,6 +381,7 @@ async function confirmTwoFactorBinding() {
 onMounted(() => {
   fetchTotpStatus()
   fetchLoginAllowlist()
+  fetchPasswordAvailability()
   if (route.query.oidc === 'bound') pushAlert('success', tr('企业身份已绑定'))
 })
 </script>
@@ -401,7 +412,7 @@ onMounted(() => {
       <button class="btn btn-neutral btn-sm self-start" type="button" :disabled="oidcBusy" @click="acceptOidcInvitation">{{ tr('确认并前往身份提供方') }}</button>
     </div>
 
-    <div class="card bg-base-100 card-border border-base-300 mb-5 p-4">
+    <div v-if="canChangePassword" class="card bg-base-100 card-border border-base-300 mb-5 p-4">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 class="font-semibold">{{ tr("修改密码") }}</h3>

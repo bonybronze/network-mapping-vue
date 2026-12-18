@@ -50,7 +50,8 @@ async function selectMethod(value) {
 
 async function loadMethods(resolve) {
   try {
-    const { data } = await http.get('/api/user/security/verification-methods')
+    const purpose = activePurpose === 'console' ? undefined : activePurpose
+    const { data } = await http.get('/api/user/security/verification-methods', { params: { purpose } })
     if (resolveVerification !== resolve) return
     methods.value = data.data
     loading.value = false
