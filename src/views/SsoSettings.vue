@@ -1,0 +1,243 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { tr, uiText } from '@/i18n'
+import { formatDateTime } from '@/i18n/time'
+import AccessVerification from '@/components/AccessVerification.vue'
+import AppAlert from '@/components/AppAlert.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import HelpTooltip from '@/components/HelpTooltip.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
+import http from '@/utils/http'
+
+const endpoint = '/api/config/sso'
+const verification = ref(null)
+const confirmDialog = ref(null)
+const draftForm = ref(null)
+const secretForm = ref(null)
+const status = ref(null)
+const document = ref(null)
+const reason = ref('')
+const secret = ref('')
+const secretReason = ref('')
+const revisions = ref(null)
+const action = ref('')
+const conflict = ref(false)
+const alert = ref(null)
+const fields = [
+  { key: 'display_name', label: '登录入口名称', limit: 100, type: 'text' },
+  { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
+  { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text' },
+  { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url' },
+  { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url' },
+]
+
+let saved = ''
+const draftDirty = computed(() => document.value !== null && (JSON.stringify(document.value) !== saved || !!reason.value))
+const secretDirty = computed(() => !!secret.value || !!secretReason.value)
+const dirty = computed(() => draftDirty.value || secretDirty.value)
+
+function apply(data) {
+  status.value = data
+  document.value = data.draft.document ?? {
+    display_name: '',
+    issuer: '',
+    client_id: '',
+    client_authentication: 'client_secret_basic',
+    redirect_uri: '',
+    web_origin: '',
+    session_ttl_seconds: 28800,
+  }
+  saved = JSON.stringify(document.value)
+  conflict.value = false
+  reason.value = ''
+  secret.value = ''
+  secretReason.value = ''
+  revisions.value = null
+}
+
+function failure(error, title) {
+  alert.value = {
+    type: 'error',
+    title: tr(title),
+    description: uiText(error.response?.data?.message || '请检查网络连接后重试。'),
+  }
+}
+
+async function load() {
+  if (action.value) return
+  if (dirty.value && !await confirmDialog.value.ask({
+    message: tr('重新加载会放弃未保存的修改，是否继续？'),
+    confirmText: tr('放弃修改'),
+  })) return
+  action.value = 'load'
+  alert.value = null
+  try {
+    apply((await http.get(endpoint, { timeout: 10000 })).data.data)
+  } catch (error) {
+    failure(error, '配置读取失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function save(credential = false) {
+  const form = credential ? secretForm.value : draftForm.value
+  if (action.value || conflict.value || !form?.reportValidity()) return false
+  action.value = 'save'
+  alert.value = null
+  const payload = {
+    expected_revision: status.value.revision,
+    change_reason: (credential ? secretReason.value : reason.value).trim(),
+    ...(credential ? { secret: secret.value } : { document: document.value }),
+  }
+  const url = credential ? endpoint + '/secret' : endpoint
+  const submit = () => http.put(url, payload, { timeout: 10000 })
+  try {
+    let response
+    try {
+      response = await submit()
+    } catch (error) {
+      if (error.response?.data?.code !== 'step_up_required') throw error
+      if (!await verification.value.verify('sso_configuration')) return false
+      response = await submit()
+    }
+    apply(response.data.data)
+    alert.value = { type: 'success', title: tr(credential ? '客户端密钥已保存' : 'SSO 草稿已保存') }
+    return true
+  } catch (error) {
+    conflict.value = error.response?.status === 409
+    failure(error, '配置保存失败')
+    return false
+  } finally {
+    action.value = ''
+  }
+}
+
+async function validate() {
+  if (action.value) return
+  action.value = 'validate'
+  alert.value = null
+  try {
+    await http.post(endpoint + '/validate', { revision: status.value.revision }, { timeout: 10000 })
+    alert.value = { type: 'success', title: tr('草稿和密钥已通过本地校验') }
+  } catch (error) {
+    failure(error, '本地校验失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function toggleHistory() {
+  if (action.value) return
+  if (revisions.value) {
+    revisions.value = null
+    return
+  }
+  action.value = 'history'
+  try {
+    revisions.value = (await http.get(endpoint + '/revisions', { timeout: 10000 })).data.data.revisions
+  } catch (error) {
+    failure(error, '配置读取失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+useUnsavedChanges(dirty, () => save(secretDirty.value), confirmDialog)
+onMounted(load)
+</script>
+
+<template>
+  <div class="page-shell space-y-5">
+    <ConfirmDialog ref="confirmDialog" />
+    <AccessVerification ref="verification" />
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="page-title">{{ tr('单点登录') }}</h1>
+      <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="load">{{ tr('重新加载') }}</button>
+    </div>
+
+    <AppAlert v-if="alert" :type="alert.type" :title="alert.title" :description="alert.description" @close="alert = null" />
+    <p v-if="action === 'load'" role="status"><span class="loading loading-spinner loading-sm" /> {{ tr('正在加载…') }}</p>
+
+    <template v-if="status">
+      <div class="card gap-4 border border-base-300 bg-base-100 p-5">
+        <dl class="grid gap-3 text-sm sm:grid-cols-3">
+          <div><dt class="opacity-60">{{ tr('SSO 状态') }}</dt><dd>{{ status.active_revision ?? tr('未启用') }}</dd></div>
+          <div><dt class="opacity-60">{{ tr('草稿修订') }}</dt><dd>{{ status.revision }}</dd></div>
+          <div><dt class="opacity-60">{{ tr('客户端密钥版本') }}</dt><dd>{{ status.draft.secret_version ?? tr('未配置') }}</dd></div>
+        </dl>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate">{{ tr('本地校验') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">{{ tr('修订历史') }}</button>
+        </div>
+        <div v-if="revisions" class="overflow-x-auto">
+          <table class="table table-sm table-fixed sm:table-auto">
+            <caption class="sr-only">{{ tr('修订历史') }}</caption>
+            <thead>
+              <tr class="break-words">
+                <th class="w-[18%] sm:w-auto">{{ tr('修订') }}</th>
+                <th>{{ tr('时间') }}</th>
+                <th>{{ tr('变更原因') }}</th>
+                <th>{{ tr('密钥版本') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in revisions" :key="item.revision">
+                <td>{{ item.revision }}</td>
+                <td class="break-words sm:whitespace-nowrap">{{ formatDateTime(item.changed_at) }}</td>
+                <td class="max-w-80 break-all whitespace-normal">{{ item.revision === 1 ? tr('initial disabled SSO draft') : item.change_reason }}</td>
+                <td>{{ item.draft.secret_version ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <form ref="draftForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save()">
+        <h2 class="text-lg font-semibold">{{ tr('SSO 草稿') }}</h2>
+        <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || secretDirty">
+          <div v-for="field in fields" :key="field.key" class="min-w-0">
+            <div class="mb-2 flex items-center gap-2 text-sm">
+              <HelpTooltip v-if="field.help" :content="tr(field.help)">
+                <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
+              </HelpTooltip>
+              <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
+            </div>
+            <input :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
+          </div>
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('客户端认证方式') }}</span>
+            <select v-model="document.client_authentication" class="select select-bordered w-full">
+              <option value="client_secret_basic">client_secret_basic</option>
+              <option value="client_secret_post">client_secret_post</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('会话时长上限（秒）') }}</span>
+            <input v-model.number="document.session_ttl_seconds" class="input input-bordered w-full" type="number" min="60" max="28800" required />
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('变更原因') }}</span>
+            <input v-model.trim="reason" class="input input-bordered w-full" maxlength="500" required />
+          </label>
+        </fieldset>
+        <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || secretDirty || !draftDirty">{{ tr('保存草稿') }}</button>
+      </form>
+
+      <form v-if="status.draft.document" ref="secretForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save(true)">
+        <h2 class="text-lg font-semibold">{{ tr('客户端密钥') }}</h2>
+        <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty">
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('新客户端密钥') }}</span>
+            <input v-model="secret" class="input input-bordered w-full" type="password" autocomplete="new-password" maxlength="2048" required />
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-sm">{{ tr('变更原因') }}</span>
+            <input v-model.trim="secretReason" class="input input-bordered w-full" maxlength="500" required />
+          </label>
+        </fieldset>
+        <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || !secretDirty">{{ tr('保存密钥') }}</button>
+      </form>
+    </template>
+  </div>
+</template>
