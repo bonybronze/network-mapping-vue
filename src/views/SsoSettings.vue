@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { CircleX, SquarePen } from '@lucide/vue'
+import { ChevronDown, CircleX, SquarePen } from '@lucide/vue'
 import { tr, uiText } from '@/i18n'
 import { formatDateTime } from '@/i18n/time'
 import AccessVerification from '@/components/AccessVerification.vue'
@@ -31,6 +31,7 @@ const invitedEmail = ref('')
 const registrationLink = ref('')
 const pilotBound = ref(null)
 const editing = ref(false)
+const advancedOpen = ref(false)
 const registrationModes = [
   { value: 'invitation', label: '邀请注册' },
   { value: 'automatic', label: '自动注册' },
@@ -40,9 +41,11 @@ const fields = [
   { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
   { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text' },
   { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url' },
+  { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url' },
+]
+const advancedFields = [
   { key: 'username_claim', label: '用户名字段名', help: '填写 ID Token 顶层的用户名声明名称，默认 preferred_username。', limit: 256, type: 'text' },
   { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。邮箱仍需通过 email_verified 验证。', limit: 256, type: 'text' },
-  { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url' },
 ]
 
 let saved = ''
@@ -386,13 +389,17 @@ onMounted(async () => {
             <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ document[field.key] || '—' }}</div>
           </fieldset>
           <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-client-authentication">{{ tr('客户端认证方式') }}</label>
-            </legend>
-            <select v-if="editing" id="sso-client-authentication" v-model="document.client_authentication" class="select select-bordered w-full">
-              <option value="client_secret_basic">client_secret_basic</option>
-              <option value="client_secret_post">client_secret_post</option>
-            </select>
+            <legend class="fieldset-legend">{{ tr('客户端认证方式') }}</legend>
+            <div v-if="editing" class="flex min-h-10 flex-wrap items-center gap-4">
+              <label for="sso-client-authentication-basic" class="flex cursor-pointer items-center gap-2">
+                <input id="sso-client-authentication-basic" v-model="document.client_authentication" type="radio" value="client_secret_basic" class="radio radio-sm" />
+                <span>client_secret_basic</span>
+              </label>
+              <label for="sso-client-authentication-post" class="flex cursor-pointer items-center gap-2">
+                <input id="sso-client-authentication-post" v-model="document.client_authentication" type="radio" value="client_secret_post" class="radio radio-sm" />
+                <span>client_secret_post</span>
+              </label>
+            </div>
             <div v-else id="sso-client-authentication" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ document.client_authentication || '—' }}</div>
           </fieldset>
           <fieldset class="fieldset min-w-0">
@@ -412,7 +419,31 @@ onMounted(async () => {
             </select>
             <div v-else id="sso-registration-mode" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ registrationModeLabel(document.registration_mode) }}</div>
           </fieldset>
-          <fieldset class="fieldset min-w-0">
+          <div class="min-w-0 sm:col-span-2">
+            <div class="flex justify-end">
+              <button type="button" class="btn btn-outline btn-sm" :aria-expanded="advancedOpen" aria-controls="sso-advanced-settings" @click="advancedOpen = !advancedOpen">
+                {{ tr('高级设置') }}
+                <ChevronDown :size="16" class="transition-transform duration-200" :class="advancedOpen ? 'rotate-180' : ''" aria-hidden="true" />
+              </button>
+            </div>
+            <div id="sso-advanced-settings" class="grid transition-[grid-template-rows] duration-200 ease-out" :class="advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'" :inert="advancedOpen ? undefined : ''" :aria-hidden="advancedOpen ? 'false' : 'true'">
+              <div class="min-h-0 overflow-hidden transition-opacity duration-200" :class="advancedOpen ? 'opacity-100' : 'opacity-0'">
+                <fieldset class="grid min-w-0 gap-4 pt-4 sm:grid-cols-2">
+                  <fieldset v-for="field in advancedFields" :key="field.key" class="fieldset min-w-0">
+                    <legend class="fieldset-legend">
+                      <HelpTooltip v-if="field.help" :content="tr(field.help)">
+                        <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
+                      </HelpTooltip>
+                      <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
+                    </legend>
+                    <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
+                    <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ document[field.key] || '—' }}</div>
+                  </fieldset>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+          <fieldset class="fieldset min-w-0 sm:col-span-2">
             <legend class="fieldset-legend">
               <label for="sso-reason">{{ tr('变更原因') }}</label>
               <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
