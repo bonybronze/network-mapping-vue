@@ -184,7 +184,7 @@ async function fetchTotpStatus() {
 async function fetchPasswordAvailability() {
   try {
     const { data } = await http.get('/api/user/security/verification-methods')
-    canChangePassword.value = data.data.password
+    canChangePassword.value = data.data.password_change_allowed
   } catch (error) {
     pushAlert('error', tr('身份验证方式加载失败'), error.response?.data?.message)
   }

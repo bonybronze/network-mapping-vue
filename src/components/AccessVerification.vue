@@ -55,7 +55,7 @@ async function loadMethods(resolve) {
     if (resolveVerification !== resolve) return
     methods.value = data.data
     loading.value = false
-    await selectMethod(methods.value.password ? 'password' : methods.value.email ? 'email' : 'totp')
+    await selectMethod(methods.value.default_method)
   } catch (failure) {
     if (resolveVerification !== resolve) return
     loading.value = false
@@ -106,7 +106,7 @@ async function sendEmail() {
 }
 
 async function submit() {
-  if (busy.value || !methods.value) return
+  if (busy.value || !method.value) return
   saving.value = true
   error.value = ''
   try {
@@ -140,7 +140,8 @@ defineExpose({ verify })
       <h3 class="text-lg font-semibold">{{ tr('重新验证身份') }}</h3>
       <p v-if="error" role="alert" class="alert alert-error mt-4">{{ error }}</p>
       <span v-if="loading" class="loading loading-spinner mt-4" role="status" :aria-label="tr('加载中')"></span>
-      <fieldset v-if="methods" class="fieldset mt-4">
+      <p v-if="methods && !method" class="mt-4 text-sm">{{ tr('当前账户没有可用的二次验证方式，请联系管理员。') }}</p>
+      <fieldset v-if="methods && method" class="fieldset mt-4">
         <label class="fieldset-legend" :for="fieldId">{{ tr(labels[method]) }}</label>
         <input v-if="method === 'password'" :id="fieldId" ref="input" v-model="credential" class="input input-bordered w-full" type="password" autocomplete="current-password" required maxlength="256" :disabled="saving" />
         <label v-else class="otp otp-joined">
@@ -157,7 +158,7 @@ defineExpose({ verify })
       <p v-if="methods && method === 'totp'" class="text-xs opacity-60">{{ tr('如果刚用过验证码，请等待认证器显示下一枚验证码。') }}</p>
       <div class="modal-action">
         <button type="button" class="btn" :disabled="saving || sending" @click="dialog.close()">{{ tr('取消') }}</button>
-        <button type="submit" class="btn btn-neutral" :disabled="busy || !methods">{{ tr('验证') }}</button>
+        <button type="submit" class="btn btn-neutral" :disabled="busy || !methods || !method">{{ tr('验证') }}</button>
       </div>
       <div v-if="methods" class="mt-3 flex flex-wrap justify-end gap-4 empty:hidden">
         <button v-if="methods.totp && method !== 'totp'" type="button" class="link text-sm" :disabled="busy" @click="selectMethod('totp')">{{ tr('使用2FA') }}</button>
