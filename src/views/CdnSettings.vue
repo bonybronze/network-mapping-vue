@@ -8,6 +8,7 @@ import { tr } from '@/i18n/index.js'
 import { formatDateTime } from '@/i18n/time.js'
 import {
   cdnFrontingLabel,
+  cdnKindLabel,
   cdnSignalLabel,
   cdnStrengthLabel,
 } from '@/utils/cdn.js'
@@ -47,6 +48,17 @@ const subnetsText = ref(settings.multi_view_dns.client_subnets.join('\n'))
 const uploadSource = ref('azure_frontdoor')
 const uploadInput = ref(null)
 
+const providerQuery = ref('')
+const providerForm = reactive({
+  editing: false,
+  builtin: false,
+  id: '',
+  name: '',
+  kind: 'cdn',
+  self_operated: true,
+  enabled: true,
+})
+
 const ruleForm = reactive({
   id: null,
   provider_id: 'cloudflare',
@@ -59,19 +71,25 @@ const ruleForm = reactive({
   note: '',
 })
 
-const lookupForm = reactive({ mode: 'ip', target: '', asn: '', cname: '' })
+const lookupForm = reactive({ mode: 'ip', target: '', asn: '', cname: '', headers: '' })
 const lookupResult = ref(null)
 const lookupFronting = ref('')
 
 const busy = computed(() => loading.value || Boolean(actionKey.value))
 const providerMap = computed(() => new Map(providers.value.map(p => [p.id, p])))
+const filteredProviders = computed(() => {
+  const q = providerQuery.value.trim().toLowerCase()
+  if (!q) return providers.value
+  return providers.value.filter(p => `${p.id} ${p.name} ${p.kind}`.toLowerCase().includes(q))
+})
 const activeDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'active').length)
 const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'staged').length)
 const enabledRulesCount = computed(() => rules.value.filter(r => r.enabled).length)
 const conflictCount = computed(() => Number(coverage.value?.total_conflicts || 0))
 const uncoveredAsnCount = computed(() => (coverage.value?.uncovered_asns || []).length)
 
-const signalOptions = ['ip_range', 'asn', 'cname_suffix', 'tls_name', 'tls_issuer', 'port_profile']
+const signalOptions = ['ip_range', 'asn', 'cname_suffix', 'header', 'tls_name', 'tls_issuer', 'port_profile']
+const kindOptions = ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']
 
 const scanPolicyItems = computed(() => [
   { key: 'manual', label: tr('手动 / 搜索'), hint: tr('用户显式发起的扫描任务') },
@@ -84,12 +102,23 @@ const ruleValuePlaceholder = computed(() => {
   switch (ruleForm.signal) {
     case 'ip_range': return '203.0.113.0/24'
     case 'asn': return 'AS13335'
-    case 'cname_suffix': return 'cdn.example.net'
-    case 'tls_name': return '*.cdn.example.net'
-    case 'tls_issuer': return 'Cloudflare Inc'
+    case 'cname_suffix': return '*cdn*.example.net'
+    case 'header': return 'x-cdn-*: *mycdn*'
+    case 'tls_name': return '*.edge-*.example.net'
+    case 'tls_issuer': return '*Cloudflare*'
     case 'port_profile': return '80,443,8080,8443'
     default: return ''
   }
+})
+
+const ruleValueHint = computed(() => {
+  if (ruleForm.signal === 'header') {
+    return tr('支持 *（任意字符）和 ?（单字符）通配符；可填请求头/响应头名（如 x-akamai-*）或「头名称: 值模式」（如 server: *cloudflare*）。')
+  }
+  if (['cname_suffix', 'tls_name', 'tls_issuer'].includes(ruleForm.signal)) {
+    return tr('支持 *（任意字符）和 ?（单字符）通配符，不区分大小写。')
+  }
+  return ''
 })
 
 function notify(type, title, description = '') {
@@ -256,6 +285,106 @@ async function datasetAction(ds, action) {
   }
 }
 
+function resetProviderForm() {
+  providerForm.editing = false
+  providerForm.builtin = false
+  providerForm.id = ''
+  providerForm.name = ''
+  providerForm.kind = 'cdn'
+  providerForm.self_operated = true
+  providerForm.enabled = true
+}
+
+function editProvider(provider) {
+  providerForm.editing = true
+  providerForm.builtin = Boolean(provider.builtin)
+  providerForm.id = provider.id
+  providerForm.name = provider.name
+  providerForm.kind = provider.kind
+  providerForm.self_operated = Boolean(provider.self_operated)
+  providerForm.enabled = Boolean(provider.enabled)
+}
+
+async function saveProvider() {
+  if (!providerForm.editing && !providerForm.id.trim()) {
+    notify('warning', tr('请填写厂商 ID。'))
+    return
+  }
+  if (!providerForm.name.trim()) {
+    notify('warning', tr('请填写厂商名称。'))
+    return
+  }
+  actionKey.value = 'save-provider'
+  alert.value = null
+  try {
+    if (providerForm.editing) {
+      await http.put(`/api/cdn/providers/${encodeURIComponent(providerForm.id)}`, {
+        name: providerForm.name.trim(),
+        kind: providerForm.kind,
+        self_operated: providerForm.self_operated,
+        enabled: providerForm.enabled,
+      })
+      notify('success', tr('厂商配置已更新。'))
+    } else {
+      await http.post('/api/cdn/providers', {
+        id: providerForm.id.trim().toLowerCase(),
+        name: providerForm.name.trim(),
+        kind: providerForm.kind,
+        self_operated: providerForm.self_operated,
+        enabled: providerForm.enabled,
+      })
+      notify('success', tr('厂商已创建。'))
+    }
+    resetProviderForm()
+    await loadAll()
+  } catch (e) {
+    notify('error', tr('厂商保存失败'), errMsg(e))
+  } finally {
+    actionKey.value = ''
+  }
+}
+
+async function toggleProviderEnabled(provider) {
+  actionKey.value = `toggle-provider-${provider.id}`
+  alert.value = null
+  try {
+    await http.put(`/api/cdn/providers/${encodeURIComponent(provider.id)}`, {
+      name: provider.name,
+      kind: provider.kind,
+      self_operated: Boolean(provider.self_operated),
+      enabled: !provider.enabled,
+    })
+    notify('success', provider.enabled ? tr('厂商已停用。') : tr('厂商已启用。'))
+    await loadAll()
+  } catch (e) {
+    notify('error', tr('厂商状态更新失败'), errMsg(e))
+  } finally {
+    actionKey.value = ''
+  }
+}
+
+async function removeProvider(provider) {
+  const ok = await confirmDialog.value?.ask({
+    title: tr('删除自定义厂商'),
+    message: tr('确认删除厂商 {0}（{1}）？若仍有关联规则需先清理。', [provider.name, provider.id]),
+    confirmText: tr('删除'),
+    danger: true,
+  })
+  if (!ok) return
+  actionKey.value = `delete-provider-${provider.id}`
+  alert.value = null
+  try {
+    await http.delete(`/api/cdn/providers/${encodeURIComponent(provider.id)}`)
+    if (providerForm.editing && providerForm.id === provider.id) resetProviderForm()
+    notify('success', tr('厂商已删除。'))
+    await loadAll()
+  } catch (e) {
+    notify('error', tr('厂商删除失败'), errMsg(e))
+  } finally {
+    actionKey.value = ''
+  }
+}
+
 function resetRuleForm() {
   ruleForm.id = null
   ruleForm.provider_id = providers.value[0]?.id || 'cloudflare'
@@ -368,11 +497,12 @@ async function saveSettings() {
   }
 }
 
-function applyLookupPreset(mode, target, extra = '') {
+function applyLookupPreset(mode, target, extra = '', headers = '') {
   lookupForm.mode = mode
   lookupForm.target = target
   lookupForm.asn = mode === 'ip' ? extra : ''
   lookupForm.cname = mode === 'domain' ? extra : ''
+  lookupForm.headers = headers
   runLookup()
 }
 
@@ -384,7 +514,11 @@ async function runLookup() {
   lookupFronting.value = ''
   try {
     const params = lookupForm.mode === 'ip'
-      ? { ip: lookupForm.target.trim(), asn: lookupForm.asn.trim() || undefined }
+      ? {
+          ip: lookupForm.target.trim(),
+          asn: lookupForm.asn.trim() || undefined,
+          headers: lookupForm.headers.trim() || undefined,
+        }
       : { domain: lookupForm.target.trim(), cname: lookupForm.cname.trim() || undefined }
     const resp = await http.get('/api/cdn/lookup', { params })
     if (lookupForm.mode === 'ip') {
@@ -472,6 +606,10 @@ onMounted(loadAll)
           {{ tr('数据集') }}
           <span v-if="stagedDatasetsCount" class="badge badge-xs badge-warning">{{ stagedDatasetsCount }}</span>
         </button>
+        <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'providers'" :class="{ 'tab-active': activeTab === 'providers' }" @click="activeTab = 'providers'">
+          {{ tr('厂商管理') }}
+          <span v-if="providers.length" class="badge badge-xs badge-ghost">{{ providers.length }}</span>
+        </button>
         <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'rules'" :class="{ 'tab-active': activeTab === 'rules' }" @click="activeTab = 'rules'">
           {{ tr('自定义规则') }}
           <span v-if="rules.length" class="badge badge-xs badge-ghost">{{ rules.length }}</span>
@@ -555,6 +693,98 @@ onMounted(loadAll)
         <EmptyState v-else :title="tr('暂无数据集记录')" :message="tr('点击「拉取官方源」或上传 Azure Service Tags / CIDR 列表。')" />
       </section>
 
+      <!-- Providers -->
+      <section v-if="activeTab === 'providers'" class="space-y-4">
+        <form class="card border border-base-300 bg-base-100 p-4 space-y-4" @submit.prevent="saveProvider">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold">{{ providerForm.editing ? tr('编辑厂商') : tr('新增自定义厂商') }}</h2>
+            <span v-if="providerForm.editing" class="badge badge-sm badge-info badge-soft font-mono">{{ providerForm.id }}</span>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-provider-id" class="label py-1 text-xs">{{ tr('厂商 ID') }}</label>
+              <input id="cdn-provider-id" v-model="providerForm.id" type="text" class="input input-sm font-mono w-full" :disabled="providerForm.editing" placeholder="my_corp_cdn" />
+              <p class="label py-0.5 text-xs opacity-60">{{ tr('小写字母、数字、下划线或连字符') }}</p>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-provider-name" class="label py-1 text-xs">{{ tr('厂商名称') }}</label>
+              <input id="cdn-provider-name" v-model="providerForm.name" type="text" class="input input-sm w-full" :placeholder="tr('例如：企业自建 CDN')" />
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-provider-kind" class="label py-1 text-xs">{{ tr('厂商类型') }}</label>
+              <select id="cdn-provider-kind" v-model="providerForm.kind" class="select select-sm w-full">
+                <option v-for="k in kindOptions" :key="k" :value="k">{{ cdnKindLabel(k) }} ({{ k }})</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-4 text-sm">
+              <label class="flex cursor-pointer items-center gap-2">
+                <input v-model="providerForm.self_operated" type="checkbox" class="checkbox checkbox-xs" />
+                <span>{{ tr('自建厂商（跳过自动降级/排除）') }}</span>
+              </label>
+              <label class="flex cursor-pointer items-center gap-2">
+                <input v-model="providerForm.enabled" type="checkbox" class="checkbox checkbox-xs" />
+                <span>{{ tr('启用') }}</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button v-if="providerForm.editing" type="button" class="btn btn-sm btn-ghost" @click="resetProviderForm">{{ tr('取消') }}</button>
+              <button type="submit" class="btn btn-sm btn-neutral" :disabled="busy">
+                <span v-if="actionKey === 'save-provider'" class="loading loading-spinner loading-xs"></span>
+                {{ tr('保存厂商') }}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="card border border-base-300 bg-base-100 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold">{{ tr('厂商目录') }}</h3>
+            <input v-model="providerQuery" type="text" class="input input-sm w-60 max-w-full" :placeholder="tr('搜索厂商名称或 ID')" />
+          </div>
+          <div v-if="filteredProviders.length" class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>{{ tr('厂商') }}</th>
+                  <th>{{ tr('类型') }}</th>
+                  <th>{{ tr('属性') }}</th>
+                  <th>{{ tr('状态') }}</th>
+                  <th class="text-right">{{ tr('操作') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="p in filteredProviders" :key="p.id">
+                  <td>
+                    <div class="font-medium">{{ p.name }}</div>
+                    <div class="font-mono text-xs opacity-55">{{ p.id }}</div>
+                  </td>
+                  <td><span class="badge badge-sm badge-ghost">{{ cdnKindLabel(p.kind) }}</span></td>
+                  <td class="space-x-1">
+                    <span class="badge badge-xs badge-soft" :class="p.builtin ? 'badge-neutral' : 'badge-info'">{{ p.builtin ? tr('内置') : tr('自定义') }}</span>
+                    <span v-if="p.self_operated" class="badge badge-xs badge-soft badge-accent">{{ tr('自建') }}</span>
+                  </td>
+                  <td>
+                    <span class="badge badge-sm badge-soft" :class="p.enabled ? 'badge-success' : 'badge-ghost'">
+                      {{ p.enabled ? tr('已启用') : tr('已停用') }}
+                    </span>
+                  </td>
+                  <td class="text-right whitespace-nowrap">
+                    <div class="inline-flex gap-1">
+                      <button type="button" class="btn btn-xs btn-ghost" @click="editProvider(p)">{{ tr('编辑') }}</button>
+                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="toggleProviderEnabled(p)">{{ p.enabled ? tr('停用') : tr('启用') }}</button>
+                      <button v-if="!p.builtin" type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeProvider(p)">{{ tr('删除') }}</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <EmptyState v-else :title="tr('没有匹配的厂商')" :message="tr('请调整搜索关键字或使用上方表单新增自定义厂商。')" />
+        </div>
+      </section>
+
       <!-- Custom Rules -->
       <section v-if="activeTab === 'rules'" class="space-y-4">
         <form class="card border border-base-300 bg-base-100 p-4 space-y-4" @submit.prevent="saveRule">
@@ -587,6 +817,7 @@ onMounted(loadAll)
               <label for="cdn-rule-value" class="label py-1 text-xs">{{ tr('匹配值') }}</label>
               <input id="cdn-rule-value" v-model="ruleForm.value" type="text" class="input input-sm font-mono w-full" :placeholder="ruleValuePlaceholder" />
             </div>
+            <p v-if="ruleValueHint" class="text-xs opacity-65 sm:col-span-2 lg:col-span-4">{{ ruleValueHint }}</p>
             <div class="fieldset min-w-0 py-0 sm:col-span-2">
               <label for="cdn-rule-override" class="label py-1 text-xs">{{ tr('禁用内置规则 ID（可选）') }}</label>
               <input id="cdn-rule-override" v-model="ruleForm.override_rule_id" type="text" class="input input-sm font-mono w-full" placeholder="cloudflare-ipv4-official" />
@@ -842,6 +1073,10 @@ onMounted(loadAll)
                 {{ tr('执行诊断') }}
               </button>
             </div>
+          </div>
+          <div v-if="lookupForm.mode === 'ip'" class="fieldset min-w-0 py-0">
+            <label for="cdn-lookup-headers" class="label py-1 text-xs">{{ tr('HTTP 请求头/响应头（可选，每行一条 Name: Value）') }}</label>
+            <textarea id="cdn-lookup-headers" v-model="lookupForm.headers" rows="2" class="textarea textarea-sm w-full font-mono text-xs" spellcheck="false" placeholder="server: cloudflare&#10;x-mycdn-node: edge-01"></textarea>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
             <span>{{ tr('示例：') }}</span>
