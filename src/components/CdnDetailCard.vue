@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import HelpTooltip from './HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 import {
   cdnKindLabel,
@@ -43,10 +44,10 @@ const evidenceList = computed(() => Array.isArray(props.cdn?.evidence) ? props.c
     </div>
 
     <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-4">
-      <div><dt class="opacity-60">{{ tr('是否边缘节点') }}</dt><dd class="font-medium">{{ cdn.is_cdn ? tr('是') : tr('否') }}</dd></div>
+      <div><dt class="opacity-60"><HelpTooltip :content="tr('状态为已确认或很可能，且厂商类型为 CDN、云 WAF 或边缘代理时判定为是。')">{{ tr('是否边缘节点') }}</HelpTooltip></dt><dd class="font-medium">{{ cdn.is_cdn ? tr('是') : tr('否') }}</dd></div>
       <div><dt class="opacity-60">{{ tr('候选厂商') }}</dt><dd class="font-mono">{{ (cdn.providers || []).join(', ') || '-' }}</dd></div>
-      <div><dt class="opacity-60">{{ tr('段版本') }}</dt><dd class="tabular-nums">{{ cdn.range_revision ?? '-' }}</dd></div>
-      <div><dt class="opacity-60">{{ tr('规则版本') }}</dt><dd class="tabular-nums">{{ cdn.rule_revision ?? '-' }} / W{{ cdn.web_ruleset_revision ?? '-' }}</dd></div>
+      <div><dt class="opacity-60"><HelpTooltip :content="tr('判定时使用的官方与自定义 IP 段快照版本号。')">{{ tr('段版本') }}</HelpTooltip></dt><dd class="tabular-nums">{{ cdn.range_revision ?? '-' }}</dd></div>
+      <div><dt class="opacity-60"><HelpTooltip :content="tr('左侧为 CDN 规则版本号，右侧 W 为 Web 检测规则集版本号。')">{{ tr('规则版本') }}</HelpTooltip></dt><dd class="tabular-nums">{{ cdn.rule_revision ?? '-' }} / W{{ cdn.web_ruleset_revision ?? '-' }}</dd></div>
     </dl>
 
     <div v-if="evidenceList.length" class="mt-4 overflow-x-auto">

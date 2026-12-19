@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import CdnDetailCard from '@/components/CdnDetailCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import HelpTooltip from '@/components/HelpTooltip.vue'
+import TablePagination from '@/components/TablePagination.vue'
 import { tr } from '@/i18n/index.js'
 import { formatDateTime } from '@/i18n/time.js'
 import {
@@ -49,6 +51,8 @@ const uploadSource = ref('azure_frontdoor')
 const uploadInput = ref(null)
 
 const providerQuery = ref('')
+const providerPage = ref(1)
+const providerPageSize = ref(10)
 const providerForm = reactive({
   editing: false,
   builtin: false,
@@ -81,6 +85,19 @@ const filteredProviders = computed(() => {
   const q = providerQuery.value.trim().toLowerCase()
   if (!q) return providers.value
   return providers.value.filter(p => `${p.id} ${p.name} ${p.kind}`.toLowerCase().includes(q))
+})
+const providerTotalPages = computed(() => Math.max(1, Math.ceil(filteredProviders.value.length / providerPageSize.value)))
+const paginatedProviders = computed(() => {
+  const safePage = Math.min(Math.max(1, providerPage.value), providerTotalPages.value)
+  const start = (safePage - 1) * providerPageSize.value
+  return filteredProviders.value.slice(start, start + providerPageSize.value)
+})
+
+watch([providerQuery, providerPageSize], () => {
+  providerPage.value = 1
+})
+watch(providerTotalPages, (total) => {
+  if (providerPage.value > total) providerPage.value = total
 })
 const activeDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'active').length)
 const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'staged').length)
@@ -550,7 +567,7 @@ onMounted(loadAll)
       </button>
     </header>
 
-    <AppAlert v-if="alert" v-bind="alert" :timeout="0" @close="alert = null" />
+    <AppAlert v-if="alert" v-bind="alert" :timeout="alert.type === 'error' ? 0 : 7000" @close="alert = null" />
 
     <div v-if="loading && !initialized" class="flex justify-center p-12" role="status">
       <span class="loading loading-spinner loading-md"></span>
@@ -628,10 +645,12 @@ onMounted(loadAll)
 
       <!-- Datasets -->
       <section v-if="activeTab === 'datasets'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div class="flex flex-wrap items-end gap-2">
-            <div class="fieldset min-w-0 py-0">
-              <label for="cdn-upload-source" class="label py-1 text-xs">{{ tr('上传源标识') }}</label>
+        <div class="control-row flex flex-wrap items-end justify-between gap-3">
+          <div class="control-row flex flex-wrap items-end gap-2">
+            <div class="fieldset min-w-0">
+              <label for="cdn-upload-source" class="label text-xs">
+                <HelpTooltip :content="tr('标识该数据集的归属来源（如 azure_frontdoor），激活时会替换同一来源的旧数据集。')">{{ tr('上传源标识') }}</HelpTooltip>
+              </label>
               <input id="cdn-upload-source" v-model="uploadSource" type="text" class="input input-sm font-mono w-52" placeholder="azure_frontdoor" />
             </div>
             <input ref="uploadInput" type="file" class="hidden" accept=".json,.txt" @change="handleUpload" />
@@ -656,7 +675,7 @@ onMounted(loadAll)
                 <th>{{ tr('来源') }}</th>
                 <th>{{ tr('状态') }}</th>
                 <th class="text-right">{{ tr('条目数') }}</th>
-                <th>{{ tr('差异摘要') }}</th>
+                <th><HelpTooltip :content="tr('与当前已激活同源数据集对比的条目数增减与变化比例。')">{{ tr('差异摘要') }}</HelpTooltip></th>
                 <th>{{ tr('拉取时间') }}</th>
                 <th class="text-right">{{ tr('操作') }}</th>
               </tr>
@@ -702,7 +721,9 @@ onMounted(loadAll)
           </div>
           <div class="grid gap-3 sm:grid-cols-3">
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-provider-id" class="label py-1 text-xs">{{ tr('厂商 ID') }}</label>
+              <label for="cdn-provider-id" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('全局唯一标识，供规则、搜索 DSL（如 cdn.provider=my_cdn）及 API 引用，创建后不可修改。')">{{ tr('厂商 ID') }}</HelpTooltip>
+              </label>
               <input id="cdn-provider-id" v-model="providerForm.id" type="text" class="input input-sm font-mono w-full" :disabled="providerForm.editing" placeholder="my_corp_cdn" />
               <p class="label py-0.5 text-xs opacity-60">{{ tr('小写字母、数字、下划线或连字符') }}</p>
             </div>
@@ -711,7 +732,9 @@ onMounted(loadAll)
               <input id="cdn-provider-name" v-model="providerForm.name" type="text" class="input input-sm w-full" :placeholder="tr('例如：企业自建 CDN')" />
             </div>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-provider-kind" class="label py-1 text-xs">{{ tr('厂商类型') }}</label>
+              <label for="cdn-provider-kind" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('决定该厂商是否计入 CDN / 边缘判定；通用云托管仅作参考，不会判为 CDN。')">{{ tr('厂商类型') }}</HelpTooltip>
+              </label>
               <select id="cdn-provider-kind" v-model="providerForm.kind" class="select select-sm w-full">
                 <option v-for="k in kindOptions" :key="k" :value="k">{{ cdnKindLabel(k) }} ({{ k }})</option>
               </select>
@@ -721,7 +744,7 @@ onMounted(loadAll)
             <div class="flex flex-wrap items-center gap-4 text-sm">
               <label class="flex cursor-pointer items-center gap-2">
                 <input v-model="providerForm.self_operated" type="checkbox" class="checkbox checkbox-xs" />
-                <span>{{ tr('自建厂商（跳过自动降级/排除）') }}</span>
+                <HelpTooltip :content="tr('标记为本单位自建边缘节点，跳过 CDN 自动降级或跳过策略，并允许参与授权网段关联。')">{{ tr('自建厂商') }}</HelpTooltip>
               </label>
               <label class="flex cursor-pointer items-center gap-2">
                 <input v-model="providerForm.enabled" type="checkbox" class="checkbox checkbox-xs" />
@@ -741,45 +764,58 @@ onMounted(loadAll)
         <div class="card border border-base-300 bg-base-100 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-semibold">{{ tr('厂商目录') }}</h3>
-            <input v-model="providerQuery" type="text" class="input input-sm w-60 max-w-full" :placeholder="tr('搜索厂商名称或 ID')" />
+            <div class="flex flex-wrap items-center gap-2">
+              <input v-model="providerQuery" type="text" class="input input-sm w-56 max-w-full" :placeholder="tr('搜索厂商名称或 ID')" />
+              <select v-model.number="providerPageSize" class="select select-sm w-28" :aria-label="tr('每页数量')">
+                <option :value="10">{{ tr('10 条/页') }}</option>
+                <option :value="20">{{ tr('20 条/页') }}</option>
+                <option :value="50">{{ tr('50 条/页') }}</option>
+              </select>
+            </div>
           </div>
-          <div v-if="filteredProviders.length" class="overflow-x-auto">
-            <table class="table table-sm">
-              <thead>
-                <tr>
-                  <th>{{ tr('厂商') }}</th>
-                  <th>{{ tr('类型') }}</th>
-                  <th>{{ tr('属性') }}</th>
-                  <th>{{ tr('状态') }}</th>
-                  <th class="text-right">{{ tr('操作') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="p in filteredProviders" :key="p.id">
-                  <td>
-                    <div class="font-medium">{{ p.name }}</div>
-                    <div class="font-mono text-xs opacity-55">{{ p.id }}</div>
-                  </td>
-                  <td><span class="badge badge-sm badge-ghost">{{ cdnKindLabel(p.kind) }}</span></td>
-                  <td class="space-x-1">
-                    <span class="badge badge-xs badge-soft" :class="p.builtin ? 'badge-neutral' : 'badge-info'">{{ p.builtin ? tr('内置') : tr('自定义') }}</span>
-                    <span v-if="p.self_operated" class="badge badge-xs badge-soft badge-accent">{{ tr('自建') }}</span>
-                  </td>
-                  <td>
-                    <span class="badge badge-sm badge-soft" :class="p.enabled ? 'badge-success' : 'badge-ghost'">
-                      {{ p.enabled ? tr('已启用') : tr('已停用') }}
-                    </span>
-                  </td>
-                  <td class="text-right whitespace-nowrap">
-                    <div class="inline-flex gap-1">
-                      <button type="button" class="btn btn-xs btn-ghost" @click="editProvider(p)">{{ tr('编辑') }}</button>
-                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="toggleProviderEnabled(p)">{{ p.enabled ? tr('停用') : tr('启用') }}</button>
-                      <button v-if="!p.builtin" type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeProvider(p)">{{ tr('删除') }}</button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div v-if="filteredProviders.length" class="space-y-3">
+            <div class="overflow-x-auto">
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th>{{ tr('厂商') }}</th>
+                    <th>{{ tr('类型') }}</th>
+                    <th>{{ tr('属性') }}</th>
+                    <th>{{ tr('状态') }}</th>
+                    <th class="text-right">{{ tr('操作') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in paginatedProviders" :key="p.id">
+                    <td>
+                      <div class="font-medium">{{ p.name }}</div>
+                      <div class="font-mono text-xs opacity-55">{{ p.id }}</div>
+                    </td>
+                    <td><span class="badge badge-sm badge-ghost whitespace-nowrap">{{ cdnKindLabel(p.kind) }}</span></td>
+                    <td class="whitespace-nowrap space-x-1">
+                      <span class="badge badge-xs badge-soft whitespace-nowrap" :class="p.builtin ? 'badge-neutral' : 'badge-info'">{{ p.builtin ? tr('内置') : tr('自定义') }}</span>
+                      <span v-if="p.self_operated" class="badge badge-xs badge-soft badge-accent whitespace-nowrap">{{ tr('自建') }}</span>
+                    </td>
+                    <td>
+                      <span class="badge badge-sm badge-soft whitespace-nowrap" :class="p.enabled ? 'badge-success' : 'badge-ghost'">
+                        {{ p.enabled ? tr('已启用') : tr('已停用') }}
+                      </span>
+                    </td>
+                    <td class="text-right whitespace-nowrap">
+                      <div class="inline-flex gap-1">
+                        <button type="button" class="btn btn-xs btn-ghost" @click="editProvider(p)">{{ tr('编辑') }}</button>
+                        <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="toggleProviderEnabled(p)">{{ p.enabled ? tr('停用') : tr('启用') }}</button>
+                        <button v-if="!p.builtin" type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeProvider(p)">{{ tr('删除') }}</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-base-200 pt-3 text-xs opacity-75">
+              <span>{{ tr('共 {0} 个厂商 · 第 {1}/{2} 页', [filteredProviders.length, providerPage, providerTotalPages]) }}</span>
+              <TablePagination :page="providerPage" :total-pages="providerTotalPages" @change="providerPage = $event" />
+            </div>
           </div>
           <EmptyState v-else :title="tr('没有匹配的厂商')" :message="tr('请调整搜索关键字或使用上方表单新增自定义厂商。')" />
         </div>
@@ -800,13 +836,17 @@ onMounted(loadAll)
               </select>
             </div>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-rule-signal" class="label py-1 text-xs">{{ tr('信号') }}</label>
+              <label for="cdn-rule-signal" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('证据来源维度：支持 IP 段、ASN、CNAME 后缀、HTTP 头、TLS 证书及端口画像。')">{{ tr('信号') }}</HelpTooltip>
+              </label>
               <select id="cdn-rule-signal" v-model="ruleForm.signal" class="select select-sm w-full">
                 <option v-for="sig in signalOptions" :key="sig" :value="sig">{{ cdnSignalLabel(sig) }} ({{ sig }})</option>
               </select>
             </div>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-rule-strength" class="label py-1 text-xs">{{ tr('强度') }}</label>
+              <label for="cdn-rule-strength" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('强 = 60 分、中 = 35 分、弱 = 10 分；同厂商按信号去重累加，≥80 为已确认，50–79 为很可能。')">{{ tr('强度') }}</HelpTooltip>
+              </label>
               <select id="cdn-rule-strength" v-model="ruleForm.strength" class="select select-sm w-full">
                 <option value="strong">{{ tr('强') }}</option>
                 <option value="medium">{{ tr('中') }}</option>
@@ -814,12 +854,16 @@ onMounted(loadAll)
               </select>
             </div>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-rule-value" class="label py-1 text-xs">{{ tr('匹配值') }}</label>
+              <label for="cdn-rule-value" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('按信号填写 CIDR、ASN、域名/证书模式或 HTTP 头规则；域名、证书与 HTTP 头支持 * 与 ? 通配符。')">{{ tr('匹配值') }}</HelpTooltip>
+              </label>
               <input id="cdn-rule-value" v-model="ruleForm.value" type="text" class="input input-sm font-mono w-full" :placeholder="ruleValuePlaceholder" />
             </div>
             <p v-if="ruleValueHint" class="text-xs opacity-65 sm:col-span-2 lg:col-span-4">{{ ruleValueHint }}</p>
             <div class="fieldset min-w-0 py-0 sm:col-span-2">
-              <label for="cdn-rule-override" class="label py-1 text-xs">{{ tr('禁用内置规则 ID（可选）') }}</label>
+              <label for="cdn-rule-override" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('填写要禁用的内置规则 ID（如 cloudflare-ipv4-official），生效后该内置规则不再参与匹配。')">{{ tr('禁用内置规则 ID（可选）') }}</HelpTooltip>
+              </label>
               <input id="cdn-rule-override" v-model="ruleForm.override_rule_id" type="text" class="input input-sm font-mono w-full" placeholder="cloudflare-ipv4-official" />
             </div>
             <div class="fieldset min-w-0 py-0 sm:col-span-2">
@@ -831,7 +875,7 @@ onMounted(loadAll)
             <div class="flex flex-wrap items-center gap-4 text-sm">
               <label class="flex cursor-pointer items-center gap-2">
                 <input v-model="ruleForm.dedicated" type="checkbox" class="checkbox checkbox-xs" />
-                <span>{{ tr('专用网段') }}</span>
+                <HelpTooltip :content="tr('仅对 IP 段生效；勾选后单条规则命中即直接判定为「已确认」（≥80 分）。')">{{ tr('专用网段') }}</HelpTooltip>
               </label>
               <label class="flex cursor-pointer items-center gap-2">
                 <input v-model="ruleForm.enabled" type="checkbox" class="checkbox checkbox-xs" />
@@ -857,7 +901,7 @@ onMounted(loadAll)
                   <th>{{ tr('信号') }}</th>
                   <th>{{ tr('强度') }}</th>
                   <th>{{ tr('匹配值') }}</th>
-                  <th>{{ tr('覆盖规则') }}</th>
+                  <th><HelpTooltip :content="tr('被本条自定义规则禁用的内置规则 ID。')">{{ tr('覆盖规则') }}</HelpTooltip></th>
                   <th>{{ tr('状态') }}</th>
                   <th class="text-right">{{ tr('操作') }}</th>
                 </tr>
@@ -904,19 +948,23 @@ onMounted(loadAll)
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="flex cursor-pointer items-center gap-3">
               <input v-model="settings.feeds_enabled" type="checkbox" class="toggle toggle-sm" />
-              <span class="text-sm">{{ tr('启用官方 IP 段自动拉取') }}</span>
+              <HelpTooltip :content="tr('开启后由服务端定时经全局出站代理拉取 Cloudflare、AWS CloudFront、Fastly 与 Google Edge 官方 IP 段。')">{{ tr('启用官方 IP 段自动拉取') }}</HelpTooltip>
             </label>
             <label class="flex cursor-pointer items-center gap-3">
               <input v-model="settings.auto_activate" type="checkbox" class="toggle toggle-sm" />
-              <span class="text-sm">{{ tr('波动阈值内自动激活') }}</span>
+              <HelpTooltip :content="tr('新拉取的数据集条目数波动不超过最大变化比例时自动激活；超限时仅暂存等待人工确认。')">{{ tr('波动阈值内自动激活') }}</HelpTooltip>
             </label>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-refresh-interval" class="label py-1 text-xs">{{ tr('刷新周期（小时）') }}</label>
+              <label for="cdn-refresh-interval" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('后台自动拉取官方 IP 段源的时间间隔。')">{{ tr('刷新周期（小时）') }}</HelpTooltip>
+              </label>
               <input id="cdn-refresh-interval" v-model.number="settings.refresh_interval_hours" type="number" min="1" max="720" class="input input-sm w-full" />
               <p class="label py-0.5 text-xs opacity-60">{{ tr('范围 1–720 小时，默认 24 小时') }}</p>
             </div>
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-max-change-ratio" class="label py-1 text-xs">{{ tr('自动激活最大变化比例（0-1）') }}</label>
+              <label for="cdn-max-change-ratio" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('允许自动激活的最大条目变化幅度（如 0.5 表示 ±50%），防止上游异常截断导致误覆盖。')">{{ tr('自动激活最大变化比例（0-1）') }}</HelpTooltip>
+              </label>
               <input id="cdn-max-change-ratio" v-model.number="settings.max_change_ratio" type="number" step="0.05" min="0" max="1" class="input input-sm w-full" />
               <p class="label py-0.5 text-xs opacity-60">{{ tr('超过阈值时仅暂存，需人工确认后激活') }}</p>
             </div>
@@ -924,7 +972,9 @@ onMounted(loadAll)
         </fieldset>
 
         <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
-          <legend class="fieldset-legend">{{ tr('扫描调度策略') }}</legend>
+          <legend class="fieldset-legend">
+            <HelpTooltip :content="tr('控制不同任务来源命中非自建 CDN 专用 IP 时的扫描行为：全量扫描、仅扫 Web 端口或跳过。')">{{ tr('扫描调度策略') }}</HelpTooltip>
+          </legend>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div v-for="item in scanPolicyItems" :key="item.key" class="fieldset min-w-0 py-0">
               <label :for="`cdn-policy-${item.key}`" class="label py-1 text-xs">{{ item.label }}</label>
@@ -945,7 +995,9 @@ onMounted(loadAll)
           </div>
           <div class="grid gap-4 md:grid-cols-2">
             <div class="fieldset min-w-0 py-0">
-              <label for="cdn-ecs-subnets" class="label py-1 text-xs">{{ tr('ECS 子网列表（每行一个）') }}</label>
+              <label for="cdn-ecs-subnets" class="label py-1 text-xs">
+                <HelpTooltip :content="tr('EDNS Client Subnet 查询使用的公网子网（CIDR），用于从不同地域视角检测解析地址离散度。')">{{ tr('ECS 子网列表（每行一个）') }}</HelpTooltip>
+              </label>
               <textarea id="cdn-ecs-subnets" v-model="subnetsText" rows="5" class="textarea w-full font-mono text-xs" spellcheck="false"></textarea>
             </div>
             <div class="space-y-3">
@@ -954,11 +1006,15 @@ onMounted(loadAll)
                 <span class="text-sm">{{ tr('启用多视角 DNS 探测') }}</span>
               </label>
               <div class="fieldset min-w-0 py-0">
-                <label for="cdn-max-active-tasks" class="label py-1 text-xs">{{ tr('全局并发任务上限') }}</label>
+                <label for="cdn-max-active-tasks" class="label py-1 text-xs">
+                  <HelpTooltip :content="tr('全系统同时运行的 P2 多视角 DNS 探测任务数量上限。')">{{ tr('全局并发任务上限') }}</HelpTooltip>
+                </label>
                 <input id="cdn-max-active-tasks" v-model.number="settings.multi_view_dns.max_active_tasks" type="number" min="1" max="200" class="input input-sm w-full" />
               </div>
               <div class="fieldset min-w-0 py-0">
-                <label for="cdn-max-domains-per-task" class="label py-1 text-xs">{{ tr('单任务域名上限') }}</label>
+                <label for="cdn-max-domains-per-task" class="label py-1 text-xs">
+                  <HelpTooltip :content="tr('单个多视角 DNS 探测任务最多包含的域名数量。')">{{ tr('单任务域名上限') }}</HelpTooltip>
+                </label>
                 <input id="cdn-max-domains-per-task" v-model.number="settings.multi_view_dns.max_domains_per_task" type="number" min="1" max="10000" class="input input-sm w-full" />
               </div>
             </div>
@@ -1047,24 +1103,28 @@ onMounted(loadAll)
       <!-- Lookup -->
       <section v-if="activeTab === 'lookup'" class="space-y-4">
         <form class="card border border-base-300 bg-base-100 p-4 space-y-3" @submit.prevent="runLookup">
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="fieldset min-w-0 py-0">
-              <label for="cdn-lookup-mode" class="label py-1 text-xs">{{ tr('查询类型') }}</label>
+          <div class="control-row grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+            <div class="fieldset min-w-0">
+              <label for="cdn-lookup-mode" class="label text-xs">{{ tr('查询类型') }}</label>
               <select id="cdn-lookup-mode" v-model="lookupForm.mode" class="select select-sm w-full">
                 <option value="ip">IP</option>
                 <option value="domain">{{ tr('域名') }}</option>
               </select>
             </div>
-            <div class="fieldset min-w-0 py-0">
-              <label for="cdn-lookup-target" class="label py-1 text-xs">{{ lookupForm.mode === 'ip' ? 'IP' : tr('域名') }}</label>
+            <div class="fieldset min-w-0">
+              <label for="cdn-lookup-target" class="label text-xs">{{ lookupForm.mode === 'ip' ? 'IP' : tr('域名') }}</label>
               <input id="cdn-lookup-target" v-model="lookupForm.target" type="text" class="input input-sm font-mono w-full" :placeholder="lookupForm.mode === 'ip' ? '104.16.132.229' : 'www.example.com'" />
             </div>
-            <div v-if="lookupForm.mode === 'ip'" class="fieldset min-w-0 py-0">
-              <label for="cdn-lookup-asn" class="label py-1 text-xs">ASN ({{ tr('可选') }})</label>
+            <div v-if="lookupForm.mode === 'ip'" class="fieldset min-w-0">
+              <label for="cdn-lookup-asn" class="label text-xs">
+                <HelpTooltip :content="tr('可选填目标 IP 所属自治系统号（如 AS13335），用于模拟 MaxMind ASN 证据。')">ASN ({{ tr('可选') }})</HelpTooltip>
+              </label>
               <input id="cdn-lookup-asn" v-model="lookupForm.asn" type="text" class="input input-sm font-mono w-full" placeholder="AS13335" />
             </div>
-            <div v-else class="fieldset min-w-0 py-0">
-              <label for="cdn-lookup-cname" class="label py-1 text-xs">CNAME ({{ tr('可选') }})</label>
+            <div v-else class="fieldset min-w-0">
+              <label for="cdn-lookup-cname" class="label text-xs">
+                <HelpTooltip :content="tr('可选填域名的 CNAME 链路（多个以英文逗号分隔），用于模拟 CNAME 后缀匹配。')">CNAME ({{ tr('可选') }})</HelpTooltip>
+              </label>
               <input id="cdn-lookup-cname" v-model="lookupForm.cname" type="text" class="input input-sm font-mono w-full" placeholder="a.cloudfront.net" />
             </div>
             <div class="flex items-end">
@@ -1075,7 +1135,9 @@ onMounted(loadAll)
             </div>
           </div>
           <div v-if="lookupForm.mode === 'ip'" class="fieldset min-w-0 py-0">
-            <label for="cdn-lookup-headers" class="label py-1 text-xs">{{ tr('HTTP 请求头/响应头（可选，每行一条 Name: Value）') }}</label>
+            <label for="cdn-lookup-headers" class="label py-1 text-xs">
+              <HelpTooltip :content="tr('可选填实测 HTTP 头（每行一条 Name: Value），用于即时验证自定义 header 通配符规则。')">{{ tr('HTTP 请求头/响应头（可选，每行一条 Name: Value）') }}</HelpTooltip>
+            </label>
             <textarea id="cdn-lookup-headers" v-model="lookupForm.headers" rows="2" class="textarea textarea-sm w-full font-mono text-xs" spellcheck="false" placeholder="server: cloudflare&#10;x-mycdn-node: edge-01"></textarea>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
