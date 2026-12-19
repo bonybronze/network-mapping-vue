@@ -421,7 +421,7 @@ onMounted(async () => {
           </fieldset>
           <div class="min-w-0 sm:col-span-2">
             <div class="flex justify-end">
-              <button type="button" class="btn btn-outline btn-sm" :aria-expanded="advancedOpen" aria-controls="sso-advanced-settings" @click="advancedOpen = !advancedOpen">
+              <button type="button" class="btn btn-ghost btn-sm" :aria-expanded="advancedOpen" aria-controls="sso-advanced-settings" @click="advancedOpen = !advancedOpen">
                 {{ tr('高级设置') }}
                 <ChevronDown :size="16" class="transition-transform duration-200" :class="advancedOpen ? 'rotate-180' : ''" aria-hidden="true" />
               </button>
