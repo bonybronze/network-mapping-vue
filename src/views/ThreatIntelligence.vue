@@ -223,7 +223,7 @@ useResourceEvents(() => ['sources', 'jobs', 'articles'].includes(tab.value) ? `/
     <div v-if="error" role="alert" class="alert alert-error">{{ error }}</div>
     <div v-if="notice" role="status" class="alert alert-info">{{ notice }}</div>
     <div class="card border border-base-300 bg-base-100 p-4">
-      <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr("LLM 文章提取") }}</h2><p class="mt-2 text-sm opacity-65">{{ settings.ai_enabled ? tr("已启用 · {0}", [settings.ai_model]) : tr("当前已暂停，可信 IOC 同步继续运行。") }} {{ tr("所有 LLM 提议固定人工审核。") }}</p></div><router-link to="/llm/basic" class="btn btn-outline btn-sm">{{ tr("前往 LLM 设置") }}</router-link></div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr("LLM 文章提取") }}</h2><p class="mt-2 text-sm opacity-65">{{ settings.ai_enabled ? tr("已启用 · {0}", [settings.ai_model]) : tr("当前已暂停，可信 IOC 同步继续运行。") }} {{ tr("所有 LLM 提议固定人工审核。") }}</p></div><router-link to="/llm/basic" class="btn btn-link btn-neutral btn-sm">{{ tr("前往 LLM 设置") }}</router-link></div>
     </div>
     <div role="tablist" class="tabs tabs-border overflow-x-auto flex-nowrap"><button v-for="(label, key) in tabs" :key="key" type="button" role="tab" class="tab whitespace-nowrap" :aria-selected="tab === key" :class="{ 'tab-active': tab === key }" @click="changeTab(key)">{{ label }}</button></div>
     <div class="flex min-w-0 flex-wrap items-center justify-end gap-3">

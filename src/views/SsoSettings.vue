@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { Cable, ChevronDown, CircleX, FileCheck, RotateCcwClock, RotateCw, SquarePen } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { Cable, Check, ChevronDown, CircleX, Copy, FileCheck, RotateCcwClock, RotateCw, SquarePen } from '@lucide/vue'
 import { tr, uiText } from '@/i18n'
 import { formatDateTime } from '@/i18n/time'
 import AccessVerification from '@/components/AccessVerification.vue'
@@ -84,6 +84,8 @@ function onRoleMappingRoleChange(rule) {
   rule.permissions = [...(defaultRolePermissions[rule.role] || [])]
 }
 const generatedScimToken = ref('')
+const copiedKey = ref('')
+let copyTimer = null
 let scimSaved = ''
 const scimDirty = computed(() => scim.value !== null && scimEditing.value && (scimAllowlistPending.value || JSON.stringify(scimDraft.value) !== scimSaved))
 const scimBaseUrl = computed(() => {
@@ -103,9 +105,9 @@ const registrationModes = [
 ]
 const fields = [
   { key: 'display_name', label: '登录入口名称', limit: 100, type: 'text' },
-  { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url', mono: true },
-  { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text', mono: true },
-  { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url', mono: true },
+  { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url', mono: true, copyable: true },
+  { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text', mono: true, copyable: true },
+  { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url', mono: true, copyable: true },
   { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url', mono: true },
 ]
 const advancedFields = [
@@ -456,6 +458,39 @@ async function revokeScimToken() {
   }
 }
 
+async function copyValue(value, key) {
+  if (!value) return
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(value)
+    copied = true
+  } catch {
+    const textarea = window.document.createElement('textarea')
+    textarea.value = value
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    window.document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      copied = window.document.execCommand('copy')
+    } catch {
+      copied = false
+    } finally {
+      textarea.remove()
+    }
+  }
+  if (!copied) {
+    alert.value = { type: 'error', title: tr('浏览器不允许复制，请手动选择文本。') }
+    return
+  }
+  copiedKey.value = key
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    if (copiedKey.value === key) copiedKey.value = ''
+  }, 1600)
+}
+
 useUnsavedChanges(dirty, () => {
   if (scimDirty.value) return saveScim()
   return save(secretDirty.value)
@@ -471,6 +506,9 @@ onMounted(async () => {
     alert.value = { type: 'error', title: tr('企业单点登录失败'), description: tr('试登时请选择已绑定的企业身份并确认身份提供方返回用户名；首次绑定还需返回已验证邮箱。') }
   }
 })
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer)
+})
 </script>
 
 <template>
@@ -482,7 +520,7 @@ onMounted(async () => {
         <h1 class="page-title">{{ tr('单点登录') }}</h1>
         <p class="mt-1 text-sm opacity-65">{{ tr('管理 OIDC 身份提供方配置、试点试登验证、版本回滚及新用户注册邀请') }}</p>
       </div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="load">
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action" @click="load">
         <RotateCw :size="15" aria-hidden="true" />
         {{ tr('重新加载') }}
       </button>
@@ -509,15 +547,15 @@ onMounted(async () => {
             </div>
           </dl>
           <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
-            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">
               <FileCheck :size="15" aria-hidden="true" />
               {{ tr('本地校验') }}
             </button>
-            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">
               <Cable :size="15" aria-hidden="true" />
               {{ tr('连接校验') }}
             </button>
-            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">
               <RotateCcwClock :size="15" aria-hidden="true" />
               {{ tr('修订历史') }}
             </button>
@@ -554,7 +592,7 @@ onMounted(async () => {
                 <h2 class="text-lg font-semibold">{{ tr('SSO 配置') }}</h2>
                 <span class="badge badge-ghost badge-sm font-medium">OIDC</span>
               </div>
-              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || secretDirty" @click="toggleEdit">
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || secretDirty" @click="toggleEdit">
                 <CircleX v-if="editing" :size="15" aria-hidden="true" />
                 <SquarePen v-else :size="15" aria-hidden="true" />
                 {{ tr(editing ? '取消编辑' : '编辑配置') }}
@@ -569,7 +607,20 @@ onMounted(async () => {
                   <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
                 </legend>
                 <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
-                <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all" :class="field.mono ? 'font-mono' : ''">{{ document[field.key] || '—' }}</div>
+                <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 px-3 text-sm" :class="field.copyable && document[field.key] ? 'py-1.5 pr-1.5' : 'py-2'">
+                  <span class="min-w-0 flex-1 break-all" :class="[field.mono ? 'font-mono' : '', field.copyable && document[field.key] ? 'select-all' : '']">{{ document[field.key] || '—' }}</span>
+                  <button
+                    v-if="field.copyable && document[field.key]"
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square shrink-0"
+                    :aria-label="tr(copiedKey === field.key ? '已复制' : '复制')"
+                    :title="tr(copiedKey === field.key ? '已复制' : '复制')"
+                    @click="copyValue(document[field.key], field.key)"
+                  >
+                    <Check v-if="copiedKey === field.key" :size="14" class="text-success" aria-hidden="true" />
+                    <Copy v-else :size="14" aria-hidden="true" />
+                  </button>
+                </div>
               </fieldset>
               <fieldset class="fieldset min-w-0">
                 <legend class="fieldset-legend">{{ tr('客户端认证方式') }}</legend>
@@ -665,7 +716,7 @@ onMounted(async () => {
                 <h2 class="text-lg font-semibold">{{ tr('SCIM v2 自动开通') }}</h2>
                 <span class="badge badge-sm" :class="scim.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(scim.enabled ? '已启用' : '未启用') }}</span>
               </div>
-              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || draftDirty || secretDirty" @click="toggleScimEdit">
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || draftDirty || secretDirty" @click="toggleScimEdit">
                 <CircleX v-if="scimEditing" :size="15" aria-hidden="true" />
                 <SquarePen v-else :size="15" aria-hidden="true" />
                 {{ tr(scimEditing ? '取消编辑' : '编辑配置') }}
@@ -677,8 +728,19 @@ onMounted(async () => {
                 <legend class="fieldset-legend">
                   <label for="scim-base-url">{{ tr('SCIM 基础地址') }}</label>
                 </legend>
-                <input v-if="scimEditing" id="scim-base-url" :value="scimBaseUrl" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
-                <div v-else id="scim-base-url" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all select-all">{{ scimBaseUrl }}</div>
+                <div id="scim-base-url" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 py-1.5 pr-1.5 pl-3 text-sm">
+                  <span class="min-w-0 flex-1 break-all font-mono select-all">{{ scimBaseUrl }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square shrink-0"
+                    :aria-label="tr(copiedKey === 'scim_base_url' ? '已复制' : '复制')"
+                    :title="tr(copiedKey === 'scim_base_url' ? '已复制' : '复制')"
+                    @click="copyValue(scimBaseUrl, 'scim_base_url')"
+                  >
+                    <Check v-if="copiedKey === 'scim_base_url'" :size="14" class="text-success" aria-hidden="true" />
+                    <Copy v-else :size="14" aria-hidden="true" />
+                  </button>
+                </div>
               </fieldset>
               <fieldset class="fieldset min-w-0">
                 <legend class="fieldset-legend">{{ tr('协议开关') }}</legend>
@@ -727,7 +789,7 @@ onMounted(async () => {
                           <select :id="'scim-mapping-role-' + index" v-model.number="rule.role" class="select select-bordered select-sm w-full" @change="onRoleMappingRoleChange(rule)">
                             <option v-for="role in userRoles" :key="role.id" :value="role.id">{{ tr(role.label) }}</option>
                           </select>
-                          <button type="button" class="btn btn-outline btn-error btn-sm shrink-0" @click="removeRoleMapping(index)">{{ tr('移除') }}</button>
+                          <button type="button" class="btn btn-soft btn-error btn-sm shrink-0" @click="removeRoleMapping(index)">{{ tr('移除') }}</button>
                         </div>
                       </fieldset>
                     </div>
@@ -738,7 +800,7 @@ onMounted(async () => {
                       </label>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="scimDraft.role_mappings.length >= maxRoleMappings" @click="addRoleMapping">{{ tr('添加映射规则') }}</button>
+                  <button type="button" class="btn btn-ghost btn-sm" :disabled="scimDraft.role_mappings.length >= maxRoleMappings" @click="addRoleMapping">{{ tr('添加映射规则') }}</button>
                 </div>
                 <div v-else class="overflow-x-auto rounded-field bg-base-200 px-3 py-2 text-sm">
                   <table v-if="scim.role_mappings?.length" class="table table-sm">
@@ -818,15 +880,27 @@ onMounted(async () => {
                   </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="rotateScimToken">{{ tr(scim.has_token ? '重新生成令牌' : '生成访问令牌') }}</button>
-                  <button v-if="scim.has_token" type="button" class="btn btn-outline btn-error btn-sm" :disabled="!!action" @click="revokeScimToken">{{ tr('吊销令牌') }}</button>
+                  <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action" @click="rotateScimToken">{{ tr(scim.has_token ? '重新生成令牌' : '生成访问令牌') }}</button>
+                  <button v-if="scim.has_token" type="button" class="btn btn-soft btn-error btn-sm" :disabled="!!action" @click="revokeScimToken">{{ tr('吊销令牌') }}</button>
                 </div>
               </div>
               <fieldset v-if="generatedScimToken" class="fieldset min-w-0">
                 <legend class="fieldset-legend">
                   <label for="scim-generated-token">{{ tr('令牌仅展示一次，请立即复制到身份提供方。') }}</label>
                 </legend>
-                <input id="scim-generated-token" :value="generatedScimToken" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
+                <div id="scim-generated-token" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 py-1.5 pr-1.5 pl-3 text-sm">
+                  <span class="min-w-0 flex-1 break-all font-mono select-all">{{ generatedScimToken }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square shrink-0"
+                    :aria-label="tr(copiedKey === 'scim_token' ? '已复制' : '复制')"
+                    :title="tr(copiedKey === 'scim_token' ? '已复制' : '复制')"
+                    @click="copyValue(generatedScimToken, 'scim_token')"
+                  >
+                    <Check v-if="copiedKey === 'scim_token'" :size="14" class="text-success" aria-hidden="true" />
+                    <Copy v-else :size="14" aria-hidden="true" />
+                  </button>
+                </div>
               </fieldset>
             </div>
           </form>
@@ -847,8 +921,8 @@ onMounted(async () => {
             </div>
             <p class="text-sm opacity-70">{{ tr('先校验身份提供方连接，再绑定试点账户。用已绑定的企业身份完成试登后即可启用。') }}</p>
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== false" @click="startPilot('bind')">{{ tr('绑定试点身份') }}</button>
-              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== true" @click="startPilot('trial')">{{ tr('发起试登') }}</button>
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || dirty || pilotBound !== false" @click="startPilot('bind')">{{ tr('绑定试点身份') }}</button>
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || dirty || pilotBound !== true" @click="startPilot('trial')">{{ tr('发起试登') }}</button>
             </div>
             <div class="space-y-4 border-t border-base-300 pt-4">
               <fieldset class="grid min-w-0 gap-3" :disabled="!!action">
@@ -870,7 +944,7 @@ onMounted(async () => {
                 <button type="button" class="btn btn-neutral btn-sm" :disabled="!!action || dirty || !status.trial_passed" @click="transition('activate', '启用当前已通过试登的 SSO 草稿？')">{{ tr('启用 SSO') }}</button>
                 <button v-if="status.active_revision && rollbackRevision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="startPilot('trial', rollbackRevision)">{{ tr('试登回滚修订') }}</button>
                 <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !rollbackRevision" @click="transition('rollback', '回滚到输入的 SSO 修订？')">{{ tr('回滚') }}</button>
-                <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
+                <button v-if="status.active_revision" type="button" class="btn btn-soft btn-error btn-sm" :disabled="!!action || dirty" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
               </div>
             </div>
           </div>
@@ -888,7 +962,7 @@ onMounted(async () => {
             </fieldset>
             <div class="flex flex-wrap gap-2 self-start">
               <button type="submit" class="btn btn-neutral btn-sm" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
-              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="createRegistrationInvitation(true)">{{ tr('发送邀请邮件') }}</button>
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action" @click="createRegistrationInvitation(true)">{{ tr('发送邀请邮件') }}</button>
             </div>
             <fieldset v-if="registrationLink" class="fieldset min-w-0">
               <legend class="fieldset-legend">

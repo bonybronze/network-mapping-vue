@@ -422,7 +422,7 @@ onMounted(() => loadUsers({ page: 1 }))
                 <div class="font-medium">{{ managedUser.username }} <span v-if="managedUser.isSelf" class="badge badge-outline badge-xs">{{ tr("当前账号") }}</span></div>
                 <div class="mt-1 max-w-52 truncate text-xs opacity-60">{{ managedUser.email || tr("未设置邮箱") }}</div>
               </td>
-              <td><span class="badge badge-outline">{{ tr(roles.find(role => role.id === managedUser.role)?.label || "未知") }}</span></td>
+              <td><span class="badge badge-ghost">{{ tr(roles.find(role => role.id === managedUser.role)?.label || "未知") }}</span></td>
               <td><span class="badge" :class="statusInfo(managedUser.status).class">{{ statusInfo(managedUser.status).label }}</span><div v-if="managedUser.enable2fa" class="mt-1 text-xs opacity-60">{{ tr("已启用 2FA") }}</div></td>
               <td><span class="font-medium">{{ managedUser.activeSessionCount }}</span><span class="ml-1 text-xs opacity-60">{{ tr("个有效会话") }}</span></td>
               <td><div>{{ formatTime(managedUser.lastLoginAt) }}</div><div class="mt-1 text-xs opacity-60">{{ managedUser.lastLoginIp || '--' }}</div></td>
@@ -436,8 +436,8 @@ onMounted(() => loadUsers({ page: 1 }))
                     <button class="btn btn-ghost btn-xs" @click="openAllowlistDialog(managedUser)"> {{ tr("白名单") }}<span v-if="managedUser.loginIpAllowlistCount" class="badge badge-xs">{{ managedUser.loginIpAllowlistCount }}</span>
                     </button>
                     <button class="btn btn-ghost btn-xs" :disabled="managedUser.isSelf || actionUserId !== null || managedUser.activeSessionCount === 0" @click="kickUser(managedUser)">{{ tr("踢出") }}</button>
-                    <button class="btn btn-outline btn-xs" :class="managedUser.status === 'disabled' ? 'btn-success' : 'btn-warning'" :disabled="managedUser.isSelf || actionUserId !== null" @click="toggleUser(managedUser)">{{ managedUser.status === 'disabled' ? tr("启用") : tr("禁用") }}</button>
-                    <button class="btn btn-error btn-outline btn-xs" :disabled="managedUser.isSelf || actionUserId !== null" @click="openDeleteDialog(managedUser)">{{ tr("删除") }}</button>
+                    <button class="btn btn-soft btn-xs" :class="managedUser.status === 'disabled' ? 'btn-success' : 'btn-warning'" :disabled="managedUser.isSelf || actionUserId !== null" @click="toggleUser(managedUser)">{{ managedUser.status === 'disabled' ? tr("启用") : tr("禁用") }}</button>
+                    <button class="btn btn-error btn-soft btn-xs" :disabled="managedUser.isSelf || actionUserId !== null" @click="openDeleteDialog(managedUser)">{{ tr("删除") }}</button>
                   </template>
                 </div>
               </td>
