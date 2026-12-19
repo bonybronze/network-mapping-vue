@@ -12,6 +12,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { withAccountVerification } from '@/utils/accountVerification.js'
 import http from '@/utils/http'
 import { ipValues } from '@/utils/ipEntries'
+import { userRoles, rolePermissions } from '@/utils/userAccess.js'
 
 const endpoint = '/api/config/sso'
 const verification = ref(null)
@@ -40,7 +41,48 @@ const scimForm = ref(null)
 const scimAllowlistPicker = ref(null)
 const scimAllowlistPending = ref(false)
 const scimEditing = ref(false)
-const scimDraft = ref({ enabled: false, allow_profile_sync: true, ip_allowlist_text: '', ip_group_ids: [], change_reason: '' })
+const scimDraft = ref({ enabled: false, allow_profile_sync: true, allow_access_sync: true, ip_allowlist_text: '', ip_group_ids: [], role_mappings: [], change_reason: '' })
+const maxRoleMappings = computed(() => scim.value?.max_role_mappings || 64)
+const defaultRolePermissions = {
+  2: ['read_results', 'create_scan', 'cancel_scan', 'retry_scan', 'export_results'],
+  3: ['read_results', 'export_results'],
+  4: ['read_audit', 'export_audit'],
+}
+
+function cloneRoleMappings(mappings) {
+  return (mappings || []).map(rule => ({
+    external_value: rule.external_value || '',
+    role: rule.role,
+    permissions: [...(rule.permissions || [])],
+  }))
+}
+
+function roleLabel(role) {
+  const item = userRoles.find(entry => entry.id === role)
+  return tr(item ? item.label : String(role))
+}
+
+function permissionLabel(role, id) {
+  const item = rolePermissions(role).find(entry => entry.id === id)
+  return tr(item ? item.label : id)
+}
+
+function addRoleMapping() {
+  if (scimDraft.value.role_mappings.length >= maxRoleMappings.value) return
+  scimDraft.value.role_mappings.push({
+    external_value: '',
+    role: 3,
+    permissions: [...defaultRolePermissions[3]],
+  })
+}
+
+function removeRoleMapping(index) {
+  scimDraft.value.role_mappings.splice(index, 1)
+}
+
+function onRoleMappingRoleChange(rule) {
+  rule.permissions = [...(defaultRolePermissions[rule.role] || [])]
+}
 const generatedScimToken = ref('')
 let scimSaved = ''
 const scimDirty = computed(() => scim.value !== null && scimEditing.value && (scimAllowlistPending.value || JSON.stringify(scimDraft.value) !== scimSaved))
@@ -81,8 +123,10 @@ function applyScim(data) {
   scimDraft.value = {
     enabled: Boolean(data.enabled),
     allow_profile_sync: data.allow_profile_sync !== false,
+    allow_access_sync: data.allow_access_sync !== false,
     ip_allowlist_text: (data.ip_allowlist || []).join('\n'),
     ip_group_ids: [...(data.ip_group_ids || [])],
+    role_mappings: cloneRoleMappings(data.role_mappings),
     change_reason: '',
   }
   scimSaved = JSON.stringify(scimDraft.value)
@@ -332,8 +376,14 @@ async function saveScim() {
   const payload = {
     enabled: Boolean(scimDraft.value.enabled),
     allow_profile_sync: Boolean(scimDraft.value.allow_profile_sync),
+    allow_access_sync: Boolean(scimDraft.value.allow_access_sync),
     ip_allowlist: ipValues(scimDraft.value.ip_allowlist_text),
     ip_group_ids: scimDraft.value.ip_group_ids,
+    role_mappings: scimDraft.value.role_mappings.map(rule => ({
+      external_value: rule.external_value.trim(),
+      role: rule.role,
+      permissions: [...rule.permissions],
+    })),
     change_reason: scimDraft.value.change_reason.trim(),
   }
   try {
@@ -644,7 +694,76 @@ onMounted(async () => {
                   <input v-model="scimDraft.allow_profile_sync" type="checkbox" class="toggle toggle-sm" :disabled="!scimEditing" />
                   <span class="text-sm">{{ tr('自动更新用户资料') }}</span>
                 </label>
-                <p class="text-xs opacity-65">{{ tr('自动同步用户名和邮箱，管理员用户将被直接忽略。') }}</p>
+                <p class="text-xs opacity-65">{{ tr('自动同步用户名和邮箱（包含管理员用户）；管理员的停用与删除请求仍会被忽略。') }}</p>
+              </fieldset>
+              <fieldset class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">{{ tr('权限同步') }}</legend>
+                <label class="flex cursor-pointer items-center gap-3">
+                  <input v-model="scimDraft.allow_access_sync" type="checkbox" class="toggle toggle-sm" :disabled="!scimEditing" />
+                  <span class="text-sm">{{ tr('自动调整用户权限') }}</span>
+                </label>
+                <p class="text-xs opacity-65">{{ tr('根据 SCIM 角色、权限声明或组映射自动调整普通、只读、审计用户的角色与权限；管理员用户不自动调整。') }}</p>
+              </fieldset>
+              <fieldset class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">
+                  <HelpTooltip :content="tr('按列表顺序匹配 SCIM 用户的 roles 与 Groups 名称（不区分大小写）。未命中时回退至内置角色名（user、read_only、auditor）。映射规则不允许授予管理员角色。')">
+                    <span class="cursor-help">{{ tr('SCIM 角色与组映射') }}</span>
+                  </HelpTooltip>
+                </legend>
+                <div v-if="scimEditing" class="space-y-3">
+                  <div v-for="(rule, index) in scimDraft.role_mappings" :key="index" class="space-y-3 rounded-box border border-base-300 bg-base-200/40 p-3">
+                    <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+                      <fieldset class="fieldset min-w-0">
+                        <legend class="fieldset-legend">
+                          <label :for="'scim-mapping-value-' + index">{{ tr('SCIM 角色 / 组名') }}</label>
+                        </legend>
+                        <input :id="'scim-mapping-value-' + index" v-model.trim="rule.external_value" class="input input-bordered input-sm w-full font-mono" maxlength="128" placeholder="SecOps-Scanners" required />
+                      </fieldset>
+                      <fieldset class="fieldset min-w-0">
+                        <legend class="fieldset-legend">
+                          <label :for="'scim-mapping-role-' + index">{{ tr('映射角色') }}</label>
+                        </legend>
+                        <div class="flex items-center gap-2">
+                          <select :id="'scim-mapping-role-' + index" v-model.number="rule.role" class="select select-bordered select-sm w-full" @change="onRoleMappingRoleChange(rule)">
+                            <option v-for="role in userRoles" :key="role.id" :value="role.id">{{ tr(role.label) }}</option>
+                          </select>
+                          <button type="button" class="btn btn-outline btn-error btn-sm shrink-0" @click="removeRoleMapping(index)">{{ tr('移除') }}</button>
+                        </div>
+                      </fieldset>
+                    </div>
+                    <div class="flex flex-wrap gap-x-4 gap-y-2">
+                      <label v-for="perm in rolePermissions(rule.role)" :key="perm.id" class="flex cursor-pointer items-center gap-2 text-xs">
+                        <input v-model="rule.permissions" :value="perm.id" type="checkbox" class="checkbox checkbox-xs" />
+                        <span>{{ tr(perm.label) }}</span>
+                      </label>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" :disabled="scimDraft.role_mappings.length >= maxRoleMappings" @click="addRoleMapping">{{ tr('添加映射规则') }}</button>
+                </div>
+                <div v-else class="overflow-x-auto rounded-field bg-base-200 px-3 py-2 text-sm">
+                  <table v-if="scim.role_mappings?.length" class="table table-sm">
+                    <caption class="sr-only">{{ tr('SCIM 角色与组映射') }}</caption>
+                    <thead>
+                      <tr>
+                        <th>{{ tr('SCIM 角色 / 组名') }}</th>
+                        <th>{{ tr('映射角色') }}</th>
+                        <th>{{ tr('权限') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="(rule, index) in scim.role_mappings" :key="index">
+                        <td class="font-mono break-all">{{ rule.external_value }}</td>
+                        <td class="whitespace-nowrap">{{ roleLabel(rule.role) }}</td>
+                        <td>
+                          <div class="flex flex-wrap gap-1">
+                            <span v-for="perm in rule.permissions" :key="perm" class="badge badge-ghost badge-sm">{{ permissionLabel(rule.role, perm) }}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <span v-else class="opacity-65">{{ tr('未配置自定义映射（仅使用内置角色名与权限声明）') }}</span>
+                </div>
               </fieldset>
               <fieldset class="fieldset min-w-0 sm:col-span-2">
                 <legend class="fieldset-legend">

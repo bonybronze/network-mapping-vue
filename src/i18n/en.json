@@ -6233,5 +6233,15 @@
   "SCIM 访问令牌已吊销": "SCIM access token revoked",
   "SCIM 访问令牌吊销失败": "Failed to revoke SCIM access token",
   "可添加 IPv4、IPv6、CIDR 直接地址或复用的 IP 组。直接地址和 IP 组均为空时表示不限制来源，生产环境建议配置为身份提供方出口地址。": "Add direct IPv4, IPv6, or CIDR addresses, or reusable IP groups. Leaving both empty allows any source; restricting to identity provider egress addresses is recommended in production.",
-  "SCIM 白名单组配置无效，后续 SCIM 请求将被拒绝；请调整或移除失效的 IP 组后保存。": "The SCIM allowlist group configuration is invalid and future SCIM requests will be rejected. Update or remove invalid IP groups and save."
+  "SCIM 白名单组配置无效，后续 SCIM 请求将被拒绝；请调整或移除失效的 IP 组后保存。": "The SCIM allowlist group configuration is invalid and future SCIM requests will be rejected. Update or remove invalid IP groups and save.",
+  "自动同步用户名和邮箱（包含管理员用户）；管理员的停用与删除请求仍会被忽略。": "Automatically sync usernames and emails (including administrator accounts); deactivation and deletion requests for administrators are still ignored.",
+  "权限同步": "Access sync",
+  "自动调整用户权限": "Automatically adjust user access",
+  "根据 SCIM 角色、权限声明或组映射自动调整普通、只读、审计用户的角色与权限；管理员用户不自动调整。": "Automatically adjust roles and permissions for standard, read-only, and auditor accounts based on SCIM roles, entitlements, or group mappings; administrator accounts are never adjusted.",
+  "按列表顺序匹配 SCIM 用户的 roles 与 Groups 名称（不区分大小写）。未命中时回退至内置角色名（user、read_only、auditor）。映射规则不允许授予管理员角色。": "Matches SCIM user roles and group names in list order (case-insensitive). Falls back to built-in role names (user, read_only, auditor) when unmatched. Mapping rules cannot grant the administrator role.",
+  "SCIM 角色与组映射": "SCIM role and group mappings",
+  "SCIM 角色 / 组名": "SCIM role / group name",
+  "映射角色": "Mapped role",
+  "添加映射规则": "Add mapping rule",
+  "未配置自定义映射（仅使用内置角色名与权限声明）": "No custom mappings configured (using built-in role names and entitlements only)"
 }
