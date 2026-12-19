@@ -394,6 +394,7 @@ onMounted(() => {
   fetchPasswordAvailability()
   fetchOidcBinding()
   if (route.query.oidc === 'bound') pushAlert('success', tr('企业身份已绑定'))
+  if (route.query.oidc === 'trial_passed') pushAlert('success', tr('企业登录试登成功'))
   if (route.query.oidc === 'local_failed') pushAlert('error', tr('企业单点登录失败'), tr('请重试或联系管理员。'))
 })
 </script>
