@@ -33,6 +33,25 @@ const registrationLink = ref('')
 const pilotBound = ref(null)
 const editing = ref(false)
 const advancedOpen = ref(false)
+const scim = ref(null)
+const scimForm = ref(null)
+const scimEditing = ref(false)
+const scimDraft = ref({ enabled: false, allow_profile_sync: true, ip_allowlist_text: '', change_reason: '' })
+const generatedScimToken = ref('')
+let scimSaved = ''
+const scimDirty = computed(() => scim.value !== null && scimEditing.value && JSON.stringify(scimDraft.value) !== scimSaved)
+const scimBaseUrl = computed(() => {
+  const endpointPath = scim.value?.endpoint_path || '/api/scim/v2'
+  try {
+    if (document.value?.redirect_uri) {
+      return `${new URL(document.value.redirect_uri).origin}${endpointPath}`
+    }
+  } catch {
+    // Fall back to current origin when redirect_uri is not yet valid.
+  }
+  return `${window.location.origin}${endpointPath}`
+})
+const scimIpEntries = computed(() => scimDraft.value.ip_allowlist_text.split(/[\n,]+/).map(item => item.trim()).filter(Boolean))
 const registrationModes = [
   { value: 'invitation', label: '邀请注册' },
   { value: 'automatic', label: '自动注册' },
@@ -46,13 +65,35 @@ const fields = [
 ]
 const advancedFields = [
   { key: 'username_claim', label: '用户名字段名', help: '填写 ID Token 顶层的用户名声明名称，默认 preferred_username。', limit: 256, type: 'text', mono: true },
-  { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。邮箱仍需通过 email_verified 验证。', limit: 256, type: 'text', mono: true },
+  { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。注册或绑定账户时必须提供且通过 email_verified 验证，其他登录场景可选。', limit: 256, type: 'text', mono: true },
 ]
 
 let saved = ''
 const draftDirty = computed(() => document.value !== null && (JSON.stringify(document.value) !== saved || !!reason.value))
 const secretDirty = computed(() => !!secret.value || !!secretReason.value)
-const dirty = computed(() => draftDirty.value || secretDirty.value)
+const dirty = computed(() => draftDirty.value || secretDirty.value || scimDirty.value)
+
+function applyScim(data) {
+  scim.value = data
+  scimDraft.value = {
+    enabled: Boolean(data.enabled),
+    allow_profile_sync: data.allow_profile_sync !== false,
+    ip_allowlist_text: (data.ip_allowlist || []).join('\n'),
+    change_reason: '',
+  }
+  scimSaved = JSON.stringify(scimDraft.value)
+  scimEditing.value = false
+}
+
+function toggleScimEdit() {
+  if (action.value || draftDirty.value || secretDirty.value) return
+  if (scimEditing.value) {
+    if (scimSaved) scimDraft.value = JSON.parse(scimSaved)
+    scimEditing.value = false
+    return
+  }
+  scimEditing.value = true
+}
 
 function apply(data) {
   status.value = data
@@ -124,7 +165,13 @@ async function load() {
   action.value = 'load'
   alert.value = null
   try {
-    apply((await http.get(endpoint, { timeout: 10000 })).data.data)
+    const [ssoResponse, scimResponse] = await Promise.all([
+      http.get(endpoint, { timeout: 10000 }),
+      http.get(endpoint + '/scim', { timeout: 10000 }),
+    ])
+    apply(ssoResponse.data.data)
+    applyScim(scimResponse.data.data)
+    generatedScimToken.value = ''
   } catch (error) {
     failure(error, '配置读取失败')
   } finally {
@@ -270,7 +317,90 @@ async function toggleHistory() {
   }
 }
 
-useUnsavedChanges(dirty, () => save(secretDirty.value), confirmDialog)
+async function saveScim() {
+  if (action.value || !scimForm.value?.reportValidity()) return false
+  action.value = 'scim-save'
+  alert.value = null
+  const payload = {
+    enabled: Boolean(scimDraft.value.enabled),
+    allow_profile_sync: Boolean(scimDraft.value.allow_profile_sync),
+    ip_allowlist: scimIpEntries.value,
+    change_reason: scimDraft.value.change_reason.trim(),
+  }
+  try {
+    const response = await withAccountVerification(
+      () => http.put(endpoint + '/scim', payload, { timeout: 10000 }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (!response) return false
+    applyScim(response.data.data)
+    alert.value = { type: 'success', title: tr('SCIM v2 配置已保存') }
+    return true
+  } catch (error) {
+    failure(error, 'SCIM v2 配置保存失败')
+    return false
+  } finally {
+    action.value = ''
+  }
+}
+
+async function rotateScimToken() {
+  if (action.value) return
+  if (scim.value?.has_token && !await confirmDialog.value.ask({
+    message: tr('重新生成后旧令牌会立即失效，是否继续？'),
+    confirmText: tr('重新生成'),
+  })) return
+  action.value = 'scim-token'
+  alert.value = null
+  generatedScimToken.value = ''
+  try {
+    const response = await withAccountVerification(
+      () => http.post(endpoint + '/scim/token', { change_reason: scimDraft.value.change_reason.trim() }, { timeout: 10000 }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (!response) return
+    generatedScimToken.value = response.data.data.token
+    applyScim(response.data.data.scim)
+    alert.value = {
+      type: 'success',
+      title: tr('SCIM 访问令牌已生成'),
+      description: tr('令牌仅展示一次，请立即复制到身份提供方。'),
+    }
+  } catch (error) {
+    failure(error, 'SCIM 访问令牌生成失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+async function revokeScimToken() {
+  if (action.value || !scim.value?.has_token) return
+  if (!await confirmDialog.value.ask({
+    message: tr('吊销令牌会立即关闭 SCIM v2 并拒绝后续同步请求，是否继续？'),
+    confirmText: tr('确认吊销'),
+  })) return
+  action.value = 'scim-revoke'
+  alert.value = null
+  try {
+    const response = await withAccountVerification(
+      () => http.delete(endpoint + '/scim/token', { timeout: 10000 }),
+      purpose => verification.value.verify(purpose), 'sso_configuration',
+    )
+    if (!response) return
+    generatedScimToken.value = ''
+    applyScim(response.data.data)
+    alert.value = { type: 'success', title: tr('SCIM 访问令牌已吊销') }
+  } catch (error) {
+    failure(error, 'SCIM 访问令牌吊销失败')
+  } finally {
+    action.value = ''
+  }
+}
+
+useUnsavedChanges(dirty, () => {
+  if (scimDirty.value) return saveScim()
+  return save(secretDirty.value)
+}, confirmDialog)
 onMounted(async () => {
   await load()
   const outcome = new URLSearchParams(window.location.search).get('oidc')
@@ -279,7 +409,7 @@ onMounted(async () => {
   } else if (outcome === 'pilot_bound') {
     alert.value = { type: 'success', title: tr('试点身份已绑定，可以试登') }
   } else if (outcome === 'local_failed') {
-    alert.value = { type: 'error', title: tr('企业单点登录失败'), description: tr('试登时请选择已绑定的企业身份，并确认身份提供方返回用户名和已验证邮箱。') }
+    alert.value = { type: 'error', title: tr('企业单点登录失败'), description: tr('试登时请选择已绑定的企业身份并确认身份提供方返回用户名；首次绑定还需返回已验证邮箱。') }
   }
 })
 </script>
@@ -468,6 +598,93 @@ onMounted(async () => {
               </fieldset>
             </fieldset>
             <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || !secretDirty">{{ tr('保存密钥') }}</button>
+          </form>
+
+          <form v-if="scim" ref="scimForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="saveScim">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-semibold">{{ tr('SCIM v2 自动开通') }}</h2>
+                <span class="badge badge-sm" :class="scim.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(scim.enabled ? '已启用' : '未启用') }}</span>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || draftDirty || secretDirty" @click="toggleScimEdit">
+                <CircleX v-if="scimEditing" :size="15" aria-hidden="true" />
+                <SquarePen v-else :size="15" aria-hidden="true" />
+                {{ tr(scimEditing ? '取消编辑' : '编辑配置') }}
+              </button>
+            </div>
+            <AppAlert v-if="scim.enabled && !status.active_revision" type="warning" :title="tr('当前 SSO 尚未启用')" :description="tr('启用 SSO 后 SCIM v2 接口才会开始生效。')" />
+            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty || secretDirty">
+              <fieldset class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">
+                  <label for="scim-base-url">{{ tr('SCIM 基础地址') }}</label>
+                </legend>
+                <input id="scim-base-url" :value="scimBaseUrl" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">{{ tr('协议开关') }}</legend>
+                <label class="flex cursor-pointer items-center gap-3">
+                  <input v-model="scimDraft.enabled" type="checkbox" class="toggle toggle-sm" :disabled="!scimEditing || (!scim.has_token && !scimDraft.enabled)" />
+                  <span class="text-sm">{{ tr('启用 SCIM v2') }}</span>
+                </label>
+                <p class="text-xs opacity-65">{{ !scim.has_token ? tr('请先生成 SCIM 访问令牌') : tr('通过 SCIM 开通的账号归类为自动注册（只读账号）。') }}</p>
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">{{ tr('资料同步') }}</legend>
+                <label class="flex cursor-pointer items-center gap-3">
+                  <input v-model="scimDraft.allow_profile_sync" type="checkbox" class="toggle toggle-sm" :disabled="!scimEditing" />
+                  <span class="text-sm">{{ tr('自动更新用户资料') }}</span>
+                </label>
+                <p class="text-xs opacity-65">{{ tr('自动同步用户名和邮箱，管理员用户将被直接忽略。') }}</p>
+              </fieldset>
+              <fieldset class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">
+                  <HelpTooltip :content="tr('每行或逗号分隔填写一个 IPv4、IPv6 或 CIDR 地址，最多 64 条。留空表示不限制来源，生产环境建议配置为身份提供方出口地址。')">
+                    <label for="scim-ip-allowlist" class="cursor-help">{{ tr('SCIM 服务器白名单地址') }}</label>
+                  </HelpTooltip>
+                </legend>
+                <textarea v-if="scimEditing" id="scim-ip-allowlist" v-model="scimDraft.ip_allowlist_text" class="textarea textarea-bordered w-full font-mono text-sm" rows="3" placeholder="203.0.113.10/32" />
+                <div v-else id="scim-ip-allowlist" class="flex min-h-10 w-full flex-col justify-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">
+                  <template v-if="scim.ip_allowlist?.length">
+                    <span v-for="entry in scim.ip_allowlist" :key="entry">{{ entry }}</span>
+                  </template>
+                  <span v-else class="font-sans opacity-65">{{ tr('未限制来源地址') }}</span>
+                </div>
+              </fieldset>
+              <fieldset v-if="scimEditing" class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">
+                  <label for="scim-reason">{{ tr('变更原因') }}</label>
+                  <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
+                </legend>
+                <input id="scim-reason" v-model.trim="scimDraft.change_reason" class="input input-bordered w-full" maxlength="500" />
+              </fieldset>
+            </fieldset>
+            <button v-if="scimEditing" type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || draftDirty || secretDirty || !scimDirty">{{ tr('保存 SCIM 配置') }}</button>
+
+            <div class="space-y-3 border-t border-base-300 pt-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <h3 class="text-sm font-semibold">{{ tr('SCIM 访问令牌') }}</h3>
+                  <p class="text-xs opacity-65">
+                    <template v-if="scim.has_token">
+                      <span class="font-mono">{{ scim.token_prefix }}…</span>
+                      <span v-if="scim.token_created_at"> · {{ tr('创建于 {0}', [formatDateTime(scim.token_created_at)]) }}</span>
+                      <span v-if="scim.token_last_used_at"> · {{ tr('最近使用 {0}', [formatDateTime(scim.token_last_used_at)]) }}</span>
+                    </template>
+                    <template v-else>{{ tr('尚未生成访问令牌') }}</template>
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="rotateScimToken">{{ tr(scim.has_token ? '重新生成令牌' : '生成访问令牌') }}</button>
+                  <button v-if="scim.has_token" type="button" class="btn btn-outline btn-error btn-sm" :disabled="!!action" @click="revokeScimToken">{{ tr('吊销令牌') }}</button>
+                </div>
+              </div>
+              <fieldset v-if="generatedScimToken" class="fieldset min-w-0">
+                <legend class="fieldset-legend">
+                  <label for="scim-generated-token">{{ tr('令牌仅展示一次，请立即复制到身份提供方。') }}</label>
+                </legend>
+                <input id="scim-generated-token" :value="generatedScimToken" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
+              </fieldset>
+            </div>
           </form>
         </div>
 

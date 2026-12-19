@@ -75,7 +75,8 @@ onMounted(() => {
     const failures = {
       failed: '请重试或联系管理员。',
       invitation_invalid: '此注册邀请无效、已过期或与登录邮箱不匹配',
-      profile_required: '企业身份必须提供用户名和已验证邮箱',
+      profile_required: '企业身份必须提供用户名',
+      email_required: '注册或绑定企业身份时必须提供已验证邮箱',
       account_conflict: '企业身份无法自动创建账户，请先绑定已有账户或联系管理员',
     }
     if (Object.hasOwn(failures, outcome)) openLoginError(tr('企业单点登录失败'), tr(failures[outcome]))
