@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ChevronDown, CircleX, SquarePen } from '@lucide/vue'
+import { Cable, ChevronDown, CircleX, FileCheck, RotateCcwClock, RotateCw, SquarePen } from '@lucide/vue'
 import { tr, uiText } from '@/i18n'
 import { formatDateTime } from '@/i18n/time'
 import AccessVerification from '@/components/AccessVerification.vue'
@@ -39,14 +39,14 @@ const registrationModes = [
 ]
 const fields = [
   { key: 'display_name', label: '登录入口名称', limit: 100, type: 'text' },
-  { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
-  { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text' },
-  { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url' },
-  { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url' },
+  { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url', mono: true },
+  { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text', mono: true },
+  { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url', mono: true },
+  { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url', mono: true },
 ]
 const advancedFields = [
-  { key: 'username_claim', label: '用户名字段名', help: '填写 ID Token 顶层的用户名声明名称，默认 preferred_username。', limit: 256, type: 'text' },
-  { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。邮箱仍需通过 email_verified 验证。', limit: 256, type: 'text' },
+  { key: 'username_claim', label: '用户名字段名', help: '填写 ID Token 顶层的用户名声明名称，默认 preferred_username。', limit: 256, type: 'text', mono: true },
+  { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。邮箱仍需通过 email_verified 验证。', limit: 256, type: 'text', mono: true },
 ]
 
 let saved = ''
@@ -288,9 +288,15 @@ onMounted(async () => {
   <div class="page-shell space-y-5">
     <ConfirmDialog ref="confirmDialog" />
     <AccessVerification ref="verification" />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="page-title">{{ tr('单点登录') }}</h1>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="load">{{ tr('重新加载') }}</button>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="page-title">{{ tr('单点登录') }}</h1>
+        <p class="mt-1 text-sm opacity-65">{{ tr('管理 OIDC 身份提供方配置、试点试登验证、版本回滚及新用户注册邀请') }}</p>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="load">
+        <RotateCw :size="15" aria-hidden="true" />
+        {{ tr('重新加载') }}
+      </button>
     </div>
 
     <AppAlert v-if="alert" :type="alert.type" :title="alert.title" :description="alert.description" @close="alert = null" />
@@ -298,17 +304,37 @@ onMounted(async () => {
 
     <template v-if="status">
       <div class="card gap-4 border border-base-300 bg-base-100 p-5">
-        <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div><dt class="opacity-60">{{ tr('SSO 状态') }}</dt><dd>{{ status.active_revision ?? tr('未启用') }}</dd></div>
-          <div><dt class="opacity-60">{{ tr('草稿修订') }}</dt><dd>{{ status.revision }}</dd></div>
-          <div><dt class="opacity-60">{{ tr('客户端密钥版本') }}</dt><dd>{{ status.draft.secret_version ?? tr('未配置') }}</dd></div>
-        </dl>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">{{ tr('本地校验') }}</button>
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">{{ tr('连接校验') }}</button>
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">{{ tr('修订历史') }}</button>
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <dl class="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3 sm:divide-x sm:divide-base-300">
+            <div class="sm:pr-5">
+              <dt class="text-xs opacity-60">{{ tr('SSO 状态') }}</dt>
+              <dd class="mt-1 font-semibold tabular-nums" :class="status.active_revision != null ? 'text-2xl' : 'text-base opacity-70'">{{ status.active_revision ?? tr('未启用') }}</dd>
+            </div>
+            <div class="sm:px-5">
+              <dt class="text-xs opacity-60">{{ tr('草稿修订') }}</dt>
+              <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ status.revision }}</dd>
+            </div>
+            <div class="sm:pl-5">
+              <dt class="text-xs opacity-60">{{ tr('客户端密钥版本') }}</dt>
+              <dd class="mt-1 font-semibold tabular-nums" :class="status.draft.secret_version != null ? 'text-2xl' : 'text-base opacity-70'">{{ status.draft.secret_version ?? tr('未配置') }}</dd>
+            </div>
+          </dl>
+          <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
+            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate()">
+              <FileCheck :size="15" aria-hidden="true" />
+              {{ tr('本地校验') }}
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !status.draft.secret_version" @click="validate(true)">
+              <Cable :size="15" aria-hidden="true" />
+              {{ tr('连接校验') }}
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" :aria-expanded="!!revisions" @click="toggleHistory">
+              <RotateCcwClock :size="15" aria-hidden="true" />
+              {{ tr('修订历史') }}
+            </button>
+          </div>
         </div>
-        <div v-if="revisions" class="overflow-x-auto">
+        <div v-if="revisions" class="overflow-x-auto border-t border-base-300 pt-4">
           <table class="table table-sm table-fixed sm:table-auto">
             <caption class="sr-only">{{ tr('修订历史') }}</caption>
             <thead>
@@ -331,163 +357,187 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="card gap-4 border border-base-300 bg-base-100 p-5">
-        <h2 class="text-lg font-semibold">{{ tr('登录入口') }}</h2>
-        <p class="text-sm opacity-70">{{ tr('先校验身份提供方连接，再绑定试点账户。用已绑定的企业身份完成试登后即可启用。') }}</p>
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== false" @click="startPilot('bind')">{{ tr('绑定试点身份') }}</button>
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== true" @click="startPilot('trial')">{{ tr('发起试登') }}</button>
-          <span v-if="status.trial_passed" class="text-sm text-success">{{ tr('当前草稿已通过试登') }}</span>
-          <span v-else-if="pilotBound === true" class="text-sm opacity-70">{{ tr('试点身份已绑定，可以试登') }}</span>
-        </div>
-        <fieldset class="grid gap-4 sm:grid-cols-2" :disabled="!!action">
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-transition-reason">{{ tr('变更原因') }}</label>
-              <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
-            </legend>
-            <input id="sso-transition-reason" v-model.trim="transitionReason" class="input input-bordered w-full" maxlength="500" />
-          </fieldset>
-          <fieldset v-if="status.active_revision" class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-rollback-revision">{{ tr('回滚修订') }}</label>
-            </legend>
-            <input id="sso-rollback-revision" v-model.number="rollbackRevision" class="input input-bordered w-full" type="number" min="1" />
-          </fieldset>
-        </fieldset>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-neutral btn-sm" :disabled="!!action || dirty || !status.trial_passed" @click="transition('activate', '启用当前已通过试登的 SSO 草稿？')">{{ tr('启用 SSO') }}</button>
-          <button v-if="status.active_revision && rollbackRevision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="startPilot('trial', rollbackRevision)">{{ tr('试登回滚修订') }}</button>
-          <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !rollbackRevision" @click="transition('rollback', '回滚到输入的 SSO 修订？')">{{ tr('回滚') }}</button>
-          <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
-        </div>
-      </div>
-
-      <form v-if="status.active_revision" ref="inviteForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="createRegistrationInvitation()">
-        <h2 class="text-lg font-semibold">{{ tr('邀请新用户注册') }}</h2>
-        <fieldset class="fieldset max-w-lg min-w-0">
-          <legend class="fieldset-legend">
-            <label for="sso-invited-email">{{ tr('受邀邮箱') }}</label>
-          </legend>
-          <input id="sso-invited-email" v-model.trim="invitedEmail" class="input input-bordered w-full" type="email" maxlength="320" required :disabled="!!action" />
-        </fieldset>
-        <div class="flex flex-wrap gap-2 self-start">
-          <button type="submit" class="btn btn-neutral btn-sm" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
-          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="createRegistrationInvitation(true)">{{ tr('发送邀请邮件') }}</button>
-        </div>
-        <fieldset v-if="registrationLink" class="fieldset min-w-0">
-          <legend class="fieldset-legend">
-            <label for="sso-registration-link">{{ tr('邀请链接有效期为 15 分钟，只能使用一次。') }}</label>
-          </legend>
-          <input id="sso-registration-link" :value="registrationLink" class="input input-bordered w-full" readonly @focus="$event.target.select()" />
-        </fieldset>
-      </form>
-
-      <form ref="draftForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save()">
-        <div class="flex items-center gap-2">
-          <h2 class="text-lg font-semibold">{{ tr('SSO 配置') }}</h2>
-          <button type="button" class="btn btn-ghost btn-sm btn-square" :disabled="!!action || secretDirty" :aria-label="tr(editing ? '取消编辑' : '编辑')" :title="tr(editing ? '取消编辑' : '编辑')" @click="toggleEdit">
-            <CircleX v-if="editing" :size="16" aria-hidden="true" />
-            <SquarePen v-else :size="16" aria-hidden="true" />
-          </button>
-        </div>
-        <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || secretDirty">
-          <fieldset v-for="field in fields" :key="field.key" class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <HelpTooltip v-if="field.help" :content="tr(field.help)">
-                <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
-              </HelpTooltip>
-              <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
-            </legend>
-            <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
-            <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ document[field.key] || '—' }}</div>
-          </fieldset>
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">{{ tr('客户端认证方式') }}</legend>
-            <div v-if="editing" class="flex min-h-10 flex-wrap items-center gap-4">
-              <label for="sso-client-authentication-basic" class="flex cursor-pointer items-center gap-2">
-                <input id="sso-client-authentication-basic" v-model="document.client_authentication" type="radio" value="client_secret_basic" class="radio radio-sm" />
-                <span>client_secret_basic</span>
-              </label>
-              <label for="sso-client-authentication-post" class="flex cursor-pointer items-center gap-2">
-                <input id="sso-client-authentication-post" v-model="document.client_authentication" type="radio" value="client_secret_post" class="radio radio-sm" />
-                <span>client_secret_post</span>
-              </label>
-            </div>
-            <div v-else id="sso-client-authentication" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ document.client_authentication || '—' }}</div>
-          </fieldset>
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-session-ttl">{{ tr('会话时长上限（秒）') }}</label>
-            </legend>
-            <input v-if="editing" id="sso-session-ttl" v-model.number="document.session_ttl_seconds" class="input input-bordered w-full" type="number" min="60" max="28800" required />
-            <div v-else id="sso-session-ttl" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ document.session_ttl_seconds ?? '—' }}</div>
-          </fieldset>
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-registration-mode">{{ tr('SSO 注册模式') }}</label>
-            </legend>
-            <select v-if="editing" id="sso-registration-mode" v-model="document.registration_mode" class="select select-bordered w-full">
-              <option value="invitation">{{ tr('邀请注册') }}</option>
-              <option value="automatic">{{ tr('自动注册') }}</option>
-            </select>
-            <div v-else id="sso-registration-mode" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ registrationModeLabel(document.registration_mode) }}</div>
-          </fieldset>
-          <div class="min-w-0 sm:col-span-2">
-            <div class="flex justify-end">
-              <button type="button" class="btn btn-ghost btn-sm" :aria-expanded="advancedOpen" aria-controls="sso-advanced-settings" @click="advancedOpen = !advancedOpen">
-                {{ tr('高级设置') }}
-                <ChevronDown :size="16" class="transition-transform duration-200" :class="advancedOpen ? 'rotate-180' : ''" aria-hidden="true" />
+      <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+        <div class="min-w-0 space-y-5 xl:col-span-2">
+          <form ref="draftForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save()">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-semibold">{{ tr('SSO 配置') }}</h2>
+                <span class="badge badge-ghost badge-sm font-medium">OIDC</span>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || secretDirty" @click="toggleEdit">
+                <CircleX v-if="editing" :size="15" aria-hidden="true" />
+                <SquarePen v-else :size="15" aria-hidden="true" />
+                {{ tr(editing ? '取消编辑' : '编辑配置') }}
               </button>
             </div>
-            <div id="sso-advanced-settings" class="grid transition-[grid-template-rows] duration-200 ease-out" :class="advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'" :inert="advancedOpen ? undefined : ''" :aria-hidden="advancedOpen ? 'false' : 'true'">
-              <div class="min-h-0 overflow-hidden transition-opacity duration-200" :class="advancedOpen ? 'opacity-100' : 'opacity-0'">
-                <fieldset class="grid min-w-0 gap-4 pt-4 sm:grid-cols-2">
-                  <fieldset v-for="field in advancedFields" :key="field.key" class="fieldset min-w-0">
-                    <legend class="fieldset-legend">
-                      <HelpTooltip v-if="field.help" :content="tr(field.help)">
-                        <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
-                      </HelpTooltip>
-                      <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
-                    </legend>
-                    <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
-                    <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ document[field.key] || '—' }}</div>
-                  </fieldset>
+            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || secretDirty">
+              <fieldset v-for="field in fields" :key="field.key" class="fieldset min-w-0">
+                <legend class="fieldset-legend">
+                  <HelpTooltip v-if="field.help" :content="tr(field.help)">
+                    <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
+                  </HelpTooltip>
+                  <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
+                </legend>
+                <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
+                <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all" :class="field.mono ? 'font-mono' : ''">{{ document[field.key] || '—' }}</div>
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">{{ tr('客户端认证方式') }}</legend>
+                <div v-if="editing" class="flex min-h-10 flex-wrap items-center gap-4">
+                  <label for="sso-client-authentication-basic" class="flex cursor-pointer items-center gap-2">
+                    <input id="sso-client-authentication-basic" v-model="document.client_authentication" type="radio" name="sso-client-authentication" value="client_secret_basic" class="radio radio-sm" />
+                    <span>client_secret_basic</span>
+                  </label>
+                  <label for="sso-client-authentication-post" class="flex cursor-pointer items-center gap-2">
+                    <input id="sso-client-authentication-post" v-model="document.client_authentication" type="radio" name="sso-client-authentication" value="client_secret_post" class="radio radio-sm" />
+                    <span>client_secret_post</span>
+                  </label>
+                </div>
+                <div v-else id="sso-client-authentication" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm">{{ document.client_authentication || '—' }}</div>
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">
+                  <label for="sso-session-ttl">{{ tr('会话时长上限（秒）') }}</label>
+                </legend>
+                <input v-if="editing" id="sso-session-ttl" v-model.number="document.session_ttl_seconds" class="input input-bordered w-full" type="number" min="60" max="28800" required />
+                <div v-else id="sso-session-ttl" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ document.session_ttl_seconds ?? '—' }}</div>
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">{{ tr('SSO 注册模式') }}</legend>
+                <div v-if="editing" class="flex min-h-10 flex-wrap items-center gap-4">
+                  <label v-for="mode in registrationModes" :key="mode.value" :for="'sso-registration-mode-' + mode.value" class="flex cursor-pointer items-center gap-2">
+                    <input :id="'sso-registration-mode-' + mode.value" v-model="document.registration_mode" type="radio" name="sso-registration-mode" :value="mode.value" class="radio radio-sm" />
+                    <span>{{ tr(mode.label) }}</span>
+                  </label>
+                </div>
+                <div v-else id="sso-registration-mode" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ registrationModeLabel(document.registration_mode) }}</div>
+              </fieldset>
+              <div class="min-w-0 border-t border-dashed border-base-300 pt-4 sm:col-span-2">
+                <button type="button" class="flex w-full cursor-pointer items-center justify-between rounded-field py-1 text-sm font-medium transition-opacity hover:opacity-80" :aria-expanded="advancedOpen" aria-controls="sso-advanced-settings" @click="advancedOpen = !advancedOpen">
+                  <span>{{ tr('高级设置') }}</span>
+                  <ChevronDown :size="16" class="opacity-70 transition-transform duration-200" :class="advancedOpen ? 'rotate-180' : ''" aria-hidden="true" />
+                </button>
+                <div id="sso-advanced-settings" class="grid transition-[grid-template-rows] duration-200 ease-out" :class="advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'" :inert="advancedOpen ? undefined : ''" :aria-hidden="advancedOpen ? 'false' : 'true'">
+                  <div class="min-h-0 overflow-hidden transition-opacity duration-200" :class="advancedOpen ? 'opacity-100' : 'opacity-0'">
+                    <fieldset class="grid min-w-0 gap-4 pt-3 sm:grid-cols-2">
+                      <fieldset v-for="field in advancedFields" :key="field.key" class="fieldset min-w-0">
+                        <legend class="fieldset-legend">
+                          <HelpTooltip v-if="field.help" :content="tr(field.help)">
+                            <label :for="'sso-' + field.key" class="cursor-help">{{ tr(field.label) }}</label>
+                          </HelpTooltip>
+                          <label v-else :for="'sso-' + field.key">{{ tr(field.label) }}</label>
+                        </legend>
+                        <input v-if="editing" :id="'sso-' + field.key" v-model.trim="document[field.key]" class="input input-bordered w-full" :type="field.type" :maxlength="field.limit" required />
+                        <div v-else :id="'sso-' + field.key" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all" :class="field.mono ? 'font-mono' : ''">{{ document[field.key] || '—' }}</div>
+                      </fieldset>
+                    </fieldset>
+                  </div>
+                </div>
+              </div>
+              <fieldset class="fieldset min-w-0 sm:col-span-2">
+                <legend class="fieldset-legend">
+                  <label for="sso-reason">{{ tr('变更原因') }}</label>
+                  <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
+                </legend>
+                <input v-if="editing" id="sso-reason" v-model.trim="reason" class="input input-bordered w-full" maxlength="500" />
+                <div v-else id="sso-reason" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ reason || '—' }}</div>
+              </fieldset>
+            </fieldset>
+            <button v-if="editing" type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || secretDirty || !draftDirty">{{ tr('保存配置') }}</button>
+          </form>
+
+          <form v-if="status.draft.document" ref="secretForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save(true)">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-semibold">{{ tr('客户端密钥') }}</h2>
+              <span class="badge badge-ghost badge-sm font-medium">{{ status.draft.secret_version != null ? tr('版本 {0}', [status.draft.secret_version]) : tr('未配置') }}</span>
+            </div>
+            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty">
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">
+                  <label for="sso-client-secret">{{ tr('新客户端密钥') }}</label>
+                </legend>
+                <input id="sso-client-secret" v-model="secret" class="input input-bordered w-full" type="password" autocomplete="new-password" maxlength="2048" :placeholder="tr('输入新的客户端密钥')" required />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend">
+                  <label for="sso-secret-reason">{{ tr('变更原因') }}</label>
+                  <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
+                </legend>
+                <input id="sso-secret-reason" v-model.trim="secretReason" class="input input-bordered w-full" maxlength="500" :placeholder="tr('说明密钥轮换原因')" />
+              </fieldset>
+            </fieldset>
+            <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || !secretDirty">{{ tr('保存密钥') }}</button>
+          </form>
+        </div>
+
+        <div class="min-w-0 space-y-5 xl:col-span-1">
+          <div class="card gap-4 border border-base-300 bg-base-100 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-lg font-semibold">{{ tr('登录入口') }}</h2>
+              <span v-if="status.trial_passed" class="badge badge-soft badge-success badge-sm gap-1.5">
+                <span class="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {{ tr('当前草稿已通过试登') }}
+              </span>
+              <span v-else-if="pilotBound === true" class="badge badge-soft badge-success badge-sm gap-1.5">
+                <span class="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {{ tr('试点身份已绑定') }}
+              </span>
+            </div>
+            <p class="text-sm opacity-70">{{ tr('先校验身份提供方连接，再绑定试点账户。用已绑定的企业身份完成试登后即可启用。') }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== false" @click="startPilot('bind')">{{ tr('绑定试点身份') }}</button>
+              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || pilotBound !== true" @click="startPilot('trial')">{{ tr('发起试登') }}</button>
+            </div>
+            <div class="space-y-4 border-t border-base-300 pt-4">
+              <fieldset class="grid min-w-0 gap-3" :disabled="!!action">
+                <fieldset class="fieldset min-w-0">
+                  <legend class="fieldset-legend">
+                    <label for="sso-transition-reason">{{ tr('变更原因') }}</label>
+                    <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
+                  </legend>
+                  <input id="sso-transition-reason" v-model.trim="transitionReason" class="input input-bordered w-full" maxlength="500" :placeholder="tr('填写启用、暂停或回滚说明')" />
                 </fieldset>
+                <fieldset v-if="status.active_revision" class="fieldset min-w-0">
+                  <legend class="fieldset-legend">
+                    <label for="sso-rollback-revision">{{ tr('回滚修订') }}</label>
+                  </legend>
+                  <input id="sso-rollback-revision" v-model.number="rollbackRevision" class="input input-bordered w-full" type="number" min="1" :placeholder="tr('输入目标修订号，如 {0}', [status.active_revision])" />
+                </fieldset>
+              </fieldset>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-neutral btn-sm" :disabled="!!action || dirty || !status.trial_passed" @click="transition('activate', '启用当前已通过试登的 SSO 草稿？')">{{ tr('启用 SSO') }}</button>
+                <button v-if="status.active_revision && rollbackRevision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="startPilot('trial', rollbackRevision)">{{ tr('试登回滚修订') }}</button>
+                <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty || !rollbackRevision" @click="transition('rollback', '回滚到输入的 SSO 修订？')">{{ tr('回滚') }}</button>
+                <button v-if="status.active_revision" type="button" class="btn btn-outline btn-sm" :disabled="!!action || dirty" @click="transition('disable', '暂停新的企业单点登录？')">{{ tr('暂停 SSO') }}</button>
               </div>
             </div>
           </div>
-          <fieldset class="fieldset min-w-0 sm:col-span-2">
-            <legend class="fieldset-legend">
-              <label for="sso-reason">{{ tr('变更原因') }}</label>
-              <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
-            </legend>
-            <input v-if="editing" id="sso-reason" v-model.trim="reason" class="input input-bordered w-full" maxlength="500" />
-            <div v-else id="sso-reason" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ reason || '—' }}</div>
-          </fieldset>
-        </fieldset>
-        <button v-if="editing" type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || secretDirty || !draftDirty">{{ tr('保存配置') }}</button>
-      </form>
 
-      <form v-if="status.draft.document" ref="secretForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save(true)">
-        <h2 class="text-lg font-semibold">{{ tr('客户端密钥') }}</h2>
-        <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty">
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-client-secret">{{ tr('新客户端密钥') }}</label>
-            </legend>
-            <input id="sso-client-secret" v-model="secret" class="input input-bordered w-full" type="password" autocomplete="new-password" maxlength="2048" required />
-          </fieldset>
-          <fieldset class="fieldset min-w-0">
-            <legend class="fieldset-legend">
-              <label for="sso-secret-reason">{{ tr('变更原因') }}</label>
-              <span class="badge badge-ghost badge-sm">{{ tr('可选') }}</span>
-            </legend>
-            <input id="sso-secret-reason" v-model.trim="secretReason" class="input input-bordered w-full" maxlength="500" />
-          </fieldset>
-        </fieldset>
-        <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || !secretDirty">{{ tr('保存密钥') }}</button>
-      </form>
+          <form v-if="status.active_revision" ref="inviteForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="createRegistrationInvitation()">
+            <div class="space-y-1">
+              <h2 class="text-lg font-semibold">{{ tr('邀请新用户注册') }}</h2>
+              <p class="text-sm opacity-70">{{ tr('为新成员生成一次性注册邀请链接，或直接发送邀请邮件。') }}</p>
+            </div>
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend">
+                <label for="sso-invited-email">{{ tr('受邀邮箱') }}</label>
+              </legend>
+              <input id="sso-invited-email" v-model.trim="invitedEmail" class="input input-bordered w-full" type="email" maxlength="320" placeholder="name@company.com" required :disabled="!!action" />
+            </fieldset>
+            <div class="flex flex-wrap gap-2 self-start">
+              <button type="submit" class="btn btn-neutral btn-sm" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
+              <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="createRegistrationInvitation(true)">{{ tr('发送邀请邮件') }}</button>
+            </div>
+            <fieldset v-if="registrationLink" class="fieldset min-w-0">
+              <legend class="fieldset-legend">
+                <label for="sso-registration-link">{{ tr('邀请链接有效期为 15 分钟，只能使用一次。') }}</label>
+              </legend>
+              <input id="sso-registration-link" :value="registrationLink" class="input input-bordered w-full" readonly @focus="$event.target.select()" />
+            </fieldset>
+          </form>
+        </div>
+      </div>
     </template>
   </div>
 </template>

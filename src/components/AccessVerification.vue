@@ -1,11 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { tr } from '../i18n/index.js'
+import OtpCodeInput from './OtpCodeInput.vue'
 import http from '@/utils/http'
 
 const fieldId = useId()
 const dialog = ref(null)
 const input = ref(null)
+const otpInput = ref(null)
 const credential = ref('')
 const method = ref('password')
 const methods = ref(null)
@@ -27,6 +29,14 @@ let verified = false
 let deadline = 0
 let timer
 
+function focusField() {
+  if (method.value === 'password') {
+    input.value?.focus()
+    return
+  }
+  otpInput.value?.focus()
+}
+
 function finish() {
   const resolve = resolveVerification
   resolveVerification = undefined
@@ -45,7 +55,7 @@ async function selectMethod(value) {
   credential.value = ''
   error.value = ''
   await nextTick()
-  input.value?.focus()
+  focusField()
 }
 
 async function loadMethods(resolve) {
@@ -97,7 +107,7 @@ async function sendEmail() {
     timer = window.setInterval(updateResendSeconds, 1000)
     updateResendSeconds()
     emailSent.value = true
-    input.value?.focus()
+    focusField()
   } catch (failure) {
     showError(failure)
   } finally {
@@ -142,12 +152,17 @@ defineExpose({ verify })
       <span v-if="loading" class="loading loading-spinner mt-4" role="status" :aria-label="tr('加载中')"></span>
       <p v-if="methods && !method" class="mt-4 text-sm">{{ tr('当前账户没有可用的二次验证方式，请联系管理员。') }}</p>
       <fieldset v-if="methods && method" class="fieldset mt-4">
-        <label class="fieldset-legend" :for="fieldId">{{ tr(labels[method]) }}</label>
+        <label class="fieldset-legend" :for="fieldId" @click="method !== 'password' && ($event.preventDefault(), otpInput?.focus())">{{ tr(labels[method]) }}</label>
         <input v-if="method === 'password'" :id="fieldId" ref="input" v-model="credential" class="input input-bordered w-full" type="password" autocomplete="current-password" required maxlength="256" :disabled="saving" />
-        <label v-else class="otp otp-joined">
-          <span v-for="digit in 6" :key="digit"></span>
-          <input :id="fieldId" ref="input" v-model="credential" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required :disabled="saving" />
-        </label>
+        <OtpCodeInput
+          v-else
+          :id="fieldId"
+          ref="otpInput"
+          v-model="credential"
+          :label="tr(labels[method])"
+          :disabled="saving"
+          required
+        />
         <div v-if="method === 'email'" class="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" class="btn btn-sm" :disabled="busy || resendSeconds > 0" @click="sendEmail">
             {{ resendSeconds ? tr('{0} 秒后可重发', [resendSeconds]) : tr('发送验证码') }}

@@ -3,6 +3,7 @@ import { tr } from './i18n/index.js'
 
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppAlert from './components/AppAlert.vue'
+import OtpCodeInput from '@/components/OtpCodeInput.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import HumanVerificationWidget from '@/components/HumanVerificationWidget.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -334,28 +335,16 @@ function backToLogin() {
           </div>
 
           <div class="card-body gap-4">
-            <div class="flex flex-col gap-1.5">
-              <span class="text-sm font-semibold opacity-70">{{ tr("2FA 验证码") }}</span>
-              <label class="input validator input-border flex max-w-none items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 opacity-70">
-                  <path fill-rule="evenodd" d="M8 1a4 4 0 0 0-4 4v2a2 2 0 0 0-1 1.732V13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V8.732A2 2 0 0 0 12 7V5a4 4 0 0 0-4-4Zm2.5 6V5a2.5 2.5 0 0 0-5 0v2h5Z" clip-rule="evenodd" />
-                </svg>
-                <input
-                  ref="totpInputRef"
-                  v-model="totpToken"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
-                  required
-                  class="grow tracking-widest"
-                  :placeholder="tr(&quot;请输入 6 位验证码&quot;)"
-                  minlength="6"
-                  maxlength="6"
-                  pattern="[0-9]{6}"
-                  @keyup.enter="handleTotpVerify"
-                >
-              </label>
-              <p class="validator-hint hidden">{{ tr("请输入 6 位数字验证码") }}</p>
+            <div class="flex flex-col gap-2">
+              <label class="text-sm font-semibold opacity-70" @click.prevent="totpInputRef?.focus()">{{ tr("2FA 验证码") }}</label>
+              <OtpCodeInput
+                ref="totpInputRef"
+                v-model="totpToken"
+                :label="tr('2FA 验证码')"
+                :disabled="isVerifyingTotp"
+                required
+                @enter="handleTotpVerify"
+              />
             </div>
 
             <div class="card-actions items-center gap-2">
