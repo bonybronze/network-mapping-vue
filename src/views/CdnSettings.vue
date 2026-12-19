@@ -4,6 +4,7 @@ import AppAlert from '@/components/AppAlert.vue'
 import CdnDetailCard from '@/components/CdnDetailCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import GroupValueInput from '@/components/GroupValueInput.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import TablePagination from '@/components/TablePagination.vue'
 import { tr } from '@/i18n/index.js'
@@ -46,6 +47,7 @@ const settings = reactive({
   },
 })
 const subnetsText = ref(settings.multi_view_dns.client_subnets.join('\n'))
+const subnetsDraft = ref('')
 
 const uploadSource = ref('azure_frontdoor')
 const uploadInput = ref(null)
@@ -62,6 +64,18 @@ const providerForm = reactive({
   self_operated: true,
   enabled: true,
 })
+
+const ruleEditorOpen = ref(false)
+const ruleQuery = ref('')
+const ruleSourceFilter = ref('all')
+const ruleSignalFilter = ref('all')
+const ruleProviderFilter = ref('all')
+const rulePage = ref(1)
+const rulePageSize = ref(10)
+const ruleDetailDialog = ref(null)
+const viewingRule = ref(null)
+const viewingValueQuery = ref('')
+const ruleValueDraft = ref('')
 
 const ruleForm = reactive({
   id: null,
@@ -102,11 +116,54 @@ watch(providerTotalPages, (total) => {
 const activeDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'active').length)
 const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'staged').length)
 const enabledRulesCount = computed(() => rules.value.filter(r => r.enabled).length)
+const customRulesCount = computed(() => rules.value.filter(r => r.source === 'custom').length)
 const conflictCount = computed(() => Number(coverage.value?.total_conflicts || 0))
 const uncoveredAsnCount = computed(() => (coverage.value?.uncovered_asns || []).length)
 
+const filteredRules = computed(() => {
+  const q = ruleQuery.value.trim().toLowerCase()
+  return rules.value.filter((rule) => {
+    if (ruleSourceFilter.value !== 'all' && rule.source !== ruleSourceFilter.value) return false
+    if (ruleSignalFilter.value !== 'all' && rule.signal !== ruleSignalFilter.value) return false
+    if (ruleProviderFilter.value !== 'all' && rule.provider_id !== ruleProviderFilter.value) return false
+    if (!q) return true
+    const preview = (rule.values || []).slice(0, 10).join(' ')
+    const hay = `${rule.id} ${rule.provider_id} ${providerName(rule.provider_id)} ${rule.signal} ${rule.note || ''} ${rule.override_rule_id || ''} ${preview}`.toLowerCase()
+    return hay.includes(q)
+  })
+})
+const ruleTotalPages = computed(() => Math.max(1, Math.ceil(filteredRules.value.length / rulePageSize.value)))
+const paginatedRules = computed(() => {
+  const safePage = Math.min(Math.max(1, rulePage.value), ruleTotalPages.value)
+  const start = (safePage - 1) * rulePageSize.value
+  return filteredRules.value.slice(start, start + rulePageSize.value)
+})
+const filteredViewingValues = computed(() => {
+  const list = viewingRule.value?.values || []
+  const q = viewingValueQuery.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter(v => String(v).toLowerCase().includes(q))
+})
+
+watch([ruleQuery, ruleSourceFilter, ruleSignalFilter, ruleProviderFilter, rulePageSize], () => {
+  rulePage.value = 1
+})
+watch(ruleTotalPages, (total) => {
+  if (rulePage.value > total) rulePage.value = total
+})
+
 const signalOptions = ['ip_range', 'asn', 'cname_suffix', 'header', 'tls_name', 'tls_issuer', 'port_profile']
 const kindOptions = ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']
+const ruleGroupKind = computed(() => {
+  if (ruleForm.signal === 'ip_range') return 'ip'
+  if (ruleForm.signal === 'asn') return 'asn'
+  if (ruleForm.signal === 'port_profile') return 'port'
+  return null
+})
+
+watch(() => ruleForm.signal, () => {
+  ruleValueDraft.value = ''
+})
 
 const scanPolicyItems = computed(() => [
   { key: 'manual', label: tr('手动 / 搜索'), hint: tr('用户显式发起的扫描任务') },
@@ -169,9 +226,54 @@ function datasetStatusBadgeClass(status) {
   }
 }
 
+function ruleSourceLabel(source) {
+  switch (source) {
+    case 'custom': return tr('自定义')
+    case 'builtin': return tr('内置')
+    case 'web_detection': return tr('Web 检测')
+    case 'official_feed': return tr('官方源')
+    default: return source || '-'
+  }
+}
+
+function ruleSourceBadgeClass(source) {
+  switch (source) {
+    case 'custom': return 'badge-info'
+    case 'official_feed': return 'badge-primary'
+    case 'web_detection': return 'badge-secondary'
+    default: return 'badge-neutral'
+  }
+}
+
+function openRuleDetail(rule) {
+  viewingRule.value = rule
+  viewingValueQuery.value = ''
+  ruleDetailDialog.value?.showModal()
+}
+
+function closeRuleDetail() {
+  ruleDetailDialog.value?.close()
+  viewingRule.value = null
+}
+
+function openNewRuleForm() {
+  resetRuleForm()
+  ruleEditorOpen.value = true
+}
+
+function disableBuiltinRule(rule) {
+  resetRuleForm()
+  ruleForm.provider_id = rule.provider_id
+  ruleForm.signal = rule.signal || 'ip_range'
+  ruleForm.strength = rule.strength || 'strong'
+  ruleForm.override_rule_id = rule.id
+  ruleForm.note = tr('禁用内置规则 {0}', [rule.id])
+  ruleEditorOpen.value = true
+}
+
 function scanPolicyLabel(mode) {
   switch (mode) {
-    case 'full': return tr('全量扫描 (full)')
+    case 'full': return tr('正常扫描 (full)')
     case 'web_ports': return tr('仅 Web 端口 (web_ports)')
     case 'skip': return tr('跳过 CDN (skip)')
     default: return mode
@@ -200,7 +302,7 @@ async function loadAll() {
     const [p, d, r, s, c] = await Promise.all([
       http.get('/api/cdn/providers'),
       http.get('/api/cdn/datasets'),
-      http.get('/api/cdn/rules'),
+      http.get('/api/cdn/rules/all'),
       http.get('/api/cdn/settings'),
       http.get('/api/cdn/coverage'),
     ])
@@ -412,18 +514,21 @@ function resetRuleForm() {
   ruleForm.override_rule_id = ''
   ruleForm.enabled = true
   ruleForm.note = ''
+  ruleValueDraft.value = ''
 }
 
 function editRule(rule) {
-  ruleForm.id = rule.id
+  ruleForm.id = rule.custom_id ?? rule.id
   ruleForm.provider_id = rule.provider_id
   ruleForm.signal = rule.signal
   ruleForm.strength = rule.strength
   ruleForm.dedicated = Boolean(rule.dedicated)
-  ruleForm.value = rule.value || ''
+  ruleForm.value = (Array.isArray(rule.values) ? rule.values[0] : rule.value) || ''
   ruleForm.override_rule_id = rule.override_rule_id || ''
   ruleForm.enabled = Boolean(rule.enabled)
   ruleForm.note = rule.note || ''
+  ruleValueDraft.value = ''
+  ruleEditorOpen.value = true
 }
 
 function quickRuleFromCoverage(providerId, asn) {
@@ -435,35 +540,67 @@ function quickRuleFromCoverage(providerId, asn) {
     ruleForm.signal = 'asn'
     ruleForm.value = String(asn)
   }
+  ruleEditorOpen.value = true
   activeTab.value = 'rules'
 }
 
 async function saveRule() {
-  if (!ruleForm.value.trim() && !ruleForm.override_rule_id.trim()) {
+  const combinedValue = [ruleForm.value, ruleValueDraft.value]
+    .map(v => String(v || '').trim())
+    .filter(Boolean)
+    .join(ruleForm.signal === 'port_profile' ? ',' : '\n')
+  const overrideId = ruleForm.override_rule_id.trim() || null
+  if (!combinedValue && !overrideId) {
     notify('warning', tr('请填写匹配值或要禁用的内置规则 ID。'))
     return
   }
   actionKey.value = 'save-rule'
   alert.value = null
-  const payload = {
+  const basePayload = {
     provider_id: ruleForm.provider_id,
     signal: ruleForm.signal,
     strength: ruleForm.strength,
     dedicated: ruleForm.dedicated,
-    value: ruleForm.value.trim(),
-    override_rule_id: ruleForm.override_rule_id.trim() || null,
+    override_rule_id: overrideId,
     enabled: ruleForm.enabled,
     note: ruleForm.note.trim() || null,
   }
   try {
     if (ruleForm.id) {
-      await http.put(`/api/cdn/rules/${ruleForm.id}`, payload)
+      const singleVal = ['ip_range', 'asn'].includes(ruleForm.signal)
+        ? combinedValue.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean)[0] || ''
+        : combinedValue
+      await http.put(`/api/cdn/rules/${ruleForm.id}`, { ...basePayload, value: singleVal })
       notify('success', tr('规则已更新并已排队增量重算。'))
+    } else if (['ip_range', 'asn'].includes(ruleForm.signal) && combinedValue) {
+      const entries = [...new Set(combinedValue.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean))]
+      let created = 0
+      const failed = []
+      for (const entry of entries) {
+        try {
+          await http.post('/api/cdn/rules', { ...basePayload, value: entry })
+          created++
+        } catch (e) {
+          failed.push(`${entry}: ${errMsg(e)}`)
+        }
+      }
+      if (failed.length && created === 0) {
+        notify('error', tr('规则保存失败'), failed.join('；'))
+        return
+      }
+      if (failed.length) {
+        notify('warning', tr('已创建 {0} 条规则，{1} 条失败', [created, failed.length]), failed.join('；'))
+      } else if (created > 1) {
+        notify('success', tr('已创建 {0} 条规则并已排队增量重算。', [created]))
+      } else {
+        notify('success', tr('规则已创建并已排队增量重算。'))
+      }
     } else {
-      await http.post('/api/cdn/rules', payload)
+      await http.post('/api/cdn/rules', { ...basePayload, value: combinedValue })
       notify('success', tr('规则已创建并已排队增量重算。'))
     }
     resetRuleForm()
+    ruleEditorOpen.value = false
     await loadAll()
   } catch (e) {
     notify('error', tr('规则保存失败'), errMsg(e))
@@ -473,21 +610,26 @@ async function saveRule() {
 }
 
 async function removeRule(rule) {
+  const targetId = rule.custom_id ?? rule.id
+  const displayVal = (Array.isArray(rule.values) ? rule.values[0] : rule.value) || rule.override_rule_id || rule.id
   const ok = await confirmDialog.value?.ask({
     title: tr('删除自定义规则'),
     message: tr('确认删除 {0} 的规则（{1}）？删除后将排队增量重算。', [
       providerName(rule.provider_id),
-      rule.value || rule.override_rule_id || `#${rule.id}`,
+      displayVal,
     ]),
     confirmText: tr('删除'),
     danger: true,
   })
   if (!ok) return
-  actionKey.value = `delete-rule-${rule.id}`
+  actionKey.value = `delete-rule-${targetId}`
   alert.value = null
   try {
-    await http.delete(`/api/cdn/rules/${rule.id}`)
-    if (ruleForm.id === rule.id) resetRuleForm()
+    await http.delete(`/api/cdn/rules/${targetId}`)
+    if (ruleForm.id === targetId) {
+      resetRuleForm()
+      ruleEditorOpen.value = false
+    }
     notify('success', tr('规则已删除并已排队增量重算。'))
     await loadAll()
   } catch (e) {
@@ -501,11 +643,15 @@ async function saveSettings() {
   actionKey.value = 'save-settings'
   alert.value = null
   try {
-    settings.multi_view_dns.client_subnets = subnetsText.value
+    const mergedSubnets = [subnetsText.value, subnetsDraft.value]
+      .join('\n')
       .split(/\r?\n|,/)
       .map(s => s.trim())
       .filter(Boolean)
+    settings.multi_view_dns.client_subnets = [...new Set(mergedSubnets)]
     await http.put('/api/cdn/settings', settings)
+    subnetsText.value = settings.multi_view_dns.client_subnets.join('\n')
+    subnetsDraft.value = ''
     notify('success', tr('CDN 识别设置已保存。'))
   } catch (e) {
     notify('error', tr('设置保存失败'), errMsg(e))
@@ -590,10 +736,11 @@ onMounted(loadAll)
         </div>
 
         <div class="card border border-base-300 bg-base-100 p-4">
-          <p class="text-sm opacity-65">{{ tr('自定义规则') }}</p>
+          <p class="text-sm opacity-65">{{ tr('规则') }}</p>
           <div class="mt-2 flex flex-wrap items-center gap-2">
             <span class="text-2xl font-semibold tabular-nums">{{ rules.length }}</span>
-            <span class="badge badge-ghost badge-sm">{{ tr('启用 {0} 条', [enabledRulesCount]) }}</span>
+            <span class="badge badge-ghost badge-sm whitespace-nowrap">{{ tr('启用 {0} 条', [enabledRulesCount]) }}</span>
+            <span v-if="customRulesCount" class="badge badge-info badge-soft badge-sm whitespace-nowrap">{{ tr('自定义 {0} 条', [customRulesCount]) }}</span>
           </div>
           <p class="mt-2 text-xs opacity-65">
             {{ tr('域名策略：{0} · 自动策略：{1}', [settings.scan_policy.domain_scope, settings.scan_policy.automatic]) }}
@@ -628,7 +775,7 @@ onMounted(loadAll)
           <span v-if="providers.length" class="badge badge-xs badge-ghost">{{ providers.length }}</span>
         </button>
         <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'rules'" :class="{ 'tab-active': activeTab === 'rules' }" @click="activeTab = 'rules'">
-          {{ tr('自定义规则') }}
+          {{ tr('规则') }}
           <span v-if="rules.length" class="badge badge-xs badge-ghost">{{ rules.length }}</span>
         </button>
         <button type="button" role="tab" class="tab whitespace-nowrap" :aria-selected="activeTab === 'settings'" :class="{ 'tab-active': activeTab === 'settings' }" @click="activeTab = 'settings'">
@@ -821,12 +968,15 @@ onMounted(loadAll)
         </div>
       </section>
 
-      <!-- Custom Rules -->
+      <!-- Rules (All + Custom) -->
       <section v-if="activeTab === 'rules'" class="space-y-4">
-        <form class="card border border-base-300 bg-base-100 p-4 space-y-4" @submit.prevent="saveRule">
+        <form v-if="ruleEditorOpen" class="card border border-base-300 bg-base-100 p-4 space-y-4" @submit.prevent="saveRule">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-semibold">{{ ruleForm.id ? tr('编辑自定义规则') : tr('新增自定义规则') }}</h2>
-            <span v-if="ruleForm.id" class="badge badge-sm badge-info badge-soft">{{ tr('编辑中 #{0}', [ruleForm.id]) }}</span>
+            <div class="flex items-center gap-2">
+              <span v-if="ruleForm.id" class="badge badge-sm badge-info badge-soft">{{ tr('编辑中 #{0}', [ruleForm.id]) }}</span>
+              <button type="button" class="btn btn-xs btn-ghost" @click="ruleEditorOpen = false; resetRuleForm()">{{ tr('收起') }}</button>
+            </div>
           </div>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="fieldset min-w-0 py-0">
@@ -853,11 +1003,20 @@ onMounted(loadAll)
                 <option value="weak">{{ tr('弱') }}</option>
               </select>
             </div>
-            <div class="fieldset min-w-0 py-0">
+            <div class="fieldset min-w-0 py-0" :class="ruleGroupKind ? 'sm:col-span-2 lg:col-span-4' : ''">
               <label for="cdn-rule-value" class="label py-1 text-xs">
                 <HelpTooltip :content="tr('按信号填写 CIDR、ASN、域名/证书模式或 HTTP 头规则；域名、证书与 HTTP 头支持 * 与 ? 通配符。')">{{ tr('匹配值') }}</HelpTooltip>
               </label>
-              <input id="cdn-rule-value" v-model="ruleForm.value" type="text" class="input input-sm font-mono w-full" :placeholder="ruleValuePlaceholder" />
+              <GroupValueInput
+                v-if="ruleGroupKind"
+                v-model="ruleForm.value"
+                v-model:draft="ruleValueDraft"
+                :kind="ruleGroupKind"
+                input-id="cdn-rule-value"
+                :maximum="ruleForm.id && ruleForm.signal !== 'port_profile' ? 1 : 64"
+                :disabled="busy"
+              />
+              <input v-else id="cdn-rule-value" v-model="ruleForm.value" type="text" class="input input-sm font-mono w-full" :placeholder="ruleValuePlaceholder" />
             </div>
             <p v-if="ruleValueHint" class="text-xs opacity-65 sm:col-span-2 lg:col-span-4">{{ ruleValueHint }}</p>
             <div class="fieldset min-w-0 py-0 sm:col-span-2">
@@ -883,7 +1042,7 @@ onMounted(loadAll)
               </label>
             </div>
             <div class="flex items-center gap-2">
-              <button v-if="ruleForm.id" type="button" class="btn btn-sm btn-ghost" @click="resetRuleForm">{{ tr('取消') }}</button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="ruleEditorOpen = false; resetRuleForm()">{{ tr('取消') }}</button>
               <button type="submit" class="btn btn-sm btn-neutral" :disabled="busy">
                 <span v-if="actionKey === 'save-rule'" class="loading loading-spinner loading-xs"></span>
                 {{ tr('保存规则') }}
@@ -892,52 +1051,102 @@ onMounted(loadAll)
           </div>
         </form>
 
-        <div class="card border border-base-300 bg-base-100 p-4">
-          <div v-if="rules.length" class="overflow-x-auto">
-            <table class="table table-sm">
-              <thead>
-                <tr>
-                  <th>{{ tr('厂商') }}</th>
-                  <th>{{ tr('信号') }}</th>
-                  <th>{{ tr('强度') }}</th>
-                  <th>{{ tr('匹配值') }}</th>
-                  <th><HelpTooltip :content="tr('被本条自定义规则禁用的内置规则 ID。')">{{ tr('覆盖规则') }}</HelpTooltip></th>
-                  <th>{{ tr('状态') }}</th>
-                  <th class="text-right">{{ tr('操作') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="rule in rules" :key="rule.id">
-                  <td>
-                    <div class="font-medium">{{ providerName(rule.provider_id) }}</div>
-                    <div class="font-mono text-xs opacity-55">{{ rule.provider_id }}</div>
-                  </td>
-                  <td>
-                    <span>{{ cdnSignalLabel(rule.signal) }}</span>
-                    <span v-if="rule.dedicated" class="badge badge-xs badge-soft badge-info ml-1">{{ tr('专用') }}</span>
-                  </td>
-                  <td>{{ cdnStrengthLabel(rule.strength) }}</td>
-                  <td>
-                    <div class="font-mono text-xs">{{ rule.value || '—' }}</div>
-                    <div v-if="rule.note" class="mt-0.5 text-xs opacity-60">{{ rule.note }}</div>
-                  </td>
-                  <td class="font-mono text-xs opacity-75">{{ rule.override_rule_id || '—' }}</td>
-                  <td>
-                    <span class="badge badge-sm badge-soft" :class="rule.enabled ? 'badge-success' : 'badge-ghost'">
-                      {{ rule.enabled ? tr('已启用') : tr('已停用') }}
-                    </span>
-                  </td>
-                  <td class="text-right whitespace-nowrap">
-                    <div class="inline-flex gap-1">
-                      <button type="button" class="btn btn-xs btn-ghost" @click="editRule(rule)">{{ tr('编辑') }}</button>
-                      <button type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeRule(rule)">{{ tr('删除') }}</button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        <div class="card border border-base-300 bg-base-100 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <input v-model="ruleQuery" type="text" class="input input-sm w-56 max-w-full" :placeholder="tr('搜索规则 ID、厂商或匹配值')" />
+              <select v-model="ruleSourceFilter" class="select select-sm w-32" :aria-label="tr('规则来源')">
+                <option value="all">{{ tr('全部来源') }}</option>
+                <option value="custom">{{ tr('自定义') }}</option>
+                <option value="builtin">{{ tr('内置') }}</option>
+                <option value="web_detection">{{ tr('Web 检测') }}</option>
+                <option value="official_feed">{{ tr('官方源') }}</option>
+              </select>
+              <select v-model="ruleSignalFilter" class="select select-sm w-36" :aria-label="tr('信号')">
+                <option value="all">{{ tr('全部信号') }}</option>
+                <option v-for="sig in signalOptions" :key="sig" :value="sig">{{ cdnSignalLabel(sig) }}</option>
+              </select>
+              <select v-model="ruleProviderFilter" class="select select-sm w-40" :aria-label="tr('厂商')">
+                <option value="all">{{ tr('全部厂商') }}</option>
+                <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select v-model.number="rulePageSize" class="select select-sm w-28" :aria-label="tr('每页数量')">
+                <option :value="10">{{ tr('10 条/页') }}</option>
+                <option :value="20">{{ tr('20 条/页') }}</option>
+                <option :value="50">{{ tr('50 条/页') }}</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-neutral" @click="openNewRuleForm">{{ tr('新增自定义规则') }}</button>
+            </div>
           </div>
-          <EmptyState v-else :title="tr('暂无自定义规则')" :message="tr('使用上方表单补充自有网段或禁用内置规则。')" />
+
+          <div v-if="filteredRules.length" class="space-y-3">
+            <div class="overflow-x-auto">
+              <table class="table table-sm">
+                <thead>
+                  <tr>
+                    <th>{{ tr('规则 / 厂商') }}</th>
+                    <th>{{ tr('来源') }}</th>
+                    <th>{{ tr('信号') }}</th>
+                    <th>{{ tr('强度') }}</th>
+                    <th>{{ tr('匹配值') }}</th>
+                    <th>{{ tr('状态') }}</th>
+                    <th class="text-right">{{ tr('操作') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="rule in paginatedRules" :key="`${rule.source}:${rule.id}`">
+                    <td>
+                      <div class="font-medium">{{ providerName(rule.provider_id) }}</div>
+                      <div class="font-mono text-xs opacity-55">{{ rule.id }}</div>
+                    </td>
+                    <td>
+                      <span class="badge badge-xs badge-soft whitespace-nowrap" :class="ruleSourceBadgeClass(rule.source)">
+                        {{ ruleSourceLabel(rule.source) }}
+                      </span>
+                    </td>
+                    <td class="whitespace-nowrap">
+                      <span>{{ cdnSignalLabel(rule.signal) }}</span>
+                      <span v-if="rule.dedicated" class="badge badge-xs badge-soft badge-info ml-1 whitespace-nowrap">{{ tr('专用') }}</span>
+                    </td>
+                    <td class="whitespace-nowrap">{{ cdnStrengthLabel(rule.strength) }}</td>
+                    <td class="max-w-xs">
+                      <div class="truncate font-mono text-xs" :title="(rule.values || []).slice(0, 5).join(', ')">
+                        {{ (rule.values || [])[0] || (rule.override_rule_id ? tr('禁用：{0}', [rule.override_rule_id]) : '—') }}
+                      </div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs opacity-60">
+                        <span v-if="rule.value_count > 1" class="badge badge-xs badge-ghost whitespace-nowrap">{{ tr('共 {0} 项', [rule.value_count]) }}</span>
+                        <span v-if="rule.note" class="truncate max-w-52" :title="rule.note">{{ rule.note }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge badge-sm badge-soft whitespace-nowrap" :class="rule.disabled_by_override ? 'badge-warning' : rule.enabled ? 'badge-success' : 'badge-ghost'">
+                        {{ rule.disabled_by_override ? tr('已覆盖禁用') : rule.enabled ? tr('已启用') : tr('已停用') }}
+                      </span>
+                    </td>
+                    <td class="text-right whitespace-nowrap">
+                      <div class="inline-flex gap-1">
+                        <button type="button" class="btn btn-xs btn-ghost" @click="openRuleDetail(rule)">{{ tr('查看') }}</button>
+                        <template v-if="rule.source === 'custom'">
+                          <button type="button" class="btn btn-xs btn-ghost" @click="editRule(rule)">{{ tr('编辑') }}</button>
+                          <button type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeRule(rule)">{{ tr('删除') }}</button>
+                        </template>
+                        <button v-else-if="rule.source === 'builtin' && !rule.disabled_by_override" type="button" class="btn btn-xs btn-ghost" @click="disableBuiltinRule(rule)">
+                          {{ tr('覆盖禁用') }}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-base-200 pt-3 text-xs opacity-75">
+              <span>{{ tr('共 {0} 条规则 · 第 {1}/{2} 页', [filteredRules.length, rulePage, ruleTotalPages]) }}</span>
+              <TablePagination :page="rulePage" :total-pages="ruleTotalPages" @change="rulePage = $event" />
+            </div>
+          </div>
+          <EmptyState v-else :title="tr('没有匹配的规则')" :message="tr('请调整筛选条件，或点击「新增自定义规则」补充自有网段、请求头或覆盖规则。')" />
         </div>
       </section>
 
@@ -973,7 +1182,7 @@ onMounted(loadAll)
 
         <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
           <legend class="fieldset-legend">
-            <HelpTooltip :content="tr('控制不同任务来源命中非自建 CDN 专用 IP 时的扫描行为：全量扫描、仅扫 Web 端口或跳过。')">{{ tr('扫描调度策略') }}</HelpTooltip>
+            <HelpTooltip :content="tr('控制不同任务来源命中非自建 CDN 专用 IP 时的扫描行为：正常扫描（按任务原配置）、仅扫 Web 端口或跳过。')">{{ tr('扫描调度策略') }}</HelpTooltip>
           </legend>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div v-for="item in scanPolicyItems" :key="item.key" class="fieldset min-w-0 py-0">
@@ -996,9 +1205,16 @@ onMounted(loadAll)
           <div class="grid gap-4 md:grid-cols-2">
             <div class="fieldset min-w-0 py-0">
               <label for="cdn-ecs-subnets" class="label py-1 text-xs">
-                <HelpTooltip :content="tr('EDNS Client Subnet 查询使用的公网子网（CIDR），用于从不同地域视角检测解析地址离散度。')">{{ tr('ECS 子网列表（每行一个）') }}</HelpTooltip>
+                <HelpTooltip :content="tr('EDNS Client Subnet 查询使用的公网子网（CIDR，IPv4 不超过 /24，IPv6 不超过 /64，最多 8 个），用于从不同地域视角检测解析地址离散度。')">{{ tr('ECS 子网列表（最多 8 个）') }}</HelpTooltip>
               </label>
-              <textarea id="cdn-ecs-subnets" v-model="subnetsText" rows="5" class="textarea w-full font-mono text-xs" spellcheck="false"></textarea>
+              <GroupValueInput
+                v-model="subnetsText"
+                v-model:draft="subnetsDraft"
+                kind="ip"
+                input-id="cdn-ecs-subnets"
+                :maximum="8"
+                :disabled="busy"
+              />
             </div>
             <div class="space-y-3">
               <label class="flex cursor-pointer items-center gap-3 pt-1">
@@ -1160,6 +1376,76 @@ onMounted(loadAll)
         <EmptyState v-else :title="tr('输入 IP 或域名开始实时诊断')" :message="tr('诊断仅使用当前内存规则快照进行实时判定，不会写入数据库或索引。')" />
       </section>
     </template>
+
+    <dialog ref="ruleDetailDialog" class="modal" @cancel.prevent="closeRuleDetail">
+      <div v-if="viewingRule" class="modal-box w-[calc(100vw-2rem)] max-w-2xl space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 class="text-lg font-semibold">{{ tr('规则详情') }}</h3>
+            <p class="mt-0.5 font-mono text-xs opacity-65">{{ viewingRule.id }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="badge badge-sm badge-soft whitespace-nowrap" :class="ruleSourceBadgeClass(viewingRule.source)">
+              {{ ruleSourceLabel(viewingRule.source) }}
+            </span>
+            <span class="badge badge-sm badge-soft whitespace-nowrap" :class="viewingRule.disabled_by_override ? 'badge-warning' : viewingRule.enabled ? 'badge-success' : 'badge-ghost'">
+              {{ viewingRule.disabled_by_override ? tr('已覆盖禁用') : viewingRule.enabled ? tr('已启用') : tr('已停用') }}
+            </span>
+          </div>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-3 rounded-box border border-base-300 bg-base-200/40 p-3 text-xs sm:grid-cols-3">
+          <div>
+            <dt class="opacity-60">{{ tr('厂商') }}</dt>
+            <dd class="mt-0.5 font-medium">{{ providerName(viewingRule.provider_id) }} <span class="font-mono opacity-60">({{ viewingRule.provider_id }})</span></dd>
+          </div>
+          <div>
+            <dt class="opacity-60">{{ tr('厂商类型') }}</dt>
+            <dd class="mt-0.5">{{ cdnKindLabel(viewingRule.kind) }}</dd>
+          </div>
+          <div>
+            <dt class="opacity-60">{{ tr('信号') }}</dt>
+            <dd class="mt-0.5">{{ cdnSignalLabel(viewingRule.signal) }} <span class="font-mono opacity-60">({{ viewingRule.signal }})</span></dd>
+          </div>
+          <div>
+            <dt class="opacity-60">{{ tr('强度') }}</dt>
+            <dd class="mt-0.5">{{ cdnStrengthLabel(viewingRule.strength) }}</dd>
+          </div>
+          <div>
+            <dt class="opacity-60">{{ tr('专用网段') }}</dt>
+            <dd class="mt-0.5">{{ viewingRule.dedicated ? tr('是') : tr('否') }}</dd>
+          </div>
+          <div v-if="viewingRule.override_rule_id">
+            <dt class="opacity-60">{{ tr('覆盖规则') }}</dt>
+            <dd class="mt-0.5 font-mono">{{ viewingRule.override_rule_id }}</dd>
+          </div>
+          <div v-if="viewingRule.note" class="col-span-2 sm:col-span-3">
+            <dt class="opacity-60">{{ tr('备注') }}</dt>
+            <dd class="mt-0.5 break-words">{{ viewingRule.note }}</dd>
+          </div>
+        </dl>
+
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm font-medium">{{ tr('匹配值列表（共 {0} 项）', [viewingRule.value_count || 0]) }}</span>
+            <input v-if="(viewingRule.values || []).length > 8" v-model="viewingValueQuery" type="text" class="input input-xs w-52 font-mono" :placeholder="tr('筛选匹配值')" />
+          </div>
+          <div v-if="filteredViewingValues.length" class="max-h-72 overflow-y-auto rounded-box border border-base-300 bg-base-200/30 p-2">
+            <ul class="space-y-1 font-mono text-xs">
+              <li v-for="(val, idx) in filteredViewingValues" :key="idx" class="rounded px-2 py-1 hover:bg-base-200 break-all">{{ val }}</li>
+            </ul>
+          </div>
+          <p v-else class="text-xs opacity-60">{{ tr('无匹配值条目（可能为纯禁用覆盖规则）。') }}</p>
+        </div>
+
+        <div class="modal-action">
+          <button type="button" class="btn btn-sm btn-ghost" @click="closeRuleDetail">{{ tr('关闭') }}</button>
+        </div>
+      </div>
+      <form method="dialog" class="modal-backdrop">
+        <button type="button" @click="closeRuleDetail">{{ tr('关闭') }}</button>
+      </form>
+    </dialog>
 
     <ConfirmDialog ref="confirmDialog" />
   </main>
