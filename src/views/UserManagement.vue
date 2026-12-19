@@ -137,6 +137,7 @@ function statusInfo(status) {
 }
 
 function loginMethodLabel(value) {
+  if (value === 'oidc' || value === 'oidc_totp') return tr('企业单点登录')
   return value === 'password_totp' ? tr("密码 + 2FA") : tr("密码")
 }
 
