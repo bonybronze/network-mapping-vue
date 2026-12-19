@@ -6231,5 +6231,7 @@
   "吊销令牌会立即关闭 SCIM v2 并拒绝后续同步请求，是否继续？": "Revoking the token immediately disables SCIM v2 and rejects future sync requests. Continue?",
   "确认吊销": "Confirm revoke",
   "SCIM 访问令牌已吊销": "SCIM access token revoked",
-  "SCIM 访问令牌吊销失败": "Failed to revoke SCIM access token"
+  "SCIM 访问令牌吊销失败": "Failed to revoke SCIM access token",
+  "可添加 IPv4、IPv6、CIDR 直接地址或复用的 IP 组。直接地址和 IP 组均为空时表示不限制来源，生产环境建议配置为身份提供方出口地址。": "Add direct IPv4, IPv6, or CIDR addresses, or reusable IP groups. Leaving both empty allows any source; restricting to identity provider egress addresses is recommended in production.",
+  "SCIM 白名单组配置无效，后续 SCIM 请求将被拒绝；请调整或移除失效的 IP 组后保存。": "The SCIM allowlist group configuration is invalid and future SCIM requests will be rejected. Update or remove invalid IP groups and save."
 }

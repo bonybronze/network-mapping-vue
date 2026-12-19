@@ -7,9 +7,11 @@ import AccessVerification from '@/components/AccessVerification.vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
+import IpGroupInput from '@/components/IpGroupInput.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { withAccountVerification } from '@/utils/accountVerification.js'
 import http from '@/utils/http'
+import { ipValues } from '@/utils/ipEntries'
 
 const endpoint = '/api/config/sso'
 const verification = ref(null)
@@ -35,11 +37,13 @@ const editing = ref(false)
 const advancedOpen = ref(false)
 const scim = ref(null)
 const scimForm = ref(null)
+const scimAllowlistPicker = ref(null)
+const scimAllowlistPending = ref(false)
 const scimEditing = ref(false)
-const scimDraft = ref({ enabled: false, allow_profile_sync: true, ip_allowlist_text: '', change_reason: '' })
+const scimDraft = ref({ enabled: false, allow_profile_sync: true, ip_allowlist_text: '', ip_group_ids: [], change_reason: '' })
 const generatedScimToken = ref('')
 let scimSaved = ''
-const scimDirty = computed(() => scim.value !== null && scimEditing.value && JSON.stringify(scimDraft.value) !== scimSaved)
+const scimDirty = computed(() => scim.value !== null && scimEditing.value && (scimAllowlistPending.value || JSON.stringify(scimDraft.value) !== scimSaved))
 const scimBaseUrl = computed(() => {
   const endpointPath = scim.value?.endpoint_path || '/api/scim/v2'
   try {
@@ -51,7 +55,6 @@ const scimBaseUrl = computed(() => {
   }
   return `${window.location.origin}${endpointPath}`
 })
-const scimIpEntries = computed(() => scimDraft.value.ip_allowlist_text.split(/[\n,]+/).map(item => item.trim()).filter(Boolean))
 const registrationModes = [
   { value: 'invitation', label: '邀请注册' },
   { value: 'automatic', label: '自动注册' },
@@ -79,9 +82,12 @@ function applyScim(data) {
     enabled: Boolean(data.enabled),
     allow_profile_sync: data.allow_profile_sync !== false,
     ip_allowlist_text: (data.ip_allowlist || []).join('\n'),
+    ip_group_ids: [...(data.ip_group_ids || [])],
     change_reason: '',
   }
   scimSaved = JSON.stringify(scimDraft.value)
+  scimAllowlistPending.value = false
+  scimAllowlistPicker.value?.resetSearch()
   scimEditing.value = false
 }
 
@@ -89,6 +95,8 @@ function toggleScimEdit() {
   if (action.value || draftDirty.value || secretDirty.value) return
   if (scimEditing.value) {
     if (scimSaved) scimDraft.value = JSON.parse(scimSaved)
+    scimAllowlistPending.value = false
+    scimAllowlistPicker.value?.resetSearch()
     scimEditing.value = false
     return
   }
@@ -318,13 +326,14 @@ async function toggleHistory() {
 }
 
 async function saveScim() {
-  if (action.value || !scimForm.value?.reportValidity()) return false
+  if (action.value || !scimForm.value?.reportValidity() || !scimAllowlistPicker.value?.commitPending()) return false
   action.value = 'scim-save'
   alert.value = null
   const payload = {
     enabled: Boolean(scimDraft.value.enabled),
     allow_profile_sync: Boolean(scimDraft.value.allow_profile_sync),
-    ip_allowlist: scimIpEntries.value,
+    ip_allowlist: ipValues(scimDraft.value.ip_allowlist_text),
+    ip_group_ids: scimDraft.value.ip_group_ids,
     change_reason: scimDraft.value.change_reason.trim(),
   }
   try {
@@ -618,7 +627,8 @@ onMounted(async () => {
                 <legend class="fieldset-legend">
                   <label for="scim-base-url">{{ tr('SCIM 基础地址') }}</label>
                 </legend>
-                <input id="scim-base-url" :value="scimBaseUrl" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
+                <input v-if="scimEditing" id="scim-base-url" :value="scimBaseUrl" class="input input-bordered w-full font-mono" readonly @focus="$event.target.select()" />
+                <div v-else id="scim-base-url" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all select-all">{{ scimBaseUrl }}</div>
               </fieldset>
               <fieldset class="fieldset min-w-0">
                 <legend class="fieldset-legend">{{ tr('协议开关') }}</legend>
@@ -638,17 +648,32 @@ onMounted(async () => {
               </fieldset>
               <fieldset class="fieldset min-w-0 sm:col-span-2">
                 <legend class="fieldset-legend">
-                  <HelpTooltip :content="tr('每行或逗号分隔填写一个 IPv4、IPv6 或 CIDR 地址，最多 64 条。留空表示不限制来源，生产环境建议配置为身份提供方出口地址。')">
+                  <HelpTooltip :content="tr('可添加 IPv4、IPv6、CIDR 直接地址或复用的 IP 组。直接地址和 IP 组均为空时表示不限制来源，生产环境建议配置为身份提供方出口地址。')">
                     <label for="scim-ip-allowlist" class="cursor-help">{{ tr('SCIM 服务器白名单地址') }}</label>
                   </HelpTooltip>
                 </legend>
-                <textarea v-if="scimEditing" id="scim-ip-allowlist" v-model="scimDraft.ip_allowlist_text" class="textarea textarea-bordered w-full font-mono text-sm" rows="3" placeholder="203.0.113.10/32" />
-                <div v-else id="scim-ip-allowlist" class="flex min-h-10 w-full flex-col justify-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">
-                  <template v-if="scim.ip_allowlist?.length">
-                    <span v-for="entry in scim.ip_allowlist" :key="entry">{{ entry }}</span>
+                <IpGroupInput
+                  v-if="scimEditing"
+                  ref="scimAllowlistPicker"
+                  v-model="scimDraft.ip_allowlist_text"
+                  v-model:group-ids="scimDraft.ip_group_ids"
+                  :groups="scim.ip_groups || []"
+                  :maximum-entries="scim.max_ip_allowlist_entries || 64"
+                  :maximum-groups="scim.max_ip_groups || 50"
+                  :disabled="!!action || draftDirty || secretDirty"
+                  @pending="scimAllowlistPending = $event"
+                />
+                <div v-else id="scim-ip-allowlist" class="flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
+                  <template v-if="scim.ip_allowlist?.length || scim.ip_groups?.length">
+                    <span v-for="entry in scim.ip_allowlist || []" :key="entry" class="badge badge-ghost h-auto max-w-full py-1 font-mono break-all">{{ entry }}</span>
+                    <span v-for="group in scim.ip_groups || []" :key="group.id" class="badge badge-ghost h-auto max-w-full gap-1 py-1">
+                      <span class="max-w-48 truncate" :title="group.name || group.id">{{ tr('IP 组') }}：{{ group.name || group.id }}</span>
+                      <span v-if="group.available === false" class="text-error">{{ tr('引用失效') }}</span>
+                    </span>
                   </template>
-                  <span v-else class="font-sans opacity-65">{{ tr('未限制来源地址') }}</span>
+                  <span v-else class="opacity-65">{{ tr('未限制来源地址') }}</span>
                 </div>
+                <p v-if="scim.ip_allowlist_valid === false" role="alert" class="text-sm text-error">{{ tr('SCIM 白名单组配置无效，后续 SCIM 请求将被拒绝；请调整或移除失效的 IP 组后保存。') }}</p>
               </fieldset>
               <fieldset v-if="scimEditing" class="fieldset min-w-0 sm:col-span-2">
                 <legend class="fieldset-legend">
