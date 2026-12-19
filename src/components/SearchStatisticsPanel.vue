@@ -19,6 +19,7 @@ const groups = computed(() => ({
   country: tr('国家／地区'),
   asn: 'ASN/ISP',
   tech: tr('技术栈'),
+  cdn_provider: tr('CDN 厂商'),
 }))
 const data = computed(() => props.result?.data)
 function bucketLabel({ key, isp }) {

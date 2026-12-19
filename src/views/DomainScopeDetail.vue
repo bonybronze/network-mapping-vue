@@ -10,6 +10,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents.js'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DomainScopeForm from '@/components/DomainScopeForm.vue'
+import CdnBadge from '@/components/CdnBadge.vue'
 import {
   assetSources, assetStatusBadges, assetStatuses, buildAssetQuery, federationRunReasons, formToPayload, jobStatusBadges, jobStatuses,
   parseLines, passiveModules, pendingReasons, relationLabels, rootInclusionModes, rootStatusBadges, rootStatuses, scopeError, scopeModes,
@@ -436,7 +437,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <input type="checkbox" :aria-label="tr('查询语法')" />
               <div class="collapse-title min-h-0 py-2 text-xs">{{ tr('查询语法') }}</div>
               <div class="collapse-content space-y-1 opacity-80">
-                <p>{{ tr('字段：domain、suffix、label、status、source、confidence、depth、first_seen、last_seen、last_resolved、ip、cname、authorized。') }}</p>
+                <p>{{ tr('字段：domain、suffix、label、status、source、confidence、depth、first_seen、last_seen、last_resolved、ip、cname、authorized、cdn、cdn.provider、cdn_fronting。') }}</p>
                 <p>{{ tr('操作符：= != ~（包含）!~ > >= < <= IN (…) NOT IN、EXISTS(字段)，用 AND / OR / NOT 与括号组合；直接输入关键词按域名包含匹配。') }}</p>
                 <p class="font-mono">domain.suffix = "example.com" AND status = resolved · ip = 203.0.113.0/24 · first_seen >= now-7d · source IN (ct_crtsh, local_inventory)</p>
               </div>
@@ -455,20 +456,21 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <table class="table table-sm table-pin-rows">
                 <thead><tr>
                   <th v-if="canManage"><span class="sr-only">{{ tr('选择') }}</span></th>
-                  <th>{{ tr('域名') }}</th><th>{{ tr('状态') }}</th><th>{{ tr('来源') }}</th><th class="text-right">{{ tr('置信度') }}</th><th>{{ tr('解析地址') }}</th><th>{{ tr('首次发现') }}</th><th>{{ tr('最近解析') }}</th>
+                  <th>{{ tr('域名') }}</th><th>{{ tr('状态') }}</th><th>CDN</th><th>{{ tr('来源') }}</th><th class="text-right">{{ tr('置信度') }}</th><th>{{ tr('解析地址') }}</th><th>{{ tr('首次发现') }}</th><th>{{ tr('最近解析') }}</th>
                 </tr></thead>
                 <tbody>
                   <tr v-for="asset in assets" :key="asset.domain" class="hover cursor-pointer" @click="openAsset(asset)">
                     <td v-if="canManage" @click.stop><input v-model="selected" type="checkbox" class="checkbox checkbox-xs" :value="asset.domain" :aria-label="tr('选择 {0}', [asset.domain])" :disabled="!selected.includes(asset.domain) && selected.length >= 500" /></td>
                     <td class="font-mono">{{ asset.domain }}<span v-if="asset.depth" class="badge badge-ghost badge-xs ml-1">{{ tr('深度 {0}', [asset.depth]) }}</span></td>
                     <td><span class="badge badge-sm badge-soft" :class="assetStatusBadges[asset.status]">{{ assetStatuses[asset.status] || asset.status }}</span></td>
+                    <td><CdnBadge :cdn="asset.cdn" :fronting="asset.cdn_fronting" compact /><span v-if="!asset.cdn?.is_cdn && asset.cdn?.status !== 'suspected'" class="opacity-40">—</span></td>
                     <td><span v-for="source in asset.sources" :key="source" class="badge badge-outline badge-xs mr-1">{{ assetSources[source] || source }}</span></td>
                     <td class="text-right tabular-nums">{{ asset.confidence }}</td>
                     <td class="font-mono text-xs">{{ (asset.addresses || []).slice(0, 2).join(', ') }}<span v-if="(asset.addresses || []).length > 2" class="opacity-60"> +{{ asset.addresses.length - 2 }}</span><span v-if="asset.in_authorized_network" class="badge badge-success badge-xs ml-1">{{ tr('授权') }}</span></td>
                     <td class="text-xs whitespace-nowrap">{{ formatDateTime(asset.first_seen_at) }}</td>
                     <td class="text-xs whitespace-nowrap">{{ asset.last_resolved_at ? formatDateTime(asset.last_resolved_at) : '—' }}</td>
                   </tr>
-                  <tr v-if="!assets.length && !assetsLoading"><td :colspan="canManage ? 8 : 7"><EmptyState :title="tr('没有匹配的域名资产')" :message="tr('调整查询条件，或等待发现模块运行。')" /></td></tr>
+                  <tr v-if="!assets.length && !assetsLoading"><td :colspan="canManage ? 9 : 8"><EmptyState :title="tr('没有匹配的域名资产')" :message="tr('调整查询条件，或等待发现模块运行。')" /></td></tr>
                 </tbody>
               </table>
             </div>
@@ -670,6 +672,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
             <dt class="opacity-60">{{ tr('扩展深度') }}</dt><dd>{{ detail.depth }}</dd>
             <dt class="opacity-60">{{ tr('解析地址') }}</dt><dd class="font-mono text-xs break-all">{{ (detail.addresses || []).join(', ') || '—' }}</dd>
             <dt class="opacity-60">CNAME</dt><dd class="font-mono text-xs break-all">{{ detail.cname || '—' }}</dd>
+            <dt class="opacity-60">CDN</dt><dd><CdnBadge :cdn="detail.cdn" :fronting="detail.cdn_fronting" /><span v-if="!detail.cdn?.is_cdn && detail.cdn?.status !== 'suspected'" class="text-xs opacity-60">—</span></dd>
             <dt class="opacity-60">{{ tr('首次发现') }}</dt><dd>{{ formatDateTime(detail.first_seen_at) }}</dd>
             <dt class="opacity-60">{{ tr('最近发现') }}</dt><dd>{{ formatDateTime(detail.last_seen_at) }}</dd>
             <dt class="opacity-60">{{ tr('最近解析') }}</dt><dd>{{ detail.last_resolved_at ? formatDateTime(detail.last_resolved_at) : '—' }}</dd>

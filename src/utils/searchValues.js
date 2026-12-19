@@ -5,6 +5,7 @@ const observedFields = new Set([
   'tls.mode', 'tls.version', 'tls.cipher', 'tls.self_signed',
   'os.family', 'os.distribution', 'os.version', 'os.confidence', 'os.status', 'os.score',
   'web.status', 'tech', 'product',
+  'cdn', 'cdn.provider', 'cdn.kind', 'cdn.status',
 ])
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
@@ -14,6 +15,9 @@ const commonValues = new Map([
   ['tag.kind', ['info', 'malicious', 'benign']],
   ['tls.mode', ['direct', 'implicit', 'starttls']],
   ['tls.self_signed', ['true', 'false']],
+  ['cdn', ['true', 'false']],
+  ['cdn.kind', ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']],
+  ['cdn.status', ['confirmed', 'likely', 'suspected', 'none', 'unknown']],
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])

@@ -14,6 +14,8 @@ import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNot
 import AssetFavicon from '@/components/AssetFavicon.vue'
 import AssetDomains from '@/components/AssetDomains.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
+import CdnBadge from '@/components/CdnBadge.vue'
+import CdnDetailCard from '@/components/CdnDetailCard.vue'
 import CellText from '@/components/CellText.vue'
 import ColumnSettingsModal from '@/components/ColumnSettingsModal.vue'
 import PortDetailPanel from '@/components/PortDetailPanel.vue'
@@ -671,10 +673,13 @@ const columnHelp = {
                 <dt class="opacity-60">{{ tr("首次发现") }}</dt><dd>{{ formatTime(summary.first_seen_at) }}</dd>
                 <dt class="opacity-60">{{ tr("最近发现") }}</dt><dd>{{ formatTime(summary.last_seen_at) }}</dd>
                 <dt class="opacity-60">{{ tr("推测操作系统") }}</dt><dd><OsFingerprint compact :value="summary.os" /></dd>
+                <dt v-if="summary.cdn" class="opacity-60">CDN</dt><dd v-if="summary.cdn"><CdnBadge :cdn="summary.cdn" /><span v-if="!summary.cdn.is_cdn && summary.cdn.status !== 'suspected'" class="text-xs opacity-60">{{ tr('非 CDN') }}</span></dd>
               </dl>
             </div>
           </div>
         </section>
+
+        <CdnDetailCard v-if="summary.cdn" :cdn="summary.cdn" />
 
         <div role="alert" class="alert alert-info alert-dash text-sm">
           <span>{{ tr("端点按 IP、端口和传输协议区分；被动识别只证明观察到协议流量，不代表源端口开放。") }}</span>
