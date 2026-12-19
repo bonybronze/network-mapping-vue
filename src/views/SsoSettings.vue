@@ -34,6 +34,8 @@ const fields = [
   { key: 'issuer', label: 'OIDC Issuer', help: '身份提供方公布的签发者地址。请按原值填写。', limit: 2048, type: 'url' },
   { key: 'client_id', label: '客户端 ID', limit: 256, type: 'text' },
   { key: 'redirect_uri', label: '回调地址', help: '在身份提供方登记此 HTTPS 地址，路径为 /api/auth/oidc/callback。', limit: 2048, type: 'url' },
+  { key: 'username_claim', label: '用户名字段名', help: '填写 ID Token 顶层的用户名声明名称，默认 preferred_username。', limit: 256, type: 'text' },
+  { key: 'email_claim', label: '邮箱字段名', help: '填写 ID Token 顶层的邮箱声明名称，默认 email。邮箱仍需通过 email_verified 验证。', limit: 256, type: 'text' },
   { key: 'web_origin', label: '前端 HTTPS 来源', help: '浏览器完成登录后返回的前端来源，仅包含协议、主机和可选端口。', limit: 512, type: 'url' },
 ]
 
@@ -44,15 +46,19 @@ const dirty = computed(() => draftDirty.value || secretDirty.value)
 
 function apply(data) {
   status.value = data
-  document.value = data.draft.document ?? {
-    display_name: '',
-    issuer: '',
-    client_id: '',
-    client_authentication: 'client_secret_basic',
-    redirect_uri: '',
-    web_origin: '',
-    session_ttl_seconds: 28800,
-    registration_mode: 'invitation',
+  document.value = {
+    username_claim: 'preferred_username',
+    email_claim: 'email',
+    ...(data.draft.document ?? {
+      display_name: '',
+      issuer: '',
+      client_id: '',
+      client_authentication: 'client_secret_basic',
+      redirect_uri: '',
+      web_origin: '',
+      session_ttl_seconds: 28800,
+      registration_mode: 'invitation',
+    }),
   }
   saved = JSON.stringify(document.value)
   conflict.value = false
