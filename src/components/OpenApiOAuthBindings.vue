@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { tr } from '@/i18n'
 import { formatDateTime } from '@/i18n/time'
+import HelpTooltip from '@/components/HelpTooltip.vue'
 
 const props = defineProps({
   application: { type: Object, required: true },
@@ -41,7 +42,7 @@ function submit() {
           <input v-model.trim="field.external_client_id" class="input input-bordered w-full" maxlength="256" required :disabled="busy" />
         </label>
         <label class="block">
-          <span class="mb-1 block text-sm">{{ tr('机器主体（sub）') }}</span>
+          <span class="mb-1 block text-sm"><HelpTooltip :content="tr('访问令牌中 sub 声明的期望值，用于标识发起调用的机器主体；它不同于 OAuth 客户端 ID，通常由身份提供方为该客户端或服务账号配置。')">{{ tr('机器主体（sub）') }}</HelpTooltip></span>
           <input v-model.trim="field.machine_subject" class="input input-bordered w-full" maxlength="256" required :disabled="busy" />
         </label>
         <label class="block">
