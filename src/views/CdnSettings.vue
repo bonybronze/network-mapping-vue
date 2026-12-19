@@ -1,16 +1,24 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import AppAlert from '@/components/AppAlert.vue'
+import CdnDetailCard from '@/components/CdnDetailCard.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { tr } from '@/i18n/index.js'
 import { formatDateTime } from '@/i18n/time.js'
+import {
+  cdnFrontingLabel,
+  cdnSignalLabel,
+  cdnStrengthLabel,
+} from '@/utils/cdn.js'
 import http from '@/utils/http'
-import CdnDetailCard from '@/components/CdnDetailCard.vue'
-import EmptyState from '@/components/EmptyState.vue'
-import { cdnSignalLabel, cdnStrengthLabel } from '@/utils/cdn.js'
 
 const activeTab = ref('datasets')
-const busy = ref(false)
-const error = ref('')
-const notice = ref('')
+const loading = ref(true)
+const initialized = ref(false)
+const actionKey = ref('')
+const alert = ref(null)
+const confirmDialog = ref(null)
 
 const providers = ref([])
 const datasets = ref([])
@@ -53,14 +61,95 @@ const ruleForm = reactive({
 
 const lookupForm = reactive({ mode: 'ip', target: '', asn: '', cname: '' })
 const lookupResult = ref(null)
+const lookupFronting = ref('')
+
+const busy = computed(() => loading.value || Boolean(actionKey.value))
+const providerMap = computed(() => new Map(providers.value.map(p => [p.id, p])))
+const activeDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'active').length)
+const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status === 'staged').length)
+const enabledRulesCount = computed(() => rules.value.filter(r => r.enabled).length)
+const conflictCount = computed(() => Number(coverage.value?.total_conflicts || 0))
+const uncoveredAsnCount = computed(() => (coverage.value?.uncovered_asns || []).length)
+
+const signalOptions = ['ip_range', 'asn', 'cname_suffix', 'tls_name', 'tls_issuer', 'port_profile']
+
+const scanPolicyItems = computed(() => [
+  { key: 'manual', label: tr('手动 / 搜索'), hint: tr('用户显式发起的扫描任务') },
+  { key: 'domain_scope', label: tr('域名范围端口'), hint: tr('域名发现派生的端口扫描') },
+  { key: 'automatic', label: tr('自动目标生成'), hint: tr('策略驱动的自动网段任务') },
+  { key: 'monitor', label: tr('监控任务'), hint: tr('周期性目标监控任务') },
+])
+
+const ruleValuePlaceholder = computed(() => {
+  switch (ruleForm.signal) {
+    case 'ip_range': return '203.0.113.0/24'
+    case 'asn': return 'AS13335'
+    case 'cname_suffix': return 'cdn.example.net'
+    case 'tls_name': return '*.cdn.example.net'
+    case 'tls_issuer': return 'Cloudflare Inc'
+    case 'port_profile': return '80,443,8080,8443'
+    default: return ''
+  }
+})
+
+function notify(type, title, description = '') {
+  alert.value = { type, title, description }
+}
 
 function errMsg(e) {
   return e?.response?.data?.message || e?.message || tr('请求失败')
 }
 
+function providerName(id) {
+  return providerMap.value.get(id)?.name || id
+}
+
+function datasetStatusLabel(status) {
+  switch (status) {
+    case 'active': return tr('已激活')
+    case 'staged': return tr('待确认')
+    case 'superseded': return tr('已替代')
+    case 'rejected': return tr('已拒绝')
+    default: return status || '-'
+  }
+}
+
+function datasetStatusBadgeClass(status) {
+  switch (status) {
+    case 'active': return 'badge-success'
+    case 'staged': return 'badge-warning'
+    case 'rejected': return 'badge-error'
+    default: return 'badge-ghost'
+  }
+}
+
+function scanPolicyLabel(mode) {
+  switch (mode) {
+    case 'full': return tr('全量扫描 (full)')
+    case 'web_ports': return tr('仅 Web 端口 (web_ports)')
+    case 'skip': return tr('跳过 CDN (skip)')
+    default: return mode
+  }
+}
+
+function formatDiffSummary(diff) {
+  if (!diff || typeof diff !== 'object') return { text: '—', blocked: false }
+  const prev = diff.previous_count
+  const next = diff.new_count
+  const blocked = Boolean(diff.auto_activation_blocked)
+  if (prev === null || prev === undefined) {
+    return { text: tr('首次导入'), blocked }
+  }
+  const delta = Number(next || 0) - Number(prev)
+  const sign = delta > 0 ? `+${delta}` : `${delta}`
+  const ratio = typeof diff.change_ratio === 'number'
+    ? ` (${(diff.change_ratio * 100).toFixed(1)}%)`
+    : ''
+  return { text: `${prev} → ${next} (${sign})${ratio}`, blocked }
+}
+
 async function loadAll() {
-  busy.value = true
-  error.value = ''
+  loading.value = true
   try {
     const [p, d, r, s, c] = await Promise.all([
       http.get('/api/cdn/providers'),
@@ -81,62 +170,89 @@ async function loadAll() {
       }
     }
     if (c.data?.data) coverage.value = c.data.data
+    initialized.value = true
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('CDN 数据加载失败'), errMsg(e))
   } finally {
-    busy.value = false
+    loading.value = false
   }
 }
 
 async function refreshFeeds() {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+  actionKey.value = 'refresh-feeds'
+  alert.value = null
   try {
-    await http.post('/api/cdn/datasets/refresh')
-    notice.value = tr('已触发官方 IP 段数据集刷新。')
+    const resp = await http.post('/api/cdn/datasets/refresh')
+    const reports = Array.isArray(resp.data?.data) ? resp.data.data : []
+    const failed = reports.filter(item => item.error)
+    const succeeded = reports.length - failed.length
+    if (failed.length && succeeded === 0) {
+      notify(
+        'error',
+        tr('官方 IP 段数据集刷新失败'),
+        failed.map(item => `${item.source}: ${item.error}`).join('；'),
+      )
+    } else if (failed.length) {
+      notify(
+        'warning',
+        tr('部分官方源刷新失败（成功 {0}，失败 {1}）', [succeeded, failed.length]),
+        failed.map(item => `${item.source}: ${item.error}`).join('；'),
+      )
+    } else {
+      notify('success', tr('已触发官方 IP 段数据集刷新。'))
+    }
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('官方 IP 段数据集刷新失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
 async function handleUpload(event) {
   const file = event.target?.files?.[0]
   if (!file) return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+  actionKey.value = 'upload-dataset'
+  alert.value = null
   try {
     const text = await file.text()
     await http.post('/api/cdn/datasets/upload', text, {
       params: { source: uploadSource.value.trim() || 'custom' },
       headers: { 'Content-Type': 'text/plain' },
     })
-    notice.value = tr('数据集已暂存，请确认差异后激活。')
+    notify('success', tr('数据集已暂存，请确认差异后激活。'))
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('数据集上传失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
     if (uploadInput.value) uploadInput.value.value = ''
   }
 }
 
-async function datasetAction(id, action) {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+async function datasetAction(ds, action) {
+  if (action === 'reject') {
+    const ok = await confirmDialog.value?.ask({
+      title: tr('拒绝暂存数据集'),
+      message: tr('确认拒绝来自 {0} 的暂存数据集（{1} 条）？', [ds.source, ds.entry_count]),
+      confirmText: tr('拒绝'),
+      danger: true,
+    })
+    if (!ok) return
+  }
+  actionKey.value = `dataset-${ds.id}-${action}`
+  alert.value = null
   try {
-    await http.post(`/api/cdn/datasets/${id}/${action}`)
-    notice.value = action === 'activate' ? tr('数据集已激活并已排队增量重算。') : tr('数据集已拒绝。')
+    await http.post(`/api/cdn/datasets/${ds.id}/${action}`)
+    notify(
+      'success',
+      action === 'activate' ? tr('数据集已激活并已排队增量重算。') : tr('数据集已拒绝。'),
+    )
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('操作失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
@@ -166,7 +282,9 @@ function editRule(rule) {
 
 function quickRuleFromCoverage(providerId, asn) {
   resetRuleForm()
-  if (providerId) ruleForm.provider_id = providerId
+  if (providerId && providerMap.value.has(providerId)) {
+    ruleForm.provider_id = providerId
+  }
   if (asn) {
     ruleForm.signal = 'asn'
     ruleForm.value = String(asn)
@@ -175,9 +293,12 @@ function quickRuleFromCoverage(providerId, asn) {
 }
 
 async function saveRule() {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+  if (!ruleForm.value.trim() && !ruleForm.override_rule_id.trim()) {
+    notify('warning', tr('请填写匹配值或要禁用的内置规则 ID。'))
+    return
+  }
+  actionKey.value = 'save-rule'
+  alert.value = null
   const payload = {
     provider_id: ruleForm.provider_id,
     signal: ruleForm.signal,
@@ -191,67 +312,91 @@ async function saveRule() {
   try {
     if (ruleForm.id) {
       await http.put(`/api/cdn/rules/${ruleForm.id}`, payload)
-      notice.value = tr('规则已更新并已排队增量重算。')
+      notify('success', tr('规则已更新并已排队增量重算。'))
     } else {
       await http.post('/api/cdn/rules', payload)
-      notice.value = tr('规则已创建并已排队增量重算。')
+      notify('success', tr('规则已创建并已排队增量重算。'))
     }
     resetRuleForm()
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('规则保存失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
-async function removeRule(id) {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+async function removeRule(rule) {
+  const ok = await confirmDialog.value?.ask({
+    title: tr('删除自定义规则'),
+    message: tr('确认删除 {0} 的规则（{1}）？删除后将排队增量重算。', [
+      providerName(rule.provider_id),
+      rule.value || rule.override_rule_id || `#${rule.id}`,
+    ]),
+    confirmText: tr('删除'),
+    danger: true,
+  })
+  if (!ok) return
+  actionKey.value = `delete-rule-${rule.id}`
+  alert.value = null
   try {
-    await http.delete(`/api/cdn/rules/${id}`)
-    notice.value = tr('规则已删除并已排队增量重算。')
+    await http.delete(`/api/cdn/rules/${rule.id}`)
+    if (ruleForm.id === rule.id) resetRuleForm()
+    notify('success', tr('规则已删除并已排队增量重算。'))
     await loadAll()
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('规则删除失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
 async function saveSettings() {
-  busy.value = true
-  error.value = ''
-  notice.value = ''
+  actionKey.value = 'save-settings'
+  alert.value = null
   try {
     settings.multi_view_dns.client_subnets = subnetsText.value
       .split(/\r?\n|,/)
       .map(s => s.trim())
       .filter(Boolean)
     await http.put('/api/cdn/settings', settings)
-    notice.value = tr('CDN 识别设置已保存。')
+    notify('success', tr('CDN 识别设置已保存。'))
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('设置保存失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
+function applyLookupPreset(mode, target, extra = '') {
+  lookupForm.mode = mode
+  lookupForm.target = target
+  lookupForm.asn = mode === 'ip' ? extra : ''
+  lookupForm.cname = mode === 'domain' ? extra : ''
+  runLookup()
+}
+
 async function runLookup() {
-  busy.value = true
-  error.value = ''
+  if (!lookupForm.target.trim()) return
+  actionKey.value = 'lookup'
+  alert.value = null
   lookupResult.value = null
+  lookupFronting.value = ''
   try {
     const params = lookupForm.mode === 'ip'
       ? { ip: lookupForm.target.trim(), asn: lookupForm.asn.trim() || undefined }
       : { domain: lookupForm.target.trim(), cname: lookupForm.cname.trim() || undefined }
     const resp = await http.get('/api/cdn/lookup', { params })
-    lookupResult.value = lookupForm.mode === 'ip' ? resp.data?.data : resp.data?.data?.cdn
+    if (lookupForm.mode === 'ip') {
+      lookupResult.value = resp.data?.data || null
+    } else {
+      lookupResult.value = resp.data?.data?.cdn || null
+      lookupFronting.value = resp.data?.data?.cdn_fronting || ''
+    }
   } catch (e) {
-    error.value = errMsg(e)
+    notify('error', tr('诊断查询失败'), errMsg(e))
   } finally {
-    busy.value = false
+    actionKey.value = ''
   }
 }
 
@@ -259,283 +404,466 @@ onMounted(loadAll)
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+  <main class="page-shell space-y-5">
+    <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-bold">{{ tr('CDN 识别') }}</h1>
-        <p class="mt-1 text-sm opacity-70">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
+        <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
+        <p class="mt-2 text-sm opacity-65">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
       </div>
-      <button type="button" class="btn btn-sm" :disabled="busy" @click="loadAll">{{ tr('刷新') }}</button>
+      <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="loadAll">
+        <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+        {{ loading ? tr('加载中…') : tr('刷新') }}
+      </button>
     </header>
 
-    <div v-if="error" class="alert alert-error text-sm" role="alert">{{ error }}</div>
-    <div v-if="notice" class="alert alert-success text-sm" role="status">{{ notice }}</div>
+    <AppAlert v-if="alert" v-bind="alert" :timeout="0" @close="alert = null" />
 
-    <div role="tablist" class="tabs tabs-bordered flex-wrap">
-      <button type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === 'datasets' }" @click="activeTab = 'datasets'">{{ tr('数据集') }}</button>
-      <button type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === 'rules' }" @click="activeTab = 'rules'">{{ tr('自定义规则') }}</button>
-      <button type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === 'settings' }" @click="activeTab = 'settings'">{{ tr('扫描策略与设置') }}</button>
-      <button type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === 'coverage' }" @click="activeTab = 'coverage'">{{ tr('覆盖缺口') }}</button>
-      <button type="button" role="tab" class="tab" :class="{ 'tab-active': activeTab === 'lookup' }" @click="activeTab = 'lookup'">{{ tr('在线诊断') }}</button>
+    <div v-if="loading && !initialized" class="flex justify-center p-12" role="status">
+      <span class="loading loading-spinner loading-md"></span>
+      <span class="sr-only">{{ tr('加载中') }}</span>
     </div>
 
-    <!-- Datasets -->
-    <section v-if="activeTab === 'datasets'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="flex flex-wrap items-end gap-2">
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('上传源标识') }}</span>
-            <input v-model="uploadSource" type="text" class="input input-bordered input-sm font-mono w-48" placeholder="azure_frontdoor" />
-          </label>
-          <input ref="uploadInput" type="file" class="hidden" accept=".json,.txt" @change="handleUpload" />
-          <button type="button" class="btn btn-sm" :disabled="busy" @click="uploadInput?.click()">{{ tr('上传数据集') }}</button>
+    <template v-else>
+      <!-- Overview Summary Cards -->
+      <div class="grid gap-4 md:grid-cols-3">
+        <div class="card border border-base-300 bg-base-100 p-4">
+          <p class="text-sm opacity-65">{{ tr('内置与扩展厂商') }}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="text-2xl font-semibold tabular-nums">{{ providers.length }}</span>
+            <span class="badge badge-sm badge-soft badge-success">{{ tr('已激活数据集 {0}', [activeDatasetsCount]) }}</span>
+            <span v-if="stagedDatasetsCount" class="badge badge-sm badge-soft badge-warning">{{ tr('待确认 {0}', [stagedDatasetsCount]) }}</span>
+          </div>
+          <p class="mt-2 text-xs opacity-65">
+            {{ settings.feeds_enabled ? tr('已开启官方源自动拉取（每 {0} 小时）', [settings.refresh_interval_hours]) : tr('官方源自动拉取未开启，可手动刷新或上传') }}
+          </p>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="refreshFeeds">{{ tr('拉取官方源') }}</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>{{ tr('来源') }}</th>
-              <th>{{ tr('状态') }}</th>
-              <th class="text-right">{{ tr('条目数') }}</th>
-              <th>{{ tr('差异摘要') }}</th>
-              <th>{{ tr('拉取时间') }}</th>
-              <th>{{ tr('操作') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="ds in datasets" :key="ds.id">
-              <td class="font-mono text-xs">{{ ds.source }}</td>
-              <td><span class="badge badge-sm badge-soft" :class="ds.status === 'active' ? 'badge-success' : ds.status === 'staged' ? 'badge-warning' : 'badge-ghost'">{{ ds.status }}</span></td>
-              <td class="text-right tabular-nums">{{ ds.entry_count }}</td>
-              <td class="font-mono text-xs opacity-75">{{ JSON.stringify(ds.diff_summary || {}) }}</td>
-              <td class="text-xs whitespace-nowrap">{{ formatDateTime(ds.fetched_at) }}</td>
-              <td class="space-x-1 whitespace-nowrap">
-                <button v-if="ds.status === 'staged'" type="button" class="btn btn-xs btn-primary" :disabled="busy" @click="datasetAction(ds.id, 'activate')">{{ tr('激活') }}</button>
-                <button v-if="ds.status === 'staged'" type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="datasetAction(ds.id, 'reject')">{{ tr('拒绝') }}</button>
-              </td>
-            </tr>
-            <tr v-if="!datasets.length"><td colspan="6"><EmptyState :title="tr('暂无数据集记录')" :message="tr('点击「拉取官方源」或上传 Azure Service Tags / CIDR 列表。')" /></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
 
-    <!-- Custom Rules -->
-    <section v-if="activeTab === 'rules'" class="space-y-4">
-      <div class="card border border-base-300 bg-base-100 p-4 space-y-3">
-        <h2 class="font-semibold">{{ ruleForm.id ? tr('编辑自定义规则') : tr('新增自定义规则') }}</h2>
-        <div class="grid gap-3 md:grid-cols-4">
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('厂商') }}</span>
-            <select v-model="ruleForm.provider_id" class="select select-bordered select-sm">
-              <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.id }})</option>
-            </select>
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('信号') }}</span>
-            <select v-model="ruleForm.signal" class="select select-bordered select-sm">
-              <option value="ip_range">ip_range</option>
-              <option value="asn">asn</option>
-              <option value="cname_suffix">cname_suffix</option>
-              <option value="tls_name">tls_name</option>
-              <option value="tls_issuer">tls_issuer</option>
-              <option value="port_profile">port_profile</option>
-            </select>
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('强度') }}</span>
-            <select v-model="ruleForm.strength" class="select select-bordered select-sm">
-              <option value="strong">{{ tr('强') }}</option>
-              <option value="medium">{{ tr('中') }}</option>
-              <option value="weak">{{ tr('弱') }}</option>
-            </select>
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('匹配值') }}</span>
-            <input v-model="ruleForm.value" type="text" class="input input-bordered input-sm font-mono" placeholder="203.0.113.0/24" />
-          </label>
-          <label class="form-control md:col-span-2">
-            <span class="label-text text-xs">{{ tr('禁用内置规则 ID（可选）') }}</span>
-            <input v-model="ruleForm.override_rule_id" type="text" class="input input-bordered input-sm font-mono" placeholder="cloudflare-ipv4-official" />
-          </label>
-          <label class="form-control md:col-span-2">
-            <span class="label-text text-xs">{{ tr('备注') }}</span>
-            <input v-model="ruleForm.note" type="text" class="input input-bordered input-sm" />
-          </label>
+        <div class="card border border-base-300 bg-base-100 p-4">
+          <p class="text-sm opacity-65">{{ tr('自定义规则') }}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="text-2xl font-semibold tabular-nums">{{ rules.length }}</span>
+            <span class="badge badge-ghost badge-sm">{{ tr('启用 {0} 条', [enabledRulesCount]) }}</span>
+          </div>
+          <p class="mt-2 text-xs opacity-65">
+            {{ tr('域名策略：{0} · 自动策略：{1}', [settings.scan_policy.domain_scope, settings.scan_policy.automatic]) }}
+          </p>
         </div>
+
+        <div class="card border border-base-300 bg-base-100 p-4">
+          <p class="text-sm opacity-65">{{ tr('覆盖缺口与冲突') }}</p>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="text-2xl font-semibold tabular-nums">{{ conflictCount }}</span>
+            <span class="badge badge-sm badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
+              {{ conflictCount > 0 ? tr('需关注') : tr('覆盖良好') }}
+            </span>
+          </div>
+          <div class="mt-2 flex items-center justify-between gap-2 text-xs opacity-65">
+            <span>{{ tr('未覆盖 ASN：{0} 个', [uncoveredAsnCount]) }}</span>
+            <button v-if="conflictCount > 0 && activeTab !== 'coverage'" type="button" class="link link-hover" @click="activeTab = 'coverage'">
+              {{ tr('查看详情') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div role="tablist" class="tabs tabs-border overflow-x-auto flex-nowrap">
+        <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'datasets'" :class="{ 'tab-active': activeTab === 'datasets' }" @click="activeTab = 'datasets'">
+          {{ tr('数据集') }}
+          <span v-if="stagedDatasetsCount" class="badge badge-xs badge-warning">{{ stagedDatasetsCount }}</span>
+        </button>
+        <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'rules'" :class="{ 'tab-active': activeTab === 'rules' }" @click="activeTab = 'rules'">
+          {{ tr('自定义规则') }}
+          <span v-if="rules.length" class="badge badge-xs badge-ghost">{{ rules.length }}</span>
+        </button>
+        <button type="button" role="tab" class="tab whitespace-nowrap" :aria-selected="activeTab === 'settings'" :class="{ 'tab-active': activeTab === 'settings' }" @click="activeTab = 'settings'">
+          {{ tr('扫描策略与设置') }}
+        </button>
+        <button type="button" role="tab" class="tab whitespace-nowrap gap-1.5" :aria-selected="activeTab === 'coverage'" :class="{ 'tab-active': activeTab === 'coverage' }" @click="activeTab = 'coverage'">
+          {{ tr('覆盖缺口') }}
+          <span v-if="conflictCount" class="badge badge-xs badge-warning">{{ conflictCount }}</span>
+        </button>
+        <button type="button" role="tab" class="tab whitespace-nowrap" :aria-selected="activeTab === 'lookup'" :class="{ 'tab-active': activeTab === 'lookup' }" @click="activeTab = 'lookup'">
+          {{ tr('在线诊断') }}
+        </button>
+      </div>
+
+      <!-- Datasets -->
+      <section v-if="activeTab === 'datasets'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-upload-source" class="label py-1 text-xs">{{ tr('上传源标识') }}</label>
+              <input id="cdn-upload-source" v-model="uploadSource" type="text" class="input input-sm font-mono w-52" placeholder="azure_frontdoor" />
+            </div>
+            <input ref="uploadInput" type="file" class="hidden" accept=".json,.txt" @change="handleUpload" />
+            <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="uploadInput?.click()">
+              <span v-if="actionKey === 'upload-dataset'" class="loading loading-spinner loading-xs"></span>
+              {{ tr('上传数据集') }}
+            </button>
+          </div>
+          <button type="button" class="btn btn-neutral btn-sm" :disabled="busy" @click="refreshFeeds">
+            <span v-if="actionKey === 'refresh-feeds'" class="loading loading-spinner loading-xs"></span>
+            {{ tr('拉取官方源') }}
+          </button>
+        </div>
+        <p class="text-xs opacity-60">
+          {{ tr('支持上传 Azure Service Tags JSON（自动提取 AzureFrontDoor.Frontend）、纯文本 CIDR 列表或规范化规则 JSON（上限 8 MiB）。') }}
+        </p>
+
+        <div v-if="datasets.length" class="overflow-x-auto">
+          <table class="table table-sm">
+            <thead>
+              <tr>
+                <th>{{ tr('来源') }}</th>
+                <th>{{ tr('状态') }}</th>
+                <th class="text-right">{{ tr('条目数') }}</th>
+                <th>{{ tr('差异摘要') }}</th>
+                <th>{{ tr('拉取时间') }}</th>
+                <th class="text-right">{{ tr('操作') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="ds in datasets" :key="ds.id">
+                <td class="font-mono text-xs">{{ ds.source }}</td>
+                <td>
+                  <span class="badge badge-sm badge-soft" :class="datasetStatusBadgeClass(ds.status)">
+                    {{ datasetStatusLabel(ds.status) }}
+                  </span>
+                </td>
+                <td class="text-right tabular-nums">{{ ds.entry_count }}</td>
+                <td class="text-xs">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-mono opacity-80">{{ formatDiffSummary(ds.diff_summary).text }}</span>
+                    <span v-if="formatDiffSummary(ds.diff_summary).blocked" class="badge badge-xs badge-warning badge-soft">
+                      {{ tr('超出波动阈值') }}
+                    </span>
+                  </div>
+                </td>
+                <td class="text-xs whitespace-nowrap opacity-80">{{ formatDateTime(ds.fetched_at) }}</td>
+                <td class="text-right whitespace-nowrap">
+                  <div v-if="ds.status === 'staged'" class="inline-flex gap-1">
+                    <button type="button" class="btn btn-xs btn-neutral" :disabled="busy" @click="datasetAction(ds, 'activate')">{{ tr('激活') }}</button>
+                    <button type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="datasetAction(ds, 'reject')">{{ tr('拒绝') }}</button>
+                  </div>
+                  <span v-else class="text-xs opacity-40">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <EmptyState v-else :title="tr('暂无数据集记录')" :message="tr('点击「拉取官方源」或上传 Azure Service Tags / CIDR 列表。')" />
+      </section>
+
+      <!-- Custom Rules -->
+      <section v-if="activeTab === 'rules'" class="space-y-4">
+        <form class="card border border-base-300 bg-base-100 p-4 space-y-4" @submit.prevent="saveRule">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold">{{ ruleForm.id ? tr('编辑自定义规则') : tr('新增自定义规则') }}</h2>
+            <span v-if="ruleForm.id" class="badge badge-sm badge-info badge-soft">{{ tr('编辑中 #{0}', [ruleForm.id]) }}</span>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-rule-provider" class="label py-1 text-xs">{{ tr('厂商') }}</label>
+              <select id="cdn-rule-provider" v-model="ruleForm.provider_id" class="select select-sm w-full">
+                <option v-for="p in providers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.id }})</option>
+              </select>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-rule-signal" class="label py-1 text-xs">{{ tr('信号') }}</label>
+              <select id="cdn-rule-signal" v-model="ruleForm.signal" class="select select-sm w-full">
+                <option v-for="sig in signalOptions" :key="sig" :value="sig">{{ cdnSignalLabel(sig) }} ({{ sig }})</option>
+              </select>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-rule-strength" class="label py-1 text-xs">{{ tr('强度') }}</label>
+              <select id="cdn-rule-strength" v-model="ruleForm.strength" class="select select-sm w-full">
+                <option value="strong">{{ tr('强') }}</option>
+                <option value="medium">{{ tr('中') }}</option>
+                <option value="weak">{{ tr('弱') }}</option>
+              </select>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-rule-value" class="label py-1 text-xs">{{ tr('匹配值') }}</label>
+              <input id="cdn-rule-value" v-model="ruleForm.value" type="text" class="input input-sm font-mono w-full" :placeholder="ruleValuePlaceholder" />
+            </div>
+            <div class="fieldset min-w-0 py-0 sm:col-span-2">
+              <label for="cdn-rule-override" class="label py-1 text-xs">{{ tr('禁用内置规则 ID（可选）') }}</label>
+              <input id="cdn-rule-override" v-model="ruleForm.override_rule_id" type="text" class="input input-sm font-mono w-full" placeholder="cloudflare-ipv4-official" />
+            </div>
+            <div class="fieldset min-w-0 py-0 sm:col-span-2">
+              <label for="cdn-rule-note" class="label py-1 text-xs">{{ tr('备注') }}</label>
+              <input id="cdn-rule-note" v-model="ruleForm.note" type="text" class="input input-sm w-full" :placeholder="tr('记录规则来源或适用范围')" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-4 text-sm">
+              <label class="flex cursor-pointer items-center gap-2">
+                <input v-model="ruleForm.dedicated" type="checkbox" class="checkbox checkbox-xs" />
+                <span>{{ tr('专用网段') }}</span>
+              </label>
+              <label class="flex cursor-pointer items-center gap-2">
+                <input v-model="ruleForm.enabled" type="checkbox" class="checkbox checkbox-xs" />
+                <span>{{ tr('启用') }}</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button v-if="ruleForm.id" type="button" class="btn btn-sm btn-ghost" @click="resetRuleForm">{{ tr('取消') }}</button>
+              <button type="submit" class="btn btn-sm btn-neutral" :disabled="busy">
+                <span v-if="actionKey === 'save-rule'" class="loading loading-spinner loading-xs"></span>
+                {{ tr('保存规则') }}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="card border border-base-300 bg-base-100 p-4">
+          <div v-if="rules.length" class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>{{ tr('厂商') }}</th>
+                  <th>{{ tr('信号') }}</th>
+                  <th>{{ tr('强度') }}</th>
+                  <th>{{ tr('匹配值') }}</th>
+                  <th>{{ tr('覆盖规则') }}</th>
+                  <th>{{ tr('状态') }}</th>
+                  <th class="text-right">{{ tr('操作') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="rule in rules" :key="rule.id">
+                  <td>
+                    <div class="font-medium">{{ providerName(rule.provider_id) }}</div>
+                    <div class="font-mono text-xs opacity-55">{{ rule.provider_id }}</div>
+                  </td>
+                  <td>
+                    <span>{{ cdnSignalLabel(rule.signal) }}</span>
+                    <span v-if="rule.dedicated" class="badge badge-xs badge-soft badge-info ml-1">{{ tr('专用') }}</span>
+                  </td>
+                  <td>{{ cdnStrengthLabel(rule.strength) }}</td>
+                  <td>
+                    <div class="font-mono text-xs">{{ rule.value || '—' }}</div>
+                    <div v-if="rule.note" class="mt-0.5 text-xs opacity-60">{{ rule.note }}</div>
+                  </td>
+                  <td class="font-mono text-xs opacity-75">{{ rule.override_rule_id || '—' }}</td>
+                  <td>
+                    <span class="badge badge-sm badge-soft" :class="rule.enabled ? 'badge-success' : 'badge-ghost'">
+                      {{ rule.enabled ? tr('已启用') : tr('已停用') }}
+                    </span>
+                  </td>
+                  <td class="text-right whitespace-nowrap">
+                    <div class="inline-flex gap-1">
+                      <button type="button" class="btn btn-xs btn-ghost" @click="editRule(rule)">{{ tr('编辑') }}</button>
+                      <button type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeRule(rule)">{{ tr('删除') }}</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <EmptyState v-else :title="tr('暂无自定义规则')" :message="tr('使用上方表单补充自有网段或禁用内置规则。')" />
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <form v-if="activeTab === 'settings'" class="card border border-base-300 bg-base-100 p-4 space-y-5" @submit.prevent="saveSettings">
+        <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
+          <legend class="fieldset-legend">{{ tr('官方数据集同步') }}</legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="flex cursor-pointer items-center gap-3">
+              <input v-model="settings.feeds_enabled" type="checkbox" class="toggle toggle-sm" />
+              <span class="text-sm">{{ tr('启用官方 IP 段自动拉取') }}</span>
+            </label>
+            <label class="flex cursor-pointer items-center gap-3">
+              <input v-model="settings.auto_activate" type="checkbox" class="toggle toggle-sm" />
+              <span class="text-sm">{{ tr('波动阈值内自动激活') }}</span>
+            </label>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-refresh-interval" class="label py-1 text-xs">{{ tr('刷新周期（小时）') }}</label>
+              <input id="cdn-refresh-interval" v-model.number="settings.refresh_interval_hours" type="number" min="1" max="720" class="input input-sm w-full" />
+              <p class="label py-0.5 text-xs opacity-60">{{ tr('范围 1–720 小时，默认 24 小时') }}</p>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-max-change-ratio" class="label py-1 text-xs">{{ tr('自动激活最大变化比例（0-1）') }}</label>
+              <input id="cdn-max-change-ratio" v-model.number="settings.max_change_ratio" type="number" step="0.05" min="0" max="1" class="input input-sm w-full" />
+              <p class="label py-0.5 text-xs opacity-60">{{ tr('超过阈值时仅暂存，需人工确认后激活') }}</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
+          <legend class="fieldset-legend">{{ tr('扫描调度策略') }}</legend>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div v-for="item in scanPolicyItems" :key="item.key" class="fieldset min-w-0 py-0">
+              <label :for="`cdn-policy-${item.key}`" class="label py-1 text-xs">{{ item.label }}</label>
+              <select :id="`cdn-policy-${item.key}`" v-model="settings.scan_policy[item.key]" class="select select-sm w-full">
+                <option value="full">{{ scanPolicyLabel('full') }}</option>
+                <option value="web_ports">{{ scanPolicyLabel('web_ports') }}</option>
+                <option value="skip">{{ scanPolicyLabel('skip') }}</option>
+              </select>
+              <p class="label py-0.5 text-xs opacity-60 whitespace-normal">{{ item.hint }}</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
+          <legend class="fieldset-legend">{{ tr('多视角 DNS 参数（预留）') }}</legend>
+          <div class="alert alert-info alert-soft py-2 text-xs">
+            <span>{{ tr('ECS 多视角 DNS 探测调度将在后续 P2 迭代中接入，当前保存的配置会提前持久化。') }}</span>
+          </div>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-ecs-subnets" class="label py-1 text-xs">{{ tr('ECS 子网列表（每行一个）') }}</label>
+              <textarea id="cdn-ecs-subnets" v-model="subnetsText" rows="5" class="textarea w-full font-mono text-xs" spellcheck="false"></textarea>
+            </div>
+            <div class="space-y-3">
+              <label class="flex cursor-pointer items-center gap-3 pt-1">
+                <input v-model="settings.multi_view_dns.enabled" type="checkbox" class="toggle toggle-sm" />
+                <span class="text-sm">{{ tr('启用多视角 DNS 探测') }}</span>
+              </label>
+              <div class="fieldset min-w-0 py-0">
+                <label for="cdn-max-active-tasks" class="label py-1 text-xs">{{ tr('全局并发任务上限') }}</label>
+                <input id="cdn-max-active-tasks" v-model.number="settings.multi_view_dns.max_active_tasks" type="number" min="1" max="200" class="input input-sm w-full" />
+              </div>
+              <div class="fieldset min-w-0 py-0">
+                <label for="cdn-max-domains-per-task" class="label py-1 text-xs">{{ tr('单任务域名上限') }}</label>
+                <input id="cdn-max-domains-per-task" v-model.number="settings.multi_view_dns.max_domains_per_task" type="number" min="1" max="10000" class="input input-sm w-full" />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="flex justify-end">
+          <button type="submit" class="btn btn-neutral btn-sm" :disabled="busy">
+            <span v-if="actionKey === 'save-settings'" class="loading loading-spinner loading-xs"></span>
+            {{ tr('保存设置') }}
+          </button>
+        </div>
+      </form>
+
+      <!-- Coverage -->
+      <section v-if="activeTab === 'coverage'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-4 text-sm">
-            <label class="label cursor-pointer gap-2"><input v-model="ruleForm.dedicated" type="checkbox" class="checkbox checkbox-xs" /><span>{{ tr('专用网段') }}</span></label>
-            <label class="label cursor-pointer gap-2"><input v-model="ruleForm.enabled" type="checkbox" class="checkbox checkbox-xs" /><span>{{ tr('启用') }}</span></label>
+          <div>
+            <h2 class="font-semibold">{{ tr('冲突与未覆盖 IP 段统计') }}</h2>
+            <p class="mt-1 text-xs opacity-60">{{ tr('展示仅命中响应头特征但未覆盖 IP 段与 ASN 的端点统计，便于按需补齐规则。') }}</p>
           </div>
-          <div class="space-x-2">
-            <button v-if="ruleForm.id" type="button" class="btn btn-sm btn-ghost" @click="resetRuleForm">{{ tr('取消') }}</button>
-            <button type="button" class="btn btn-sm btn-primary" :disabled="busy" @click="saveRule">{{ tr('保存规则') }}</button>
+          <span class="badge badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
+            {{ tr('冲突总数') }}: {{ conflictCount }}
+          </span>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="rounded-box border border-base-300 p-3">
+            <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
+            <div class="overflow-x-auto">
+              <table class="table table-xs">
+                <thead>
+                  <tr>
+                    <th>{{ tr('厂商') }}</th>
+                    <th class="text-right">{{ tr('数量') }}</th>
+                    <th class="text-right">{{ tr('操作') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="b in coverage.conflicts || []" :key="b.key">
+                    <td>
+                      <span class="font-medium">{{ providerName(b.key) }}</span>
+                      <span v-if="providerName(b.key) !== b.key" class="ml-1 font-mono text-xs opacity-55">({{ b.key }})</span>
+                    </td>
+                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                    <td class="text-right">
+                      <button type="button" class="btn btn-xs btn-ghost" @click="quickRuleFromCoverage(b.key, null)">{{ tr('补规则') }}</button>
+                    </td>
+                  </tr>
+                  <tr v-if="!(coverage.conflicts || []).length">
+                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无冲突记录') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div class="card border border-base-300 bg-base-100 p-4 overflow-x-auto">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>{{ tr('厂商') }}</th>
-              <th>{{ tr('信号') }}</th>
-              <th>{{ tr('强度') }}</th>
-              <th>{{ tr('匹配值') }}</th>
-              <th>{{ tr('覆盖规则') }}</th>
-              <th>{{ tr('启用') }}</th>
-              <th>{{ tr('操作') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="rule in rules" :key="rule.id">
-              <td class="font-mono text-xs">{{ rule.provider_id }}</td>
-              <td>{{ cdnSignalLabel(rule.signal) }}</td>
-              <td>{{ cdnStrengthLabel(rule.strength) }}</td>
-              <td class="font-mono text-xs">{{ rule.value || '—' }}</td>
-              <td class="font-mono text-xs opacity-75">{{ rule.override_rule_id || '—' }}</td>
-              <td><span class="badge badge-xs" :class="rule.enabled ? 'badge-success' : 'badge-ghost'">{{ rule.enabled ? tr('是') : tr('否') }}</span></td>
-              <td class="space-x-1 whitespace-nowrap">
-                <button type="button" class="btn btn-xs btn-ghost" @click="editRule(rule)">{{ tr('编辑') }}</button>
-                <button type="button" class="btn btn-xs btn-ghost text-error" :disabled="busy" @click="removeRule(rule.id)">{{ tr('删除') }}</button>
-              </td>
-            </tr>
-            <tr v-if="!rules.length"><td colspan="7"><EmptyState :title="tr('暂无自定义规则')" :message="tr('使用上方表单补充自有网段或禁用内置规则。')" /></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Settings -->
-    <section v-if="activeTab === 'settings'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
-      <div class="grid gap-4 md:grid-cols-2">
-        <label class="label cursor-pointer justify-start gap-2">
-          <input v-model="settings.feeds_enabled" type="checkbox" class="toggle toggle-sm" />
-          <span>{{ tr('启用官方 IP 段自动拉取') }}</span>
-        </label>
-        <label class="label cursor-pointer justify-start gap-2">
-          <input v-model="settings.auto_activate" type="checkbox" class="toggle toggle-sm" />
-          <span>{{ tr('波动阈值内自动激活') }}</span>
-        </label>
-        <label class="form-control">
-          <span class="label-text text-xs">{{ tr('刷新周期（小时）') }}</span>
-          <input v-model.number="settings.refresh_interval_hours" type="number" min="1" max="720" class="input input-bordered input-sm" />
-        </label>
-        <label class="form-control">
-          <span class="label-text text-xs">{{ tr('自动激活最大变化比例（0-1）') }}</span>
-          <input v-model.number="settings.max_change_ratio" type="number" step="0.05" min="0" max="1" class="input input-bordered input-sm" />
-        </label>
-      </div>
-
-      <div class="divider">{{ tr('扫描调度策略') }}</div>
-      <div class="grid gap-3 md:grid-cols-4">
-        <label v-for="(label, key) in { manual: tr('手动 / 搜索'), domain_scope: tr('域名范围端口'), automatic: tr('自动目标生成'), monitor: tr('监控任务') }" :key="key" class="form-control">
-          <span class="label-text text-xs">{{ label }}</span>
-          <select v-model="settings.scan_policy[key]" class="select select-bordered select-sm">
-            <option value="full">full</option>
-            <option value="web_ports">web_ports</option>
-            <option value="skip">skip</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="divider">{{ tr('多视角 DNS 参数（预留）') }}</div>
-      <div class="grid gap-3 md:grid-cols-2">
-        <label class="form-control">
-          <span class="label-text text-xs">{{ tr('ECS 子网列表（每行一个）') }}</span>
-          <textarea v-model="subnetsText" rows="4" class="textarea textarea-bordered font-mono text-xs"></textarea>
-        </label>
-        <div class="space-y-2">
-          <label class="label cursor-pointer justify-start gap-2">
-            <input v-model="settings.multi_view_dns.enabled" type="checkbox" class="toggle toggle-sm" />
-            <span>{{ tr('启用多视角 DNS 探测') }}</span>
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('全局并发任务上限') }}</span>
-            <input v-model.number="settings.multi_view_dns.max_active_tasks" type="number" min="1" max="200" class="input input-bordered input-sm" />
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('单任务域名上限') }}</span>
-            <input v-model.number="settings.multi_view_dns.max_domains_per_task" type="number" min="1" max="10000" class="input input-bordered input-sm" />
-          </label>
-        </div>
-      </div>
-
-      <div class="flex justify-end">
-        <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="saveSettings">{{ tr('保存设置') }}</button>
-      </div>
-    </section>
-
-    <!-- Coverage -->
-    <section v-if="activeTab === 'coverage'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold">{{ tr('冲突与未覆盖 IP 段统计') }}</h2>
-        <span class="badge badge-warning badge-soft">{{ tr('冲突总数') }}: {{ coverage.total_conflicts || 0 }}</span>
-      </div>
-      <div class="grid gap-4 md:grid-cols-2">
-        <div>
-          <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
-          <table class="table table-xs">
-            <thead><tr><th>{{ tr('厂商') }}</th><th class="text-right">{{ tr('数量') }}</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="b in coverage.conflicts || []" :key="b.key">
-                <td class="font-mono">{{ b.key }}</td>
-                <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                <td class="text-right"><button type="button" class="btn btn-xs btn-ghost" @click="quickRuleFromCoverage(b.key, null)">{{ tr('补规则') }}</button></td>
-              </tr>
-              <tr v-if="!(coverage.conflicts || []).length"><td colspan="3" class="text-center text-xs opacity-60">{{ tr('暂无冲突记录') }}</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <h3 class="mb-2 text-sm font-medium">{{ tr('未覆盖 ASN') }}</h3>
-          <table class="table table-xs">
-            <thead><tr><th>ASN</th><th class="text-right">{{ tr('数量') }}</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="b in coverage.uncovered_asns || []" :key="b.key">
-                <td class="font-mono">{{ b.key }}</td>
-                <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                <td class="text-right"><button type="button" class="btn btn-xs btn-ghost" @click="quickRuleFromCoverage(null, b.key)">{{ tr('补规则') }}</button></td>
-              </tr>
-              <tr v-if="!(coverage.uncovered_asns || []).length"><td colspan="3" class="text-center text-xs opacity-60">{{ tr('暂无未覆盖 ASN') }}</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Lookup -->
-    <section v-if="activeTab === 'lookup'" class="space-y-4">
-      <div class="card border border-base-300 bg-base-100 p-4 space-y-3">
-        <div class="grid gap-3 md:grid-cols-4">
-          <label class="form-control">
-            <span class="label-text text-xs">{{ tr('查询类型') }}</span>
-            <select v-model="lookupForm.mode" class="select select-bordered select-sm">
-              <option value="ip">IP</option>
-              <option value="domain">{{ tr('域名') }}</option>
-            </select>
-          </label>
-          <label class="form-control">
-            <span class="label-text text-xs">{{ lookupForm.mode === 'ip' ? 'IP' : tr('域名') }}</span>
-            <input v-model="lookupForm.target" type="text" class="input input-bordered input-sm font-mono" :placeholder="lookupForm.mode === 'ip' ? '104.16.132.229' : 'www.example.com'" />
-          </label>
-          <label v-if="lookupForm.mode === 'ip'" class="form-control">
-            <span class="label-text text-xs">ASN ({{ tr('可选') }})</span>
-            <input v-model="lookupForm.asn" type="text" class="input input-bordered input-sm font-mono" placeholder="AS13335" />
-          </label>
-          <label v-else class="form-control">
-            <span class="label-text text-xs">CNAME ({{ tr('可选') }})</span>
-            <input v-model="lookupForm.cname" type="text" class="input input-bordered input-sm font-mono" placeholder="a.cloudfront.net" />
-          </label>
-          <div class="flex items-end">
-            <button type="button" class="btn btn-primary btn-sm" :disabled="busy || !lookupForm.target.trim()" @click="runLookup">{{ tr('执行诊断') }}</button>
+          <div class="rounded-box border border-base-300 p-3">
+            <h3 class="mb-2 text-sm font-medium">{{ tr('未覆盖 ASN') }}</h3>
+            <div class="overflow-x-auto">
+              <table class="table table-xs">
+                <thead>
+                  <tr>
+                    <th>ASN</th>
+                    <th class="text-right">{{ tr('数量') }}</th>
+                    <th class="text-right">{{ tr('操作') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="b in coverage.uncovered_asns || []" :key="b.key">
+                    <td class="font-mono">{{ b.key }}</td>
+                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                    <td class="text-right">
+                      <button type="button" class="btn btn-xs btn-ghost" @click="quickRuleFromCoverage(null, b.key)">{{ tr('补规则') }}</button>
+                    </td>
+                  </tr>
+                  <tr v-if="!(coverage.uncovered_asns || []).length">
+                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无未覆盖 ASN') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
-      <CdnDetailCard v-if="lookupResult" :cdn="lookupResult" :title="tr('诊断结果')" />
-    </section>
+      </section>
+
+      <!-- Lookup -->
+      <section v-if="activeTab === 'lookup'" class="space-y-4">
+        <form class="card border border-base-300 bg-base-100 p-4 space-y-3" @submit.prevent="runLookup">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-lookup-mode" class="label py-1 text-xs">{{ tr('查询类型') }}</label>
+              <select id="cdn-lookup-mode" v-model="lookupForm.mode" class="select select-sm w-full">
+                <option value="ip">IP</option>
+                <option value="domain">{{ tr('域名') }}</option>
+              </select>
+            </div>
+            <div class="fieldset min-w-0 py-0">
+              <label for="cdn-lookup-target" class="label py-1 text-xs">{{ lookupForm.mode === 'ip' ? 'IP' : tr('域名') }}</label>
+              <input id="cdn-lookup-target" v-model="lookupForm.target" type="text" class="input input-sm font-mono w-full" :placeholder="lookupForm.mode === 'ip' ? '104.16.132.229' : 'www.example.com'" />
+            </div>
+            <div v-if="lookupForm.mode === 'ip'" class="fieldset min-w-0 py-0">
+              <label for="cdn-lookup-asn" class="label py-1 text-xs">ASN ({{ tr('可选') }})</label>
+              <input id="cdn-lookup-asn" v-model="lookupForm.asn" type="text" class="input input-sm font-mono w-full" placeholder="AS13335" />
+            </div>
+            <div v-else class="fieldset min-w-0 py-0">
+              <label for="cdn-lookup-cname" class="label py-1 text-xs">CNAME ({{ tr('可选') }})</label>
+              <input id="cdn-lookup-cname" v-model="lookupForm.cname" type="text" class="input input-sm font-mono w-full" placeholder="a.cloudfront.net" />
+            </div>
+            <div class="flex items-end">
+              <button type="submit" class="btn btn-neutral btn-sm w-full sm:w-auto" :disabled="busy || !lookupForm.target.trim()">
+                <span v-if="actionKey === 'lookup'" class="loading loading-spinner loading-xs"></span>
+                {{ tr('执行诊断') }}
+              </button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
+            <span>{{ tr('示例：') }}</span>
+            <button type="button" class="badge badge-outline badge-sm cursor-pointer font-mono hover:badge-neutral" @click="applyLookupPreset('ip', '104.16.132.229', 'AS13335')">
+              104.16.132.229 (AS13335)
+            </button>
+            <button type="button" class="badge badge-outline badge-sm cursor-pointer font-mono hover:badge-neutral" @click="applyLookupPreset('domain', 'www.example.com', 'd111111abcdef8.cloudfront.net')">
+              www.example.com → cloudfront.net
+            </button>
+          </div>
+        </form>
+
+        <div v-if="lookupResult" class="space-y-3">
+          <div v-if="lookupFronting && cdnFrontingLabel(lookupFronting)" class="alert alert-info alert-soft py-2 text-xs">
+            <span>{{ tr('域名 CDN 接入度：') }}<strong>{{ cdnFrontingLabel(lookupFronting) }}</strong></span>
+          </div>
+          <CdnDetailCard :cdn="lookupResult" :title="tr('诊断结果')" />
+        </div>
+        <EmptyState v-else :title="tr('输入 IP 或域名开始实时诊断')" :message="tr('诊断仅使用当前内存规则快照进行实时判定，不会写入数据库或索引。')" />
+      </section>
+    </template>
+
+    <ConfirmDialog ref="confirmDialog" />
   </main>
 </template>
