@@ -1198,9 +1198,9 @@ onMounted(loadAll)
         </fieldset>
 
         <fieldset class="fieldset rounded-box border border-base-300 p-4 space-y-3">
-          <legend class="fieldset-legend">{{ tr('多视角 DNS 参数（预留）') }}</legend>
+          <legend class="fieldset-legend">{{ tr('多视角 DNS 探测（ECS）') }}</legend>
           <div class="alert alert-info alert-soft py-2 text-xs">
-            <span>{{ tr('ECS 多视角 DNS 探测调度将在后续 P2 迭代中接入，当前保存的配置会提前持久化。') }}</span>
+            <span>{{ tr('启用后，服务端将按预算为疑似 CDN 或多 A 记录域名调度多解析器 × ECS 子网的 dns_cdn_probe 探测任务，并结合多地解析离散度补强域名 CDN 判定。') }}</span>
           </div>
           <div class="grid gap-4 md:grid-cols-2">
             <div class="fieldset min-w-0 py-0">

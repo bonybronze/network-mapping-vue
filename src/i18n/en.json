@@ -6308,5 +6308,7 @@
   "已创建 {0} 条规则并已排队增量重算。": "Created {0} rules and queued incremental rebuild.",
   "已创建 {0} 条规则，{1} 条失败": "Created {0} rules, {1} failed",
   "控制不同任务来源命中非自建 CDN 专用 IP 时的扫描行为：正常扫描（按任务原配置）、仅扫 Web 端口或跳过。": "Controls scan behavior when non-self-operated dedicated CDN IPs are encountered: normal scan (follow task settings), web ports only, or skip.",
-  "正常扫描 (full)": "Normal scan (full)"
+  "正常扫描 (full)": "Normal scan (full)",
+  "多视角 DNS 探测（ECS）": "Multi-view DNS probing (ECS)",
+  "启用后，服务端将按预算为疑似 CDN 或多 A 记录域名调度多解析器 × ECS 子网的 dns_cdn_probe 探测任务，并结合多地解析离散度补强域名 CDN 判定。": "When enabled, the server schedules dns_cdn_probe tasks across multiple resolvers and ECS subnets within budget for suspected CDN or multi-A domains, enriching domain CDN classification with geo-dispersion evidence."
 }
