@@ -14,6 +14,7 @@ import http from '@/utils/http'
 const endpoint = '/api/config/sso'
 const verification = ref(null)
 const confirmDialog = ref(null)
+const inviteForm = ref(null)
 const draftForm = ref(null)
 const secretForm = ref(null)
 const status = ref(null)
@@ -195,9 +196,9 @@ async function startPilot(operation, revision = status.value.revision) {
   }
 }
 
-async function createRegistrationInvitation() {
-  if (action.value || !status.value?.active_revision || !invitedEmail.value) return
-  action.value = 'invite'
+async function createRegistrationInvitation(sendEmail = false) {
+  if (action.value || !status.value?.active_revision || !inviteForm.value?.reportValidity()) return
+  action.value = sendEmail ? 'invite-email' : 'invite'
   registrationLink.value = ''
   alert.value = null
   try {
@@ -205,12 +206,22 @@ async function createRegistrationInvitation() {
       () => http.post(endpoint + '/registration-invitations', {
         email: invitedEmail.value,
         active_revision: status.value.active_revision,
+        send_email: sendEmail,
       }),
       purpose => verification.value.verify(purpose), 'sso_configuration',
     )
-    if (response) registrationLink.value = response.data.data.link
+    if (response) {
+      registrationLink.value = response.data.data.link
+      if (response.data.data.email_sent) {
+        alert.value = {
+          type: 'success',
+          title: tr('注册邀请邮件已发送'),
+          description: tr('邀请链接有效期为 15 分钟，只能使用一次。'),
+        }
+      }
+    }
   } catch (error) {
-    failure(error, '创建注册邀请失败')
+    failure(error, sendEmail ? '发送注册邀请邮件失败' : '创建注册邀请失败')
   } finally {
     action.value = ''
   }
@@ -352,7 +363,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <form v-if="status.active_revision" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="createRegistrationInvitation">
+      <form v-if="status.active_revision" ref="inviteForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="createRegistrationInvitation()">
         <h2 class="text-lg font-semibold">{{ tr('邀请新用户注册') }}</h2>
         <fieldset class="fieldset max-w-lg min-w-0">
           <legend class="fieldset-legend">
@@ -360,7 +371,10 @@ onMounted(async () => {
           </legend>
           <input id="sso-invited-email" v-model.trim="invitedEmail" class="input input-bordered w-full" type="email" maxlength="320" required :disabled="!!action" />
         </fieldset>
-        <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
+        <div class="flex flex-wrap gap-2 self-start">
+          <button type="submit" class="btn btn-neutral btn-sm" :disabled="!!action">{{ tr('生成注册邀请链接') }}</button>
+          <button type="button" class="btn btn-outline btn-sm" :disabled="!!action" @click="createRegistrationInvitation(true)">{{ tr('发送邀请邮件') }}</button>
+        </div>
         <fieldset v-if="registrationLink" class="fieldset min-w-0">
           <legend class="fieldset-legend">
             <label for="sso-registration-link">{{ tr('邀请链接有效期为 15 分钟，只能使用一次。') }}</label>
