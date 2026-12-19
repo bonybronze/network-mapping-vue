@@ -1202,6 +1202,9 @@ onMounted(loadAll)
           <div class="alert alert-info alert-soft py-2 text-xs">
             <span>{{ tr('启用后，服务端将按预算为疑似 CDN 或多 A 记录域名调度多解析器 × ECS 子网的 dns_cdn_probe 探测任务，并结合多地解析离散度补强域名 CDN 判定。') }}</span>
           </div>
+          <div class="alert alert-warning alert-soft py-2 text-xs">
+            <span>{{ tr('提示：EDNS Client Subnet（ECS）可能会被部分公共 DNS（如 1.1.1.1）出于隐私策略过滤或不转发，导致不同子网返回相同节点；建议优先配置支持 ECS 的递归 DNS（如 8.8.8.8、114.114.114.114 等）。') }}</span>
+          </div>
           <div class="grid gap-4 md:grid-cols-2">
             <div class="fieldset min-w-0 py-0">
               <label for="cdn-ecs-subnets" class="label py-1 text-xs">
