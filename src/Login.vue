@@ -3,15 +3,20 @@ import { tr } from './i18n/index.js'
 
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppAlert from './components/AppAlert.vue'
+import OtpCodeInput from '@/components/OtpCodeInput.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import HumanVerificationWidget from '@/components/HumanVerificationWidget.vue'
 import { useTheme } from '@/composables/useTheme'
 import { loginProof, parseHumanVerificationConfig, requiresHumanVerification } from './utils/humanVerification.js'
 import http, { clearSessionToken } from './utils/http'
-import { loginDestination } from './utils/loginRedirect.js'
+import { apiUrl } from './utils/frontendDeployment.js'
+import { loginDestination, safeReturnPath } from './utils/loginRedirect.js'
 
 const username = ref('')
 const password = ref('')
+const oidc = ref(null)
+const oidcRedirect = ref('')
+const registrationInvitation = ref('')
 const { resolvedTheme } = useTheme()
 const verificationConfig = ref(null)
 const verificationLoading = ref(true)
@@ -61,12 +66,50 @@ function openLoginError(message = tr("登录失败"), description = '') {
 const usernameInputRef = ref(null)
 
 onMounted(() => {
-  clearSessionToken()
+  const params = new URLSearchParams(window.location.search)
+  const outcome = params.get('oidc')
+  registrationInvitation.value = params.get('oidc_registration') || ''
+  if (outcome === 'complete') completeOidc()
+  else {
+    clearSessionToken()
+    const failures = {
+      failed: '请重试或联系管理员。',
+      invitation_invalid: '此注册邀请无效、已过期或与登录邮箱不匹配',
+      profile_required: '企业身份必须提供用户名',
+      email_required: '注册或绑定企业身份时必须提供已验证邮箱',
+      account_conflict: '企业身份无法自动创建账户，请先绑定已有账户或联系管理员',
+    }
+    if (Object.hasOwn(failures, outcome)) openLoginError(tr('企业单点登录失败'), tr(failures[outcome]))
+  }
   loadVerificationConfig()
+  http.get('/api/auth/oidc/status', { timeout: 5000 }).then(response => {
+    oidc.value = response.data?.data
+  }).catch(() => {})
   nextTick(() => {
     usernameInputRef.value?.focus()
   })
 })
+
+async function completeOidc() {
+  try {
+    const { data } = await http.get('/api/auth/session', { timeout: 10000 })
+    if (!data?.username) throw new Error('missing_username')
+    username.value = data.username
+    oidcRedirect.value = safeReturnPath(data.redirect)
+    if (data.totp_pending) isTotpRequired.value = true
+    else await finishLogin()
+  } catch {
+    openLoginError(tr('企业单点登录失败'), tr('请重试或联系管理员。'))
+  }
+}
+
+function startOidc() {
+  const target = safeReturnPath(new URLSearchParams(window.location.search).get('redirect'))
+  const url = new URL(apiUrl('/api/auth/oidc/start'))
+  if (target) url.searchParams.set('redirect', target)
+  if (registrationInvitation.value) url.searchParams.set('invitation', registrationInvitation.value)
+  window.location.assign(url.href)
+}
 
 function onCardEnter() {
   if (isTotpRequired.value) {
@@ -80,7 +123,10 @@ async function finishLogin() {
   const response = await http.get('/api/access')
   if (!response.data?.success || !response.data?.data) throw new Error('missing_access_policy')
   localStorage.setItem('username', username.value)
-  window.location.replace(loginDestination(response.data.data))
+  const destination = oidcRedirect.value
+    ? loginDestination(response.data.data, { search: '?redirect=' + encodeURIComponent(oidcRedirect.value), hash: '' })
+    : loginDestination(response.data.data)
+  window.location.replace(destination)
 }
 
 async function handleLogin() {
@@ -163,6 +209,7 @@ async function handleTotpVerify() {
 function backToLogin() {
   clearSessionToken()
   isTotpRequired.value = false
+  oidcRedirect.value = ''
   totpToken.value = ''
   closeLoginError()
 }
@@ -267,6 +314,9 @@ function backToLogin() {
               >
                 {{ isLoggingIn ? tr("登录中...") : tr("登录") }}
               </button>
+              <button v-if="oidc?.enabled" type="button" class="btn btn-outline w-full" @click="startOidc">
+                {{ registrationInvitation ? tr('接受邀请并使用企业身份登录') : oidc.display_name || tr('企业单点登录') }}
+              </button>
             </div>
           </div>
         </div>
@@ -286,28 +336,16 @@ function backToLogin() {
           </div>
 
           <div class="card-body gap-4">
-            <div class="flex flex-col gap-1.5">
-              <span class="text-sm font-semibold opacity-70">{{ tr("2FA 验证码") }}</span>
-              <label class="input validator input-border flex max-w-none items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 opacity-70">
-                  <path fill-rule="evenodd" d="M8 1a4 4 0 0 0-4 4v2a2 2 0 0 0-1 1.732V13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V8.732A2 2 0 0 0 12 7V5a4 4 0 0 0-4-4Zm2.5 6V5a2.5 2.5 0 0 0-5 0v2h5Z" clip-rule="evenodd" />
-                </svg>
-                <input
-                  ref="totpInputRef"
-                  v-model="totpToken"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="one-time-code"
-                  required
-                  class="grow tracking-widest"
-                  :placeholder="tr(&quot;请输入 6 位验证码&quot;)"
-                  minlength="6"
-                  maxlength="6"
-                  pattern="[0-9]{6}"
-                  @keyup.enter="handleTotpVerify"
-                >
-              </label>
-              <p class="validator-hint hidden">{{ tr("请输入 6 位数字验证码") }}</p>
+            <div class="flex flex-col gap-2">
+              <label class="text-sm font-semibold opacity-70" @click.prevent="totpInputRef?.focus()">{{ tr("2FA 验证码") }}</label>
+              <OtpCodeInput
+                ref="totpInputRef"
+                v-model="totpToken"
+                :label="tr('2FA 验证码')"
+                :disabled="isVerifyingTotp"
+                required
+                @enter="handleTotpVerify"
+              />
             </div>
 
             <div class="card-actions items-center gap-2">

@@ -7,7 +7,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
 import http from '@/utils/http'
 import { mergeRuleProgress, publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
-
+import {RotateCw} from '@lucide/vue'
 const endpoint = '/api/product-rules'
 const status = ref(null)
 const document = ref(null)
@@ -259,7 +259,10 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
   <main class="page-shell space-y-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div><h1 class="page-title">{{ tr('识别规则') }}</h1><p class="mt-2 text-sm opacity-65">{{ tr('统一管理证书、HTTP 和 JARM 规则，保存草稿并发布后生效。') }}</p></div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="loading || busy" @click="load">{{ tr('重新加载') }}</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || busy" @click="load">
+        <RotateCw :size="15" aria-hidden="true" />
+          {{ tr('重新加载') }}
+      </button>
     </div>
     <AppAlert v-if="alert" v-bind="alert" :timeout="0" @close="alert = null" />
     <div v-if="loading && !status" class="flex justify-center p-12" role="status"><span class="loading loading-spinner loading-md"></span><span class="sr-only">{{ tr('加载中') }}</span></div>

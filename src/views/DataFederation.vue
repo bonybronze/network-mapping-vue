@@ -720,7 +720,7 @@ onBeforeUnmount(() => { runsDisposed = true; ++runsRequest })
                 <span class="block truncate font-medium" :title="source.name">{{ source.name }}</span>
               </td>
               <td class="whitespace-nowrap">
-                <span class="badge badge-outline">{{ KIND_NAMES[source.kind] || source.kind }}</span>
+                <span class="badge badge-ghost">{{ KIND_NAMES[source.kind] || source.kind }}</span>
               </td>
               <td>
                 <span class="badge badge-sm" :class="source.enabled ? 'badge-success' : 'badge-ghost'">{{ source.enabled ? tr("已启用") : tr("已禁用") }}</span>

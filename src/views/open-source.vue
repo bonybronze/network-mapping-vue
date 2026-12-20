@@ -205,7 +205,7 @@ onMounted(fetchProjects)
                   </span>
                 </td>
                 <td class="font-mono text-xs whitespace-nowrap">{{ project.version }}</td>
-                <td><span class="badge badge-outline h-auto max-w-64 whitespace-normal py-1">{{ project.license }}</span></td>
+                <td><span class="badge badge-ghost h-auto max-w-64 whitespace-normal py-1">{{ project.license }}</span></td>
                 <td class="min-w-52 text-sm">{{ project.usage }}</td>
                 <td>
                   <div class="flex justify-end gap-3 whitespace-nowrap">

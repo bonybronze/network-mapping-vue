@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import http from '@/utils/http'
 import { settingsForm, settingsPayload, validateSettings } from '@/utils/humanVerificationSettings.js'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
+import {RotateCw} from '@lucide/vue'
 
 const fieldId = useId()
 const confirmDialog = ref(null)
@@ -89,7 +90,10 @@ onBeforeUnmount(() => { disposed = true; readController?.abort(); if (form.value
     <ConfirmDialog ref="confirmDialog" />
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div><h1 class="page-title">{{ tr("登录保护") }}</h1><p class="mt-2 text-sm opacity-60">{{ tr("配置密码登录的人机验证。保存后应用于新的登录，现有会话和两步验证沿用原有规则。") }}</p></div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="loading || saving" @click="load">{{ tr("重新加载") }}</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || saving" @click="load">
+        <RotateCw :size="15" aria-hidden="true" />
+        {{ tr('重新加载') }}
+      </button>
     </div>
     <AppAlert v-if="alert" :type="alert.type" :title="alert.title" :description="alert.description" @close="alert = null" />
     <div v-if="loading" class="card border border-base-300 bg-base-100 p-6" role="status"><span class="loading loading-spinner loading-sm" />{{ tr("正在加载登录保护配置…") }}</div>

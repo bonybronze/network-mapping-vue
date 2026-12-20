@@ -46,6 +46,7 @@ export async function loadBrowserSession() {
     validateStatus: (status) => status === 200 || status === 401,
   })
   if (response.status === 401) return false
+  if (response.data?.totp_pending) return false
   if (!apiCsrfToken) throw new Error('missing_session_csrf_token')
   return true
 }
