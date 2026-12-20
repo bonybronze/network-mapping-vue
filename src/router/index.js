@@ -58,6 +58,7 @@ const router = createRouter({
     { path: '/setting/product-rules', component: () => import('../views/ProductRules.vue'), meta: { title: '识别规则' } },
     { path: '/setting/runtime', component: () => import('../views/RuntimeSettings.vue'), meta: { title: '运行策略' } },
     { path: '/setting/human-verification', component: () => import('../views/HumanVerificationSettings.vue'), meta: { title: '登录保护' } },
+    { path: '/setting/sso', component: () => import('../views/SsoSettings.vue'), meta: { title: '单点登录' } },
     { path: '/setting/notifications', component: () => import('../views/Notifications.vue'), meta: { title: '通知渠道' } },
     { path: '/setting/notification-templates', alias: '/setting/mail-templates', component: () => import('../views/NotificationTemplates.vue'), meta: { title: '通知模板' } },
     { path: '/user/info', component: () => import('../views/PersonalInfo.vue'), meta: { title: '个人信息' } },

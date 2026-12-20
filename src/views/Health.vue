@@ -283,7 +283,7 @@ onBeforeUnmount(() => { requestSequence += 1; controller?.abort() })
             <template v-for="item in items" :key="item.id">
               <tr class="align-top" :class="expandedId === item.id ? 'bg-base-200/60' : 'hover:bg-base-200/40'">
                 <td class="text-xs"><time :datetime="item.occurred_at">{{ formatTime(item.occurred_at) }}</time><p class="mt-2 text-base-content/40">#{{ item.id }}</p></td>
-                <td><p class="mb-2 text-xs text-base-content/60">{{ alertService(item.alert_type) }}</p><span class="badge badge-outline badge-sm h-auto py-1">{{ alertTypeLabel(item.alert_type) }}</span></td>
+                <td><p class="mb-2 text-xs text-base-content/60">{{ alertService(item.alert_type) }}</p><span class="badge badge-ghost badge-sm h-auto py-1">{{ alertTypeLabel(item.alert_type) }}</span></td>
                 <td><span class="badge badge-sm" :class="severityClass(item.severity)">{{ severityLabel(item.severity) }}</span></td>
                 <td class="break-words text-sm"><p>{{ item.summary || tr("未记录摘要") }}</p><p class="mt-2 break-all font-mono text-xs text-base-content/50">{{ alertSubject(item) }}</p></td>
                 <td><dl v-if="alertHighlights(item).length" class="space-y-1 text-xs"><div v-for="metric in alertHighlights(item)" :key="metric.label" class="flex flex-wrap gap-x-2"><dt class="text-base-content/50">{{ metric.label }}</dt><dd class="break-all font-mono">{{ metric.value }}</dd></div></dl><span v-else class="text-xs text-base-content/40">{{ tr("未记录指标") }}</span></td>

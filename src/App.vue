@@ -198,11 +198,14 @@ async function handleLogout() {
   if (logoutLoading.value) return
   logoutLoading.value = true
   try {
-    const response = await http.get('/logout', {
+    let response = await http.post('/api/auth/logout', null, {
       validateStatus: () => true,
     })
+    if (response.status === 404 || response.status === 405) {
+      response = await http.get('/logout', { validateStatus: () => true })
+    }
 
-    if (response.status !== 200 && response.status !== 401) {
+    if (![200, 204, 401].includes(response.status)) {
       throw new Error(`logout failed with status ${response.status}`)
     }
 
@@ -653,6 +656,11 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
                 <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/human-verification">
                     <span class="whitespace-nowrap">{{ tr("登录保护") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/sso">
+                    <span class="whitespace-nowrap">{{ tr('单点登录') }}</span>
                   </router-link>
                 </li>
                 <li v-if="isAdmin">
