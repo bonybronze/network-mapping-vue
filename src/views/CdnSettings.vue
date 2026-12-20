@@ -27,7 +27,10 @@ const confirmDialog = ref(null)
 const providers = ref([])
 const datasets = ref([])
 const rules = ref([])
-const coverage = ref({ total_conflicts: 0, conflicts: [], uncovered_asns: [] })
+const coverage = ref(null)
+const coverageLoading = ref(false)
+const coverageError = ref('')
+let coverageDirty = true
 const settings = reactive({
   feeds_enabled: false,
   refresh_interval_hours: 24,
@@ -299,16 +302,14 @@ function formatDiffSummary(diff) {
 async function loadAll() {
   loading.value = true
   try {
-    const [p, d, r, s, c] = await Promise.all([
+    const [p, d, s] = await Promise.all([
       http.get('/api/cdn/providers'),
       http.get('/api/cdn/datasets'),
-      http.get('/api/cdn/rules/all'),
       http.get('/api/cdn/settings'),
-      http.get('/api/cdn/coverage'),
+      loadRules(),
     ])
     providers.value = p.data?.data || []
     datasets.value = d.data?.data || []
-    rules.value = r.data?.data || []
     if (s.data?.data) {
       Object.assign(settings, s.data.data)
       if (s.data.data.scan_policy) Object.assign(settings.scan_policy, s.data.data.scan_policy)
@@ -317,7 +318,6 @@ async function loadAll() {
         subnetsText.value = (settings.multi_view_dns.client_subnets || []).join('\n')
       }
     }
-    if (c.data?.data) coverage.value = c.data.data
     initialized.value = true
   } catch (e) {
     notify('error', tr('CDN 数据加载失败'), errMsg(e))
@@ -325,6 +325,37 @@ async function loadAll() {
     loading.value = false
   }
 }
+
+async function loadRules() {
+  coverageDirty = true
+  const response = await http.get('/api/cdn/rules/all')
+  rules.value = response.data?.data || []
+}
+
+async function loadCoverage() {
+  if (coverageLoading.value || !coverageDirty) return
+  coverageLoading.value = true
+  coverageError.value = ''
+  coverageDirty = false
+  try {
+    const response = await http.get('/api/cdn/coverage')
+    coverage.value = response.data.data
+  } catch (e) {
+    coverageDirty = true
+    coverageError.value = errMsg(e)
+  } finally {
+    coverageLoading.value = false
+  }
+}
+
+async function refreshPage() {
+  await loadAll()
+  void loadCoverage()
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'coverage') void loadCoverage()
+})
 
 async function refreshFeeds() {
   actionKey.value = 'refresh-feeds'
@@ -576,12 +607,17 @@ async function saveRule() {
       const entries = [...new Set(combinedValue.split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean))]
       let created = 0
       const failed = []
-      for (const entry of entries) {
+      for (let start = 0; start < entries.length; start += 500) {
+        const values = entries.slice(start, start + 500)
         try {
-          await http.post('/api/cdn/rules', { ...basePayload, value: entry })
-          created++
+          const response = await http.post('/api/cdn/rules/batch', { ...basePayload, values })
+          created += response.data.data.created.length
+          for (const { value, message } of response.data.data.failed) {
+            failed.push(`${value}: ${message}`)
+          }
         } catch (e) {
-          failed.push(`${entry}: ${errMsg(e)}`)
+          const message = errMsg(e)
+          failed.push(...values.map(value => `${value}: ${message}`))
         }
       }
       if (failed.length && created === 0) {
@@ -601,7 +637,7 @@ async function saveRule() {
     }
     resetRuleForm()
     ruleEditorOpen.value = false
-    await loadAll()
+    await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
   } catch (e) {
     notify('error', tr('规则保存失败'), errMsg(e))
   } finally {
@@ -631,7 +667,7 @@ async function removeRule(rule) {
       ruleEditorOpen.value = false
     }
     notify('success', tr('规则已删除并已排队增量重算。'))
-    await loadAll()
+    await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
   } catch (e) {
     notify('error', tr('规则删除失败'), errMsg(e))
   } finally {
@@ -697,7 +733,7 @@ async function runLookup() {
   }
 }
 
-onMounted(loadAll)
+onMounted(refreshPage)
 </script>
 
 <template>
@@ -707,7 +743,7 @@ onMounted(loadAll)
         <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
         <p class="mt-2 text-sm opacity-65">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
       </div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="loadAll">
+      <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="refreshPage">
         <span v-if="loading" class="loading loading-spinner loading-xs"></span>
         {{ loading ? tr('加载中…') : tr('刷新') }}
       </button>
@@ -749,18 +785,20 @@ onMounted(loadAll)
 
         <div class="card border border-base-300 bg-base-100 p-4">
           <p class="text-sm opacity-65">{{ tr('覆盖缺口与冲突') }}</p>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
+          <div v-if="coverage" class="mt-2 flex flex-wrap items-center gap-2">
             <span class="text-2xl font-semibold tabular-nums">{{ conflictCount }}</span>
             <span class="badge badge-sm badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
               {{ conflictCount > 0 ? tr('需关注') : tr('覆盖良好') }}
             </span>
           </div>
-          <div class="mt-2 flex items-center justify-between gap-2 text-xs opacity-65">
+          <div v-if="coverage" class="mt-2 flex items-center justify-between gap-2 text-xs opacity-65">
             <span>{{ tr('未覆盖 ASN：{0} 个', [uncoveredAsnCount]) }}</span>
             <button v-if="conflictCount > 0 && activeTab !== 'coverage'" type="button" class="link link-hover" @click="activeTab = 'coverage'">
               {{ tr('查看详情') }}
             </button>
           </div>
+          <span v-if="coverageLoading && !coverage" class="mt-2 loading loading-spinner loading-sm" role="status" :aria-label="tr('加载中')"></span>
+          <button v-else-if="coverageError && !coverage" type="button" class="link text-sm mt-2" @click="loadCoverage">{{ tr('重试') }}</button>
         </div>
       </div>
 
@@ -1255,11 +1293,19 @@ onMounted(loadAll)
             <h2 class="font-semibold">{{ tr('冲突与未覆盖 IP 段统计') }}</h2>
             <p class="mt-1 text-xs opacity-60">{{ tr('展示仅命中响应头特征但未覆盖 IP 段与 ASN 的端点统计，便于按需补齐规则。') }}</p>
           </div>
-          <span class="badge badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
+          <span v-if="coverage" class="badge badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
             {{ tr('冲突总数') }}: {{ conflictCount }}
           </span>
         </div>
-        <div class="grid gap-4 md:grid-cols-2">
+        <div v-if="coverageLoading" role="status" class="flex justify-center p-4">
+          <span class="loading loading-spinner loading-sm"></span>
+          <span class="sr-only">{{ tr('加载中') }}</span>
+        </div>
+        <div v-else-if="coverageError" class="alert alert-error alert-soft text-sm" role="alert">
+          <span>{{ coverageError }}</span>
+          <button type="button" class="btn btn-sm" @click="loadCoverage">{{ tr('重试') }}</button>
+        </div>
+        <div v-else-if="coverage" class="grid gap-4 md:grid-cols-2">
           <div class="rounded-box border border-base-300 p-3">
             <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
             <div class="overflow-x-auto">
