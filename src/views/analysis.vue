@@ -9,6 +9,7 @@ import { calendarDate, mondayDate, addCalendarDays, calendarMidnight, timeSettin
 import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
+import AnalyticsRecalculate from '@/components/AnalyticsRecalculate.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
@@ -443,7 +444,10 @@ onBeforeUnmount(() => {
         <h1 class="page-title">{{ tr("扫描分析") }}</h1>
         <p class="mt-1 text-sm text-base-content/60">{{ tr('查看常见服务、开放端口、每日发现的 IP 和任务结果。') }}</p>
       </div>
-      <span class="text-xs text-base-content/50">{{ lastUpdatedLabel }}</span>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <span class="text-xs text-base-content/50">{{ lastUpdatedLabel }}</span>
+        <AnalyticsRecalculate @recalculated="loadAnalysis" />
+      </div>
     </div>
 
     <div class="card border border-base-300 bg-base-100 shadow-sm">
