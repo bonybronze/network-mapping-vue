@@ -353,6 +353,32 @@ async function refreshPage() {
   void loadCoverage()
 }
 
+async function rebuildCdn() {
+  if (busy.value) return
+  const confirmed = await confirmDialog.value?.ask({
+    title: tr('重新识别 CDN？'),
+    message: tr('系统会使用当前生效的规则和已保存的数据，在后台分批重新识别全部当前端点和域名资产。识别结果会逐批更新，期间 Elasticsearch 负载可能升高，搜索可能变慢。多视角 DNS 证据由后续探测补充。'),
+    confirmText: tr('开始重新识别'),
+    danger: true,
+  })
+  if (!confirmed || busy.value) return
+
+  actionKey.value = 'rebuild-cdn'
+  alert.value = null
+  try {
+    const response = await http.post('/api/cdn/rebuild')
+    if (response.data.data.queued) {
+      notify('success', tr('CDN 重新识别已排队，将在后台执行。'))
+    } else {
+      notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
+    }
+  } catch (e) {
+    notify('error', tr('提交 CDN 重新识别失败'), errMsg(e))
+  } finally {
+    actionKey.value = ''
+  }
+}
+
 watch(activeTab, (tab) => {
   if (tab === 'coverage') void loadCoverage()
 })
@@ -743,10 +769,16 @@ onMounted(refreshPage)
         <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
         <p class="mt-2 text-sm opacity-65">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
       </div>
-      <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="refreshPage">
-        <span v-if="loading" class="loading loading-spinner loading-xs"></span>
-        {{ loading ? tr('加载中…') : tr('刷新') }}
-      </button>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="refreshPage">
+          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+          {{ loading ? tr('加载中…') : tr('刷新') }}
+        </button>
+        <button type="button" class="btn btn-neutral btn-sm" :disabled="busy" @click="rebuildCdn">
+          <span v-if="actionKey === 'rebuild-cdn'" class="loading loading-spinner loading-xs"></span>
+          {{ tr('重新识别') }}
+        </button>
+      </div>
     </header>
 
     <AppAlert v-if="alert" v-bind="alert" :timeout="alert.type === 'error' ? 0 : 7000" @close="alert = null" />

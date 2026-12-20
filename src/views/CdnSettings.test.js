@@ -14,11 +14,13 @@ test('CdnSettings compiles, exposes management tabs and API endpoints, and uses 
   assert.ok(compiled.content.includes('/api/cdn/settings'))
   assert.ok(compiled.content.includes('/api/cdn/coverage'))
   assert.ok(compiled.content.includes('/api/cdn/lookup'))
+  assert.ok(compiled.content.includes('/api/cdn/rebuild'))
   assert.ok(compiled.content.includes("'header'"))
 
   const tpl = descriptor.template?.content || ''
   assert.ok(tpl.includes('page-shell'))
   assert.ok(tpl.includes('page-title'))
+  assert.ok(tpl.includes('@click="rebuildCdn"'))
   assert.ok(tpl.includes('tabs-border'))
   assert.ok(tpl.includes('<AppAlert'))
   assert.ok(tpl.includes('<ConfirmDialog'))
