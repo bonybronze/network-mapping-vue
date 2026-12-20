@@ -6,7 +6,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import http from '@/utils/http'
 import { addCalendarDays, calendarDate, calendarMidnight, formatDate, timeSettings, timezoneOffsetLabel } from '@/i18n/time.js'
 
-const emit = defineEmits(['recalculated'])
+const emit = defineEmits(['recalculated', 'submitted'])
 const isAdmin = inject('isAdmin', false)
 const id = useId()
 const dialog = ref(null)
@@ -62,6 +62,7 @@ async function submit() {
         : tr('所选范围的统计将在下次查询时重新计算。'),
       queued,
     }
+    emit('submitted')
     if (!queued) emit('recalculated')
     return true
   } catch (cause) {

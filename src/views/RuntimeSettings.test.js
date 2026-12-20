@@ -14,7 +14,7 @@ const compiled = compileScript(descriptor, { id: 'runtime-history-test' })
 const source = compiled.scriptSetupAst.filter(node => node.type === 'ImportDeclaration').reverse()
   .reduce((code, node) => code.slice(0, node.start) + code.slice(node.end), descriptor.scriptSetup.content)
 function page(post = async () => { throw new Error('unexpected save') }) {
-  return localizedVm(`${source}\n;({activeTab,groupDrafts,hasUnsavedChanges,saveAllChanges,applyDocument,restoreVersion,documentFor,isDirty,saveNamespace,cidrText,revisions,savedDocuments,changeReasons})`, {
+  return localizedVm(`${source}\n;({activeTab,groupDrafts,hasUnsavedChanges,saveAllChanges,applyDocument,restoreVersion,documentFor,isDirty,saveNamespace,validationError,settings,cidrText,revisions,savedDocuments,changeReasons})`, {
     computed, reactive, ref, structuredClone, crypto: globalThis.crypto,
     normalizeMonitor, policyDiff, scannerHealthDefaults, scannerHealthFields, validateMonitor, validateScannerHealth,
     cacheDefaults, validateCache, domainRuntimeDefaults, validateDomainRuntime,
@@ -85,4 +85,17 @@ test('pending tag drafts survive category changes and block save before leaving'
   assert.deepEqual(plain(p.documentFor('dns_follow_up')), current)
   drafts.dnsAuthorized = ''
   assert.equal(p.hasUnsavedChanges.value, false)
+})
+
+test('analytics_snapshot enforces 1-120 minute interval and normalizes mode to snapshot', () => {
+  const p = page()
+  p.applyDocument('analytics_snapshot', { mode: 'realtime', interval_minutes: 30 }, 4)
+  assert.equal(p.documentFor('analytics_snapshot').mode, 'snapshot')
+  assert.equal(p.validationError('analytics_snapshot'), '')
+  p.settings.analytics_snapshot.interval_minutes = 0
+  assert.notEqual(p.validationError('analytics_snapshot'), '')
+  p.settings.analytics_snapshot.interval_minutes = 121
+  assert.notEqual(p.validationError('analytics_snapshot'), '')
+  p.settings.analytics_snapshot.interval_minutes = 120
+  assert.equal(p.validationError('analytics_snapshot'), '')
 })

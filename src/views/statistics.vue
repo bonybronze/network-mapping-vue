@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import http from '@/utils/http'
 import AppAlert from '@/components/AppAlert.vue'
 import AnalyticsRecalculate from '@/components/AnalyticsRecalculate.vue'
+import AnalyticsRecalculateStatus from '@/components/AnalyticsRecalculateStatus.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import StatisticsDetails from '@/components/StatisticsDetails.vue'
@@ -27,6 +28,7 @@ const scannerError = ref('')
 const exportError = ref('')
 const result = ref(null)
 const detailRow = ref(null)
+const recalcStatus = ref(null)
 function selectRow(row) {
   if (row && !row.synthetic && !dirty.value && !loading.value) detailRow.value = row
 }
@@ -218,10 +220,16 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); setupController?.a
 <template>
   <main class="page-shell">
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div><h1 class="page-title">{{ tr("统计分析") }}</h1><p class="mt-1 text-sm text-base-content/60">{{ tr("选择数据与汇总方式，生成图表并导出图片或数据。") }}</p></div>
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="page-title">{{ tr("统计分析") }}</h1>
+          <AnalyticsRecalculateStatus ref="recalcStatus" @completed="!dirty && !initializing && generate(true)" />
+        </div>
+        <p class="mt-1 text-sm text-base-content/60">{{ tr("选择数据与汇总方式，生成图表并导出图片或数据。") }}</p>
+      </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
         <span v-if="result" class="text-xs text-base-content/50">{{ tr("生成于") }} {{ formatDateTime(result.meta.generated_at, result.meta.timezone) }}</span>
-        <AnalyticsRecalculate @recalculated="!dirty && !initializing && generate(true)" />
+        <AnalyticsRecalculate @submitted="recalcStatus?.refresh()" @recalculated="!dirty && !initializing && generate(true)" />
       </div>
     </div>
     <AppAlert v-if="error" type="error" :title="tr(&quot;统计未能生成&quot;)" :description="uiText(error)" :timeout="0" :closable="false" class="mb-4" />

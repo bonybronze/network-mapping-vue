@@ -10,6 +10,7 @@ import axios from 'axios'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import AnalyticsRecalculate from '@/components/AnalyticsRecalculate.vue'
+import AnalyticsRecalculateStatus from '@/components/AnalyticsRecalculateStatus.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
@@ -47,6 +48,7 @@ const dailyChartMeta = { group_by: 'day' }
 const heatmapChartContainer = ref(null)
 const heatmapChartHeight = ref(380)
 const hoveredHeatmapValue = ref(null)
+const recalcStatus = ref(null)
 
 let lastCommonKey = null
 let scannerController = null
@@ -441,12 +443,15 @@ onBeforeUnmount(() => {
   <main class="page-shell">
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="page-title">{{ tr("扫描分析") }}</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="page-title">{{ tr("扫描分析") }}</h1>
+          <AnalyticsRecalculateStatus ref="recalcStatus" @completed="loadAnalysis" />
+        </div>
         <p class="mt-1 text-sm text-base-content/60">{{ tr('查看常见服务、开放端口、每日发现的 IP 和任务结果。') }}</p>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
         <span class="text-xs text-base-content/50">{{ lastUpdatedLabel }}</span>
-        <AnalyticsRecalculate @recalculated="loadAnalysis" />
+        <AnalyticsRecalculate @submitted="recalcStatus?.refresh()" @recalculated="loadAnalysis" />
       </div>
     </div>
 
