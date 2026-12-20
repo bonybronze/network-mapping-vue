@@ -5,10 +5,12 @@ import { tr } from '../i18n/index.js'
 import http from '../utils/http'
 import { groupData, groupError, GROUP_SEARCH_DEBOUNCE_MS } from '../utils/configGroups'
 import { asnBatch, asnValues, canonicalAsn } from '../utils/asnGroups'
+import { cdnDedicatedAsnsInList } from '../utils/cdn'
 
 const props = defineProps({ modelValue: { type: String, default: '' }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const values = computed(() => asnValues(props.modelValue))
+const cdnAsns = computed(() => cdnDedicatedAsnsInList(values.value))
 const selectedItems = computed(() => values.value.map(value => ({ value, label: canonicalAsn(value) ? `AS${value}` : value })))
 const search = ref(''), items = ref([]), loading = ref(false), error = ref(''), entryError = ref(''), resultQuery = ref('')
 const offset = ref(0), hasMore = ref(false)
@@ -110,6 +112,9 @@ defineExpose({ commitPending })
       <div v-if="canSearch" class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs"><span>{{ tr('名称来自本地 ASN 数据库，添加时仅保存 ASN 号码。') }}</span><div class="flex gap-2"><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || offset === 0" @click="load(Math.max(0, offset - 20))">{{ tr('上一页') }}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="disabled || loading || !hasMore" @click="load(offset + 20)">{{ tr('下一页') }}</button></div></div>
     </TagSearchInput>
     <p v-if="entryError" role="alert" class="text-sm text-error">{{ entryError }}</p>
+    <div v-if="cdnAsns.length" role="alert" class="alert alert-info alert-soft py-2 text-xs">
+      <span>{{ tr('所选 ASN 包含 CDN 边缘网络（AS{0}），扫描结果可能不代表业务源站资产。', [cdnAsns.join(', AS')]) }}</span>
+    </div>
     <p class="text-xs opacity-60">{{ tr('已选 {0} 个 ASN，最多 2000 个', [values.length]) }}</p>
   </div>
 </template>

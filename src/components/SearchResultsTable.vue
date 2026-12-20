@@ -21,6 +21,7 @@ import CellText from '@/components/CellText.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import AssetFavicon from '@/components/AssetFavicon.vue'
 import AssetDomains from '@/components/AssetDomains.vue'
+import CdnBadge from '@/components/CdnBadge.vue'
 
 const props = defineProps({
   items: { type: Array, required: true },
@@ -140,7 +141,8 @@ const columnHelp = {
                   <AutoTooltip :content="item.ip_address">
                     <a class="link block truncate font-mono" :href="`/asset.html?ip=${encodeURIComponent(item.ip_address)}`" target="_blank" rel="noopener noreferrer">{{ item.ip_address }}</a>
                   </AutoTooltip>
-                  <div v-if="(item.tags || []).length || item.intel || originLabel(item)" class="flex flex-wrap items-center gap-1">
+                  <div v-if="(item.tags || []).length || item.intel || originLabel(item) || item.cdn?.is_cdn || item.cdn?.status === 'suspected'" class="flex flex-wrap items-center gap-1">
+                    <CdnBadge :cdn="item.cdn" compact />
                     <AssetTags :tags="item.tags || []" :limit="2" size="xs" />
                     <IntelEvidence :intel="item.intel" :label="tr(&quot;端点情报&quot;)" />
                     <span v-if="originLabel(item)" class="badge badge-outline badge-xs" :title="(item.federation_sources || []).join(', ')">{{ originLabel(item) }}</span>

@@ -649,6 +649,11 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
                   </router-link>
                 </li>
                 <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/cdn">
+                    <span class="whitespace-nowrap">{{ tr("CDN 识别") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/runtime">
                     <span class="whitespace-nowrap">{{ tr("运行策略") }}</span>
                   </router-link>

@@ -16,6 +16,7 @@ const operatorsByField = new Map([
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, timeOperators]),
   ...['ip', 'domain.suffix', 'tech', 'product'].map((field) => [field, exactSetOperators]),
   ['tls.self_signed', equalityOperators],
+  ['cdn', equalityOperators],
 ])
 const fieldsWithoutExists = new Set(['domain', 'domain.suffix'])
 const logicalOperators = ['AND', 'OR']
