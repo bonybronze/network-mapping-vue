@@ -120,9 +120,8 @@ const draftDirty = computed(() => document.value !== null && (JSON.stringify(doc
 const secretDirty = computed(() => !!secret.value || !!secretReason.value)
 const dirty = computed(() => draftDirty.value || secretDirty.value || scimDirty.value)
 
-function applyScim(data) {
-  scim.value = data
-  scimDraft.value = {
+function applyScim(data, { preserveDraft = false } = {}) {
+  const savedDraft = {
     enabled: Boolean(data.enabled),
     allow_profile_sync: data.allow_profile_sync !== false,
     allow_access_sync: data.allow_access_sync !== false,
@@ -131,7 +130,20 @@ function applyScim(data) {
     role_mappings: cloneRoleMappings(data.role_mappings),
     change_reason: '',
   }
-  scimSaved = JSON.stringify(scimDraft.value)
+  scim.value = data
+  if (preserveDraft && scimEditing.value) {
+    const previous = JSON.parse(scimSaved)
+    for (const key of Object.keys(savedDraft)) {
+      if (JSON.stringify(scimDraft.value[key]) === JSON.stringify(previous[key])) {
+        scimDraft.value[key] = savedDraft[key]
+      }
+    }
+    if (!data.has_token) scimDraft.value.enabled = false
+    scimSaved = JSON.stringify(savedDraft)
+    return
+  }
+  scimSaved = JSON.stringify(savedDraft)
+  scimDraft.value = savedDraft
   scimAllowlistPending.value = false
   scimAllowlistPicker.value?.resetSearch()
   scimEditing.value = false
@@ -178,7 +190,7 @@ function apply(data) {
 }
 
 function toggleEdit() {
-  if (action.value || secretDirty.value) return
+  if (action.value || secretDirty.value || scimDirty.value) return
   if (editing.value) {
     if (saved) document.value = JSON.parse(saved)
     reason.value = ''
@@ -235,7 +247,7 @@ async function load() {
 
 async function save(credential = false) {
   const form = credential ? secretForm.value : draftForm.value
-  if (action.value || conflict.value || !form?.reportValidity()) return false
+  if (action.value || conflict.value || scimDirty.value || (credential ? draftDirty.value : secretDirty.value) || !form?.reportValidity()) return false
   action.value = 'save'
   alert.value = null
   const payload = {
@@ -372,7 +384,7 @@ async function toggleHistory() {
 }
 
 async function saveScim() {
-  if (action.value || !scimForm.value?.reportValidity() || !scimAllowlistPicker.value?.commitPending()) return false
+  if (action.value || draftDirty.value || secretDirty.value || !scimForm.value?.reportValidity() || !scimAllowlistPicker.value?.commitPending()) return false
   action.value = 'scim-save'
   alert.value = null
   const payload = {
@@ -407,21 +419,20 @@ async function saveScim() {
 
 async function rotateScimToken() {
   if (action.value) return
-  if (scim.value?.has_token && !await confirmDialog.value.ask({
-    message: tr('重新生成后旧令牌会立即失效，是否继续？'),
-    confirmText: tr('重新生成'),
-  })) return
   action.value = 'scim-token'
-  alert.value = null
-  generatedScimToken.value = ''
   try {
+    if (scim.value?.has_token && !await confirmDialog.value.ask({
+      message: tr('重新生成后旧令牌会立即失效，是否继续？'),
+      confirmText: tr('重新生成'),
+    })) return
+    alert.value = null
     const response = await withAccountVerification(
       () => http.post(endpoint + '/scim/token', { change_reason: scimDraft.value.change_reason.trim() }, { timeout: 10000 }),
       purpose => verification.value.verify(purpose), 'sso_configuration',
     )
     if (!response) return
     generatedScimToken.value = response.data.data.token
-    applyScim(response.data.data.scim)
+    applyScim(response.data.data.scim, { preserveDraft: true })
     alert.value = {
       type: 'success',
       title: tr('SCIM 访问令牌已生成'),
@@ -436,20 +447,20 @@ async function rotateScimToken() {
 
 async function revokeScimToken() {
   if (action.value || !scim.value?.has_token) return
-  if (!await confirmDialog.value.ask({
-    message: tr('吊销令牌会立即关闭 SCIM v2 并拒绝后续同步请求，是否继续？'),
-    confirmText: tr('确认吊销'),
-  })) return
   action.value = 'scim-revoke'
-  alert.value = null
   try {
+    if (!await confirmDialog.value.ask({
+      message: tr('吊销令牌会立即关闭 SCIM v2 并拒绝后续同步请求，是否继续？'),
+      confirmText: tr('确认吊销'),
+    })) return
+    alert.value = null
     const response = await withAccountVerification(
       () => http.delete(endpoint + '/scim/token', { timeout: 10000 }),
       purpose => verification.value.verify(purpose), 'sso_configuration',
     )
     if (!response) return
     generatedScimToken.value = ''
-    applyScim(response.data.data)
+    applyScim(response.data.data, { preserveDraft: true })
     alert.value = { type: 'success', title: tr('SCIM 访问令牌已吊销') }
   } catch (error) {
     failure(error, 'SCIM 访问令牌吊销失败')
@@ -592,13 +603,13 @@ onBeforeUnmount(() => {
                 <h2 class="text-lg font-semibold">{{ tr('SSO 配置') }}</h2>
                 <span class="badge badge-ghost badge-sm font-medium">OIDC</span>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || secretDirty" @click="toggleEdit">
+              <button type="button" class="btn btn-ghost btn-sm" :disabled="!!action || secretDirty || scimDirty" @click="toggleEdit">
                 <CircleX v-if="editing" :size="15" aria-hidden="true" />
                 <SquarePen v-else :size="15" aria-hidden="true" />
                 {{ tr(editing ? '取消编辑' : '编辑配置') }}
               </button>
             </div>
-            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || secretDirty">
+            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || secretDirty || scimDirty">
               <fieldset v-for="field in fields" :key="field.key" class="fieldset min-w-0">
                 <legend class="fieldset-legend">
                   <HelpTooltip v-if="field.help" :content="tr(field.help)">
@@ -623,7 +634,11 @@ onBeforeUnmount(() => {
                 </div>
               </fieldset>
               <fieldset class="fieldset min-w-0">
-                <legend class="fieldset-legend">{{ tr('客户端认证方式') }}</legend>
+                <legend class="fieldset-legend">
+                  <HelpTooltip :content="tr('请与身份提供方为此客户端配置的令牌端点认证方式保持一致。client_secret_basic 使用 HTTP Basic 认证请求头；client_secret_post 将客户端 ID 和密钥放在请求体中。')">
+                    {{ tr('客户端认证方式') }}
+                  </HelpTooltip>
+                </legend>
                 <div v-if="editing" class="flex min-h-10 flex-wrap items-center gap-4">
                   <label for="sso-client-authentication-basic" class="flex cursor-pointer items-center gap-2">
                     <input id="sso-client-authentication-basic" v-model="document.client_authentication" type="radio" name="sso-client-authentication" value="client_secret_basic" class="radio radio-sm" />
@@ -684,7 +699,7 @@ onBeforeUnmount(() => {
                 <div v-else id="sso-reason" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ reason || '—' }}</div>
               </fieldset>
             </fieldset>
-            <button v-if="editing" type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || secretDirty || !draftDirty">{{ tr('保存配置') }}</button>
+            <button v-if="editing" type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || secretDirty || scimDirty || !draftDirty">{{ tr('保存配置') }}</button>
           </form>
 
           <form v-if="status.draft.document" ref="secretForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="save(true)">
@@ -692,7 +707,7 @@ onBeforeUnmount(() => {
               <h2 class="text-lg font-semibold">{{ tr('客户端密钥') }}</h2>
               <span class="badge badge-ghost badge-sm font-medium">{{ status.draft.secret_version != null ? tr('版本 {0}', [status.draft.secret_version]) : tr('未配置') }}</span>
             </div>
-            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty">
+            <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="!!action || draftDirty || scimDirty">
               <fieldset class="fieldset min-w-0">
                 <legend class="fieldset-legend">
                   <label for="sso-client-secret">{{ tr('新客户端密钥') }}</label>
@@ -707,7 +722,7 @@ onBeforeUnmount(() => {
                 <input id="sso-secret-reason" v-model.trim="secretReason" class="input input-bordered w-full" maxlength="500" :placeholder="tr('说明密钥轮换原因')" />
               </fieldset>
             </fieldset>
-            <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || !secretDirty">{{ tr('保存密钥') }}</button>
+            <button type="submit" class="btn btn-neutral btn-sm self-start" :disabled="!!action || conflict || draftDirty || scimDirty || !secretDirty">{{ tr('保存密钥') }}</button>
           </form>
 
           <form v-if="scim" ref="scimForm" class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="saveScim">
@@ -748,7 +763,7 @@ onBeforeUnmount(() => {
                   <input v-model="scimDraft.enabled" type="checkbox" class="toggle toggle-sm" :disabled="!scimEditing || (!scim.has_token && !scimDraft.enabled)" />
                   <span class="text-sm">{{ tr('启用 SCIM v2') }}</span>
                 </label>
-                <p class="text-xs opacity-65">{{ !scim.has_token ? tr('请先生成 SCIM 访问令牌') : tr('通过 SCIM 开通的账号归类为自动注册（只读账号）。') }}</p>
+                <p class="text-xs opacity-65">{{ !scim.has_token ? tr('请先生成 SCIM 访问令牌') : tr('通过 SCIM 开通的账号归类为自动注册，默认角色为只读。') }}</p>
               </fieldset>
               <fieldset class="fieldset min-w-0">
                 <legend class="fieldset-legend">{{ tr('资料同步') }}</legend>
