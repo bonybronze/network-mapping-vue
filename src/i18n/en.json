@@ -3528,7 +3528,7 @@
   "请选择有效的日期范围。": "Select a valid date range.",
   "调整重算时间": "Change date range",
   "收起时间选择": "Hide date options",
-  "两页共用统计数据。重算会更新图表和汇总结果，保留原始扫描记录。日期范围包含起止两天。启用分析快照时，系统会在后台按执行重建，跨日执行可能同时更新相邻日期。全部重算可能耗时较长并增加服务器负载。": "Both analysis pages share these statistics. Recalculation updates charts and summaries and preserves the original scan records. Both dates are included. When snapshots are enabled, the system rebuilds them by execution in the background. Executions spanning several days can also update adjacent dates. Recalculating all data can take longer and increase server load.",
+  "重算会更新两页的图表和汇总结果，日期范围包含起止两天。扫描观测按 Elasticsearch 当前可见的数据统计。启用快照时，后台按执行重建快照，查无观测的执行会清除旧统计，跨日执行可能更新相邻日期。全部重算可能耗时较长并增加服务器负载。": "Recalculation updates the charts and summaries on both pages. Both dates are included. Scan statistics use the observations currently visible in Elasticsearch. When snapshots are enabled, they are rebuilt by execution in the background. If an execution has no visible observations, its previous statistics are cleared. Executions spanning several days can also update adjacent dates. Recalculating all data can take longer and increase server load.",
   "已提交重算": "Recalculation queued",
   "已请求重新统计": "Recalculation requested",
   "快照重算已进入后台队列，完成后刷新页面即可查看新结果。": "Snapshot recalculation is queued. Refresh the page after it finishes to see updated results.",

@@ -78,7 +78,7 @@ async function submit() {
       <template #message="{ pending }">
         <div class="mt-3 space-y-3 text-sm">
           <p>{{ tr('重算范围') }} <strong class="break-words font-bold">{{ scopeLabel }}</strong></p>
-          <p class="text-base-content/70">{{ tr('两页共用统计数据。重算会更新图表和汇总结果，保留原始扫描记录。日期范围包含起止两天。启用分析快照时，系统会在后台按执行重建，跨日执行可能同时更新相邻日期。全部重算可能耗时较长并增加服务器负载。') }}</p>
+          <p class="text-base-content/70">{{ tr('重算会更新两页的图表和汇总结果，日期范围包含起止两天。扫描观测按 Elasticsearch 当前可见的数据统计。启用快照时，后台按执行重建快照，查无观测的执行会清除旧统计，跨日执行可能更新相邻日期。全部重算可能耗时较长并增加服务器负载。') }}</p>
           <div class="flex justify-end">
             <button type="button" class="btn btn-link btn-sm px-0" :aria-expanded="expanded"
               :aria-controls="`${id}-dates`" :disabled="pending" @click="expanded = !expanded">
