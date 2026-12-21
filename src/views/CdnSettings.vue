@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import CdnDetailCard from '@/components/CdnDetailCard.vue'
+import CdnRebuildStatus from '@/components/CdnRebuildStatus.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import GroupValueInput from '@/components/GroupValueInput.vue'
@@ -23,6 +24,9 @@ const initialized = ref(false)
 const actionKey = ref('')
 const alert = ref(null)
 const confirmDialog = ref(null)
+const rebuildStatus = ref(null)
+const lastRebuildAt = ref(null)
+const rebuildStatusLoaded = ref(false)
 
 const providers = ref([])
 const datasets = ref([])
@@ -105,6 +109,11 @@ watch(lookupForm, () => {
 }, { flush: 'sync' })
 
 const busy = computed(() => loading.value || Boolean(actionKey.value))
+const lastRebuildLabel = computed(() => {
+  if (lastRebuildAt.value) return tr('最近识别于 {0}', [formatDateTime(lastRebuildAt.value)])
+  if (rebuildStatusLoaded.value || initialized.value) return tr('尚未重新识别')
+  return ''
+})
 const providerMap = computed(() => new Map(providers.value.map(p => [p.id, p])))
 const filteredProviders = computed(() => {
   const q = providerQuery.value.trim().toLowerCase()
@@ -357,9 +366,15 @@ async function loadCoverage() {
   }
 }
 
+function onRebuildStatusChange(next) {
+  rebuildStatusLoaded.value = true
+  lastRebuildAt.value = next?.last_completed_at || null
+}
+
 async function refreshPage() {
   await loadAll()
   void loadCoverage()
+  void rebuildStatus.value?.refresh()
 }
 
 async function rebuildCdn() {
@@ -381,6 +396,7 @@ async function rebuildCdn() {
     } else {
       notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
     }
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('提交 CDN 重新识别失败'), errMsg(e))
   } finally {
@@ -416,6 +432,7 @@ async function refreshFeeds() {
       notify('success', tr('已触发官方 IP 段数据集刷新。'))
     }
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('官方 IP 段数据集刷新失败'), errMsg(e))
   } finally {
@@ -463,6 +480,7 @@ async function datasetAction(ds, action) {
       action === 'activate' ? tr('数据集已激活并已排队增量重算。') : tr('数据集已拒绝。'),
     )
     await loadAll()
+    if (action === 'activate') void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('操作失败'), errMsg(e))
   } finally {
@@ -522,6 +540,7 @@ async function saveProvider() {
     }
     resetProviderForm()
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商保存失败'), errMsg(e))
   } finally {
@@ -541,6 +560,7 @@ async function toggleProviderEnabled(provider) {
     })
     notify('success', provider.enabled ? tr('厂商已停用。') : tr('厂商已启用。'))
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商状态更新失败'), errMsg(e))
   } finally {
@@ -563,6 +583,7 @@ async function removeProvider(provider) {
     if (providerForm.editing && providerForm.id === provider.id) resetProviderForm()
     notify('success', tr('厂商已删除。'))
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商删除失败'), errMsg(e))
   } finally {
@@ -675,6 +696,7 @@ async function saveRule() {
     resetRuleForm()
     ruleEditorOpen.value = false
     await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('规则保存失败'), errMsg(e))
   } finally {
@@ -705,6 +727,7 @@ async function removeRule(rule) {
     }
     notify('success', tr('规则已删除并已排队增量重算。'))
     await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('规则删除失败'), errMsg(e))
   } finally {
@@ -786,17 +809,21 @@ onMounted(refreshPage)
   <main class="page-shell space-y-5">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
+          <CdnRebuildStatus ref="rebuildStatus" @completed="refreshPage" @status-change="onRebuildStatusChange" />
+        </div>
         <p class="mt-2 text-sm opacity-65">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
       </div>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-        <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="refreshPage">
-          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
-          {{ loading ? tr('加载中…') : tr('刷新') }}
-        </button>
-        <button type="button" class="btn btn-neutral btn-sm" :disabled="busy" @click="rebuildCdn">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <span v-if="lastRebuildLabel" class="text-xs text-base-content/50">{{ lastRebuildLabel }}</span>
+        <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="rebuildCdn">
           <span v-if="actionKey === 'rebuild-cdn'" class="loading loading-spinner loading-xs"></span>
           {{ tr('重新识别') }}
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="refreshPage">
+          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+          {{ loading ? tr('加载中…') : tr('刷新') }}
         </button>
       </div>
     </header>

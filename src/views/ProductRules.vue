@@ -3,8 +3,10 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ProductRulesBackfillStatus from '@/components/ProductRulesBackfillStatus.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
+import { formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
 import { mergeRuleProgress, publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
 import {RotateCw} from '@lucide/vue'
@@ -21,6 +23,10 @@ const busy = ref(false)
 const conflict = ref(false)
 const alert = ref(null)
 const confirmDialog = ref(null)
+const reidentifyDialog = ref(null)
+const reidentifyExpanded = ref(false)
+const reidentifyMode = ref('existing')
+const reidentifyError = ref('')
 const editor = ref(null)
 const editorGroup = ref('rules')
 const originalId = ref(null)
@@ -59,6 +65,17 @@ const rows = computed(() => ruleRows(document.value).filter(({ group, rule }) =>
 }))
 const enabledCount = computed(() => ruleRows(document.value).filter(({ rule }) => rule.enabled !== false).length)
 const loaded = computed(() => status.value?.loaded?.revision === status.value?.revision && status.value?.loaded?.sha256 === status.value?.sha256)
+const backfillActive = computed(() => ['queued', 'running', 'paused'].includes(status.value?.backfill?.status))
+const lastBackfillLabel = computed(() => {
+  if (!status.value) return ''
+  const completedAt = status.value.last_backfill_completed_at || status.value.backfill?.completed_at
+  if (completedAt) return tr('最近识别于 {0}', [formatDateTime(completedAt)])
+  return tr('尚未重新识别')
+})
+const reidentifyModeLabel = computed(() => {
+  const found = publicationModes.find(mode => mode.value === reidentifyMode.value)
+  return found ? tr(found.label) : tr('更新已有识别结果')
+})
 function notify(type, title, description = '') { alert.value = { type, title: tr(title), description } }
 function fail(error) {
   if (error.code === 'ERR_CANCELED' || disposed) return
@@ -144,6 +161,41 @@ async function startBackfill() {
     const value = data(await http.post(`${endpoint}/backfill`, { revision: status.value.revision, mode: publishMode.value, page_size: Number(pageSize.value), delay_ms: Number(delayMs.value) }, { signal: requests.signal }))
     if (!disposed) { statusEpoch++; status.value = value; notify('success', '存量更新任务已创建') }
   } catch (error) { fail(error) } finally { busy.value = false }
+}
+function openReidentify() {
+  if (loading.value || busy.value || conflict.value || !status.value || backfillActive.value) return
+  reidentifyMode.value = publishMode.value === 'all' ? 'all' : 'existing'
+  reidentifyExpanded.value = false
+  reidentifyError.value = ''
+  reidentifyDialog.value?.ask({ title: tr('重新识别存量资产'), confirmText: tr('确认重新识别') })
+}
+async function submitReidentify() {
+  if (!status.value) return false
+  reidentifyError.value = ''
+  try {
+    const value = data(await http.post(`${endpoint}/backfill`, {
+      revision: status.value.revision,
+      mode: reidentifyMode.value,
+      page_size: Number(pageSize.value),
+      delay_ms: Number(delayMs.value),
+    }, { signal: requests.signal }))
+    if (!disposed) {
+      statusEpoch++
+      status.value = value
+      notify('success', '存量更新任务已创建')
+    }
+    return true
+  } catch (error) {
+    if (error.response?.status === 409) conflict.value = true
+    reidentifyError.value = tr(error.response?.data?.message || error.message || '无法提交重新识别任务，请稍后重试。')
+    return false
+  }
+}
+function onBackfillUpdated(value) {
+  if (!disposed && value) {
+    statusEpoch++
+    status.value = value
+  }
 }
 async function controlBackfill(action) {
   const job = status.value?.backfill
@@ -258,11 +310,33 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
 <template>
   <main class="page-shell space-y-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 class="page-title">{{ tr('识别规则') }}</h1><p class="mt-2 text-sm opacity-65">{{ tr('统一管理证书、HTTP 和 JARM 规则，保存草稿并发布后生效。') }}</p></div>
-      <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || busy" @click="load">
-        <RotateCw :size="15" aria-hidden="true" />
-          {{ tr('重新加载') }}
-      </button>
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="page-title">{{ tr('识别规则') }}</h1>
+          <ProductRulesBackfillStatus
+            :backfill="status?.backfill"
+            :revision="status?.revision"
+            @refresh="refreshProgress"
+            @updated="onBackfillUpdated"
+          />
+        </div>
+        <p class="mt-2 text-sm opacity-65">{{ tr('统一管理证书、HTTP 和 JARM 规则，保存草稿并发布后生效。') }}</p>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <span v-if="lastBackfillLabel" class="text-xs text-base-content/50">{{ lastBackfillLabel }}</span>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          :disabled="loading || busy || conflict || !status || backfillActive"
+          @click="openReidentify"
+        >
+          {{ tr('重新识别') }}
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || busy" @click="load">
+          <RotateCw :size="15" aria-hidden="true" />
+            {{ tr('重新加载') }}
+        </button>
+      </div>
     </div>
     <AppAlert v-if="alert" v-bind="alert" :timeout="0" @close="alert = null" />
     <div v-if="loading && !status" class="flex justify-center p-12" role="status"><span class="loading loading-spinner loading-md"></span><span class="sr-only">{{ tr('加载中') }}</span></div>
@@ -276,7 +350,8 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
           <div v-if="status.backfill" class="mt-3 flex flex-wrap gap-2">
             <button v-if="['queued', 'running'].includes(status.backfill.status)" class="btn btn-outline btn-xs" :disabled="busy" @click="controlBackfill('pause')">{{ tr('暂停更新') }}</button>
             <button v-if="status.backfill.status === 'paused'" class="btn btn-outline btn-xs" :disabled="busy" @click="controlBackfill('resume')">{{ tr('继续更新') }}</button>
-            <button v-if="['queued', 'running', 'paused'].includes(status.backfill.status)" class="btn btn-ghost btn-xs text-error" :disabled="busy" @click="controlBackfill('cancel')">{{ tr('取消更新') }}</button>
+            <button v-if="['queued', 'running', 'paused', 'failed'].includes(status.backfill.status)" class="btn btn-outline btn-xs" :disabled="busy" @click="controlBackfill('restart')">{{ tr('重新开始') }}</button>
+            <button v-if="['queued', 'running', 'paused', 'failed'].includes(status.backfill.status)" class="btn btn-ghost btn-xs text-error" :disabled="busy" @click="controlBackfill('cancel')">{{ tr('取消更新') }}</button>
           </div>
         </div>
       </div>
@@ -328,5 +403,45 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
     </form></div><form method="dialog" class="modal-backdrop"><button type="button" @click="closeEditor">{{ tr('关闭') }}</button></form></dialog>
     <dialog ref="packageEditor" class="modal" @cancel.prevent="closePackage"><form class="modal-box w-[calc(100vw-2rem)] max-w-4xl" @submit.prevent="applyPackage"><h2 class="text-lg font-semibold">{{ tr('编辑完整规则包') }}</h2><div v-if="packageError" class="alert alert-error mt-4">{{ packageError }}</div><label class="block mt-4"><span class="sr-only">{{ tr('完整规则 JSON') }}</span><textarea v-model="packageText" class="textarea textarea-bordered w-full h-96 font-mono text-xs" spellcheck="false"></textarea></label><div class="modal-action"><button type="button" class="btn btn-ghost" @click="closePackage">{{ tr('取消') }}</button><button class="btn btn-neutral">{{ tr('加入草稿') }}</button></div></form></dialog>
     <ConfirmDialog ref="confirmDialog" />
+    <ConfirmDialog ref="reidentifyDialog" :submit="submitReidentify">
+      <template #message="{ pending: submitting }">
+        <div class="mt-3 space-y-3 text-sm">
+          <p>{{ tr('更新范围') }} <strong class="break-words font-bold">{{ reidentifyModeLabel }}</strong>（v{{ status?.revision }}）</p>
+          <p class="text-base-content/70">{{ tr('系统将使用当前已发布的识别规则在后台分批重算存量投影及对应证据。未发布的草稿不会参与本次更新；大数据量时可能耗时较长并增加 Elasticsearch 负载。') }}</p>
+          <div class="flex justify-end">
+            <button
+              type="button"
+              class="btn btn-link btn-sm px-0"
+              :aria-expanded="reidentifyExpanded"
+              aria-controls="product-reidentify-options"
+              :disabled="submitting"
+              @click="reidentifyExpanded = !reidentifyExpanded"
+            >
+              {{ reidentifyExpanded ? tr('收起范围设置') : tr('调整更新范围') }}
+            </button>
+          </div>
+          <div v-show="reidentifyExpanded" id="product-reidentify-options" class="space-y-2">
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend"><label for="product-reidentify-mode">{{ tr('更新范围') }}</label></legend>
+              <select id="product-reidentify-mode" v-model="reidentifyMode" class="select select-bordered w-full" :disabled="submitting">
+                <option value="existing">{{ tr('更新已有识别结果') }}</option>
+                <option value="all">{{ tr('手动更新所有') }}</option>
+              </select>
+            </fieldset>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="product-reidentify-page-size">{{ tr('每页投影数') }}</label></legend>
+                <input id="product-reidentify-page-size" v-model.number="pageSize" type="number" min="64" max="2000" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="product-reidentify-delay">{{ tr('批次间隔（毫秒）') }}</label></legend>
+                <input id="product-reidentify-delay" v-model.number="delayMs" type="number" min="0" max="10000" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+            </div>
+          </div>
+          <p v-if="reidentifyError" role="alert" class="text-error">{{ reidentifyError }}</p>
+        </div>
+      </template>
+    </ConfirmDialog>
   </main>
 </template>
