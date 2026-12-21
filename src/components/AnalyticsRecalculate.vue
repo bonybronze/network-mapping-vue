@@ -62,7 +62,7 @@ async function submit() {
         : tr('所选范围的统计将在下次查询时重新计算。'),
       queued,
     }
-    emit('submitted')
+    emit('submitted', queued)
     if (!queued) emit('recalculated')
     return true
   } catch (cause) {

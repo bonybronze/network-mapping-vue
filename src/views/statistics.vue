@@ -229,7 +229,7 @@ onBeforeUnmount(() => { disposed = true; controller?.abort(); setupController?.a
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
         <span v-if="result" class="text-xs text-base-content/50">{{ tr("生成于") }} {{ formatDateTime(result.meta.generated_at, result.meta.timezone) }}</span>
-        <AnalyticsRecalculate @submitted="recalcStatus?.refresh()" @recalculated="!dirty && !initializing && generate(true)" />
+        <AnalyticsRecalculate @submitted="recalcStatus?.trackSubmittedTask($event)" @recalculated="!dirty && !initializing && generate(true)" />
       </div>
     </div>
     <AppAlert v-if="error" type="error" :title="tr(&quot;统计未能生成&quot;)" :description="uiText(error)" :timeout="0" :closable="false" class="mb-4" />

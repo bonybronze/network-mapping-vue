@@ -3,6 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { tr } from '@/i18n/index.js'
 import { formatDate, formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
+import { vStatusPopover } from '@/utils/statusPopover.js'
 
 const emit = defineEmits(['completed'])
 const isAdmin = inject('isAdmin', ref(false))
@@ -18,6 +19,7 @@ let closeTimer = null
 let controller = null
 let disposed = false
 let wasActive = false
+let statusFailures = 0
 
 const visible = computed(() => adminFlag.value && ['running', 'retrying', 'failed'].includes(task.value?.status))
 const isFailed = computed(() => task.value?.status === 'failed')
@@ -74,13 +76,12 @@ function clearPoll() {
   }
 }
 
-function schedulePoll() {
+function schedulePoll(retryingRequest = false) {
   clearPoll()
   if (disposed || !adminFlag.value) return
-  if (['running', 'retrying'].includes(task.value?.status)) {
-    pollTimer = setTimeout(() => {
-      refresh()
-    }, 3000)
+  if (retryingRequest || ['running', 'retrying'].includes(task.value?.status)) {
+    const delay = retryingRequest ? Math.min(3000 * 2 ** Math.min(statusFailures - 1, 4), 30000) : 3000
+    pollTimer = setTimeout(refresh, delay)
   }
 }
 
@@ -91,10 +92,13 @@ async function refresh() {
     return
   }
   controller?.abort()
-  controller = new AbortController()
+  const request = new AbortController()
+  controller = request
+  clearPoll()
   try {
-    const response = await http.get('/api/analysis/recalculate/status', { signal: controller.signal })
-    if (disposed) return
+    const response = await http.get('/api/analysis/recalculate/status', { signal: request.signal })
+    if (disposed || request.signal.aborted) return
+    statusFailures = 0
     const next = response.data?.data || { status: 'idle', active: false }
     const nowActive = ['running', 'retrying'].includes(next.status)
     task.value = next
@@ -106,9 +110,15 @@ async function refresh() {
     if (next.status === 'idle') open.value = false
     schedulePoll()
   } catch (error) {
-    if (disposed || error?.code === 'ERR_CANCELED') return
-    schedulePoll()
+    if (disposed || request.signal.aborted || error?.code === 'ERR_CANCELED') return
+    statusFailures += 1
+    schedulePoll(true)
   }
+}
+
+function trackSubmittedTask(queued) {
+  if (queued) wasActive = true
+  return refresh()
 }
 
 async function runAction(kind) {
@@ -119,8 +129,8 @@ async function runAction(kind) {
     const url = kind === 'cancel' ? '/api/analysis/recalculate/cancel' : '/api/analysis/recalculate/restart'
     const response = await http.post(url)
     if (response.data?.success !== true) throw new Error()
+    wasActive = kind === 'restart'
     if (kind === 'cancel') {
-      wasActive = false
       open.value = false
     }
     await refresh()
@@ -155,6 +165,9 @@ function handleFocusOut(event) {
 watch(adminFlag, (enabled) => {
   if (enabled) refresh()
   else {
+    controller?.abort()
+    statusFailures = 0
+    wasActive = false
     clearPoll()
     task.value = { status: 'idle', active: false }
     open.value = false
@@ -172,7 +185,7 @@ onBeforeUnmount(() => {
   controller?.abort()
 })
 
-defineExpose({ refresh, task, visible, runAction })
+defineExpose({ refresh, trackSubmittedTask, task, visible, runAction })
 </script>
 
 <template>
@@ -199,6 +212,7 @@ defineExpose({ refresh, task, visible, runAction })
     <div
       v-if="open"
       role="tooltip"
+      v-status-popover
       class="absolute left-0 top-full z-40 w-80 max-w-[calc(100vw-2rem)] pt-2"
       @mouseenter="openPopover"
       @mouseleave="scheduleClose"

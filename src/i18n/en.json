@@ -6372,6 +6372,7 @@
   "开始补算": "Start backfill",
   "历史 Web 证据补算已排队。": "Historical Web evidence backfill queued.",
   "历史记录补齐": "Historical records backfilled",
+  "分钟": "min",
   "提交历史 Web 证据补算失败": "Failed to queue historical Web evidence backfill",
   "待验证记录涉及约 {0} 个不同 IP。": "About {0} distinct IPs across the records to verify.",
   "不同 IP（约）": "Distinct IPs (approx.)",

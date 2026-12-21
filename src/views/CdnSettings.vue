@@ -437,7 +437,7 @@ async function submitRebuildCdn() {
     } else {
       notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
     }
-    void rebuildStatus.value?.refresh()
+    void rebuildStatus.value?.trackSubmittedTask()
     return true
   } catch (e) {
     rebuildError.value = errMsg(e)
@@ -466,7 +466,7 @@ async function backfillWebCdn() {
     } else {
       notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
     }
-    void rebuildStatus.value?.refresh()
+    void rebuildStatus.value?.trackSubmittedTask()
   } catch (e) {
     notify('error', tr('提交历史 Web 证据补算失败'), errMsg(e))
   } finally {

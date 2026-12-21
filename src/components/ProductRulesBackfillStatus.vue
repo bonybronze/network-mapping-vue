@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { tr } from '@/i18n/index.js'
 import { formatDate, formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
+import { vStatusPopover } from '@/utils/statusPopover.js'
 
 const props = defineProps({
   backfill: { type: Object, default: null },
@@ -181,6 +182,7 @@ defineExpose({ visible, runAction })
     <div
       v-if="open"
       role="tooltip"
+      v-status-popover
       class="absolute left-0 top-full z-40 w-80 max-w-[calc(100vw-2rem)] pt-2"
       @mouseenter="openPopover"
       @mouseleave="scheduleClose"

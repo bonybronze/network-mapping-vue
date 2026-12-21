@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
         <span class="text-xs text-base-content/50">{{ lastUpdatedLabel }}</span>
-        <AnalyticsRecalculate @submitted="recalcStatus?.refresh()" @recalculated="loadAnalysis" />
+        <AnalyticsRecalculate @submitted="recalcStatus?.trackSubmittedTask($event)" @recalculated="loadAnalysis" />
       </div>
     </div>
 
