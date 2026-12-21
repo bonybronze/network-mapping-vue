@@ -5,6 +5,7 @@ import {
   cdnFrontingLabel,
   cdnKindLabel,
   cdnStatusBadgeClass,
+  cdnStatusLabel,
   cdnSummaryText,
   isCdnDedicatedAsn,
   isCdnHit,
@@ -13,10 +14,13 @@ import {
 test('isCdnHit and status helpers behave consistently', () => {
   assert.equal(isCdnHit(null), false)
   assert.equal(isCdnHit({ is_cdn: false, status: 'none' }), false)
+  assert.equal(isCdnHit({ is_cdn: false, status: 'expired', provider: 'cloudflare' }), false)
   assert.equal(isCdnHit({ is_cdn: true, status: 'confirmed', provider: 'cloudflare' }), true)
   assert.equal(isCdnHit({ is_cdn: true, status: 'suspected', provider: 'wangsu' }), false)
   assert.equal(cdnStatusBadgeClass('confirmed'), 'badge-warning')
   assert.equal(cdnStatusBadgeClass('likely'), 'badge-info')
+  assert.equal(cdnStatusBadgeClass('expired'), 'badge-ghost')
+  assert.ok(cdnStatusLabel('expired'))
   assert.equal(cdnKindLabel('cdn'), 'CDN')
   assert.equal(cdnFrontingLabel('none'), '')
   assert.ok(cdnSummaryText({ provider: 'cloudflare', status: 'confirmed', layered: true }).includes('cloudflare'))

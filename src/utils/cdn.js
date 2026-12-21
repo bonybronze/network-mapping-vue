@@ -31,6 +31,7 @@ export function cdnStatusLabel(status) {
     case 'confirmed': return tr('已确认')
     case 'likely': return tr('很可能')
     case 'suspected': return tr('疑似')
+    case 'expired': return tr('已过期')
     case 'unknown': return tr('证据不足')
     case 'none': return tr('非 CDN')
     default: return status || '-'
@@ -42,6 +43,7 @@ export function cdnStatusBadgeClass(status) {
     case 'confirmed': return 'badge-warning'
     case 'likely': return 'badge-info'
     case 'suspected': return 'badge-ghost'
+    case 'expired': return 'badge-ghost'
     default: return 'badge-outline'
   }
 }

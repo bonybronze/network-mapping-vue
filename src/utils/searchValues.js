@@ -17,7 +17,7 @@ const commonValues = new Map([
   ['tls.self_signed', ['true', 'false']],
   ['cdn', ['true', 'false']],
   ['cdn.kind', ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']],
-  ['cdn.status', ['confirmed', 'likely', 'suspected', 'none', 'unknown']],
+  ['cdn.status', ['confirmed', 'likely', 'suspected', 'expired', 'none', 'unknown']],
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])

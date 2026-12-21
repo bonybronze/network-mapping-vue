@@ -34,7 +34,10 @@ const evidenceList = computed(() => Array.isArray(props.cdn?.evidence) ? props.c
       </div>
     </div>
 
-    <div v-if="cdn.layered || cdn.conflict" class="mt-3 flex flex-wrap gap-2">
+    <div v-if="cdn.status === 'expired' || cdn.layered || cdn.conflict" class="mt-3 flex flex-wrap gap-2">
+      <div v-if="cdn.status === 'expired'" class="alert alert-soft py-2 text-xs">
+        <span>{{ tr('该资产曾被识别为 CDN / 边缘节点，但在最近一次规则重算或扫描中未再命中当前规则，历史识别结果与证据已保留为过期状态。') }}</span>
+      </div>
       <div v-if="cdn.layered" class="alert alert-info alert-soft py-2 text-xs">
         <span>{{ tr('检测到多层 CDN / 边缘透传链路（主厂商取 IP 归属段）。') }}</span>
       </div>
