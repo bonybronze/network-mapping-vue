@@ -163,7 +163,8 @@ const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status
 const enabledRulesCount = computed(() => rules.value.filter(r => r.enabled).length)
 const customRulesCount = computed(() => rules.value.filter(r => r.source === 'custom').length)
 const conflictCount = computed(() => Number(coverage.value?.total_conflicts || 0))
-const uncoveredAsnCount = computed(() => (coverage.value?.uncovered_asns || []).length)
+const responseOnlyAsns = computed(() => coverage.value?.response_only_asns ?? coverage.value?.uncovered_asns ?? [])
+const webBackfillCount = computed(() => coverage.value?.web_backfill_candidates ?? 0)
 
 const filteredRules = computed(() => {
   const q = ruleQuery.value.trim().toLowerCase()
@@ -446,6 +447,33 @@ async function submitRebuildCdn() {
   }
 }
 
+async function backfillWebCdn() {
+  if (busy.value || !webBackfillCount.value) return
+  const confirmed = await confirmDialog.value?.ask({
+    title: tr('补算历史 Web 证据？'),
+    message: tr('系统会重新识别已有 Web CDN/WAF 证据且尚无 CDN 结果的当前端点。'),
+    confirmText: tr('开始补算'),
+  })
+  if (!confirmed || busy.value) return
+
+  actionKey.value = 'web-cdn-backfill'
+  alert.value = null
+  try {
+    const { data } = await http.post('/api/cdn/rebuild', { scope: 'web_backfill' })
+    if (data?.success !== true) throw new Error()
+    if (data.data?.queued) {
+      notify('success', tr('历史 Web 证据补算已排队。'))
+    } else {
+      notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
+    }
+    void rebuildStatus.value?.refresh()
+  } catch (e) {
+    notify('error', tr('提交历史 Web 证据补算失败'), errMsg(e))
+  } finally {
+    actionKey.value = ''
+  }
+}
+
 watch(activeTab, (tab) => {
   if (tab === 'coverage') void loadCoverage()
 })
@@ -662,14 +690,10 @@ function editRule(rule) {
   ruleEditorOpen.value = true
 }
 
-function quickRuleFromCoverage(providerId, asn) {
+function quickRuleFromCoverage(providerId) {
   resetRuleForm()
   if (providerId && providerMap.value.has(providerId)) {
     ruleForm.provider_id = providerId
-  }
-  if (asn) {
-    ruleForm.signal = 'asn'
-    ruleForm.value = String(asn)
   }
   ruleEditorOpen.value = true
   activeTab.value = 'rules'
@@ -905,15 +929,15 @@ onMounted(refreshPage)
         </div>
 
         <div class="card border border-base-300 bg-base-100 p-4">
-          <p class="text-sm opacity-65">{{ tr('覆盖缺口与冲突') }}</p>
+          <p class="text-sm opacity-65">{{ tr('响应证据待验证') }}</p>
           <div v-if="coverage" class="mt-2 flex flex-wrap items-center gap-2">
             <span class="text-2xl font-semibold tabular-nums">{{ conflictCount }}</span>
             <span class="badge badge-sm badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
-              {{ conflictCount > 0 ? tr('需关注') : tr('覆盖良好') }}
+              {{ conflictCount > 0 ? tr('需关注') : tr('暂无待验证记录') }}
             </span>
           </div>
           <div v-if="coverage" class="mt-2 flex items-center justify-between gap-2 text-xs opacity-65">
-            <span>{{ tr('未覆盖 ASN：{0} 个', [uncoveredAsnCount]) }}</span>
+            <span>{{ tr('待验证 ASN：{0} 个', [responseOnlyAsns.length]) }}</span>
             <button v-if="conflictCount > 0 && activeTab !== 'coverage'" type="button" class="link link-hover" @click="activeTab = 'coverage'">
               {{ tr('查看详情') }}
             </button>
@@ -1423,11 +1447,11 @@ onMounted(refreshPage)
       <section v-if="activeTab === 'coverage'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-semibold">{{ tr('冲突与未覆盖 IP 段统计') }}</h2>
-            <p class="mt-1 text-xs opacity-60">{{ tr('展示仅命中响应头特征但未覆盖 IP 段与 ASN 的端点统计，便于按需补齐规则。') }}</p>
+            <h2 class="font-semibold">{{ tr('响应证据待验证') }}</h2>
+            <p class="mt-1 text-xs opacity-60">{{ tr('这些端点的 CDN 判定来自 HTTP 响应，尚缺 IP 网段、ASN 或 CNAME 佐证。') }}</p>
           </div>
           <span v-if="coverage" class="badge badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
-            {{ tr('冲突总数') }}: {{ conflictCount }}
+            {{ tr('待验证端点：{0}', [conflictCount]) }}
           </span>
         </div>
         <div v-if="coverageLoading" role="status" class="flex justify-center p-4">
@@ -1438,64 +1462,74 @@ onMounted(refreshPage)
           <span>{{ coverageError }}</span>
           <button type="button" class="btn btn-sm" @click="loadCoverage">{{ tr('重试') }}</button>
         </div>
-        <div v-else-if="coverage" class="grid gap-4 md:grid-cols-2">
-          <div class="rounded-box border border-base-300 p-3">
-            <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
-            <div class="overflow-x-auto">
-              <table class="table table-xs">
-                <thead>
-                  <tr>
-                    <th>{{ tr('厂商') }}</th>
-                    <th class="text-right">{{ tr('数量') }}</th>
-                    <th class="text-right">{{ tr('操作') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in coverage.conflicts || []" :key="b.key">
-                    <td>
-                      <span class="font-medium">{{ providerName(b.key) }}</span>
-                      <span v-if="providerName(b.key) !== b.key" class="ml-1 font-mono text-xs opacity-55">({{ b.key }})</span>
-                    </td>
-                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(b.key, null)">{{ tr('补规则') }}</button>
-                    </td>
-                  </tr>
-                  <tr v-if="!(coverage.conflicts || []).length">
-                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无冲突记录') }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+        <template v-else-if="coverage">
+          <div v-if="coverage.web_backfill_candidates != null" class="flex flex-wrap items-center justify-between gap-2 rounded-box border border-base-300 p-3">
+            <p class="text-sm">{{ tr('已有 Web 证据且尚无 CDN 结果的端点：{0}', [webBackfillCount]) }}</p>
+            <button type="button" class="btn btn-outline btn-sm" :disabled="busy || !webBackfillCount" @click="backfillWebCdn">
+              <span v-if="actionKey === 'web-cdn-backfill'" class="loading loading-spinner loading-xs"></span>
+              {{ tr('补算历史 Web 证据') }}
+            </button>
           </div>
+          <p v-if="coverage.distinct_ips != null" class="text-xs opacity-65">{{ tr('待验证记录涉及约 {0} 个不同 IP。', [coverage.distinct_ips]) }}</p>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="rounded-box border border-base-300 p-3">
+              <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
+              <div class="overflow-x-auto">
+                <table class="table table-xs">
+                  <thead>
+                    <tr>
+                      <th>{{ tr('厂商') }}</th>
+                      <th class="text-right">{{ tr('端点数') }}</th>
+                      <th class="text-right">{{ tr('不同 IP（约）') }}</th>
+                      <th class="text-right">{{ tr('操作') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in coverage.conflicts || []" :key="b.key">
+                      <td>
+                        <span class="font-medium">{{ providerName(b.key) }}</span>
+                        <span v-if="providerName(b.key) !== b.key" class="ml-1 font-mono text-xs opacity-55">({{ b.key }})</span>
+                      </td>
+                      <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                      <td class="text-right tabular-nums">{{ b.distinct_ips?.value ?? '—' }}</td>
+                      <td class="text-right">
+                        <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(b.key)">{{ tr('补规则') }}</button>
+                      </td>
+                    </tr>
+                    <tr v-if="!(coverage.conflicts || []).length">
+                      <td colspan="4" class="py-6 text-center text-xs opacity-60">{{ tr('暂无待验证记录') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-          <div class="rounded-box border border-base-300 p-3">
-            <h3 class="mb-2 text-sm font-medium">{{ tr('未覆盖 ASN') }}</h3>
-            <div class="overflow-x-auto">
-              <table class="table table-xs">
-                <thead>
-                  <tr>
-                    <th>ASN</th>
-                    <th class="text-right">{{ tr('数量') }}</th>
-                    <th class="text-right">{{ tr('操作') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in coverage.uncovered_asns || []" :key="b.key">
-                    <td class="font-mono">{{ b.key }}</td>
-                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(null, b.key)">{{ tr('补规则') }}</button>
-                    </td>
-                  </tr>
-                  <tr v-if="!(coverage.uncovered_asns || []).length">
-                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无未覆盖 ASN') }}</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="rounded-box border border-base-300 p-3">
+              <h3 class="mb-2 text-sm font-medium">{{ tr('按 ASN') }}</h3>
+              <div class="overflow-x-auto">
+                <table class="table table-xs">
+                  <thead>
+                    <tr>
+                      <th>ASN</th>
+                      <th class="text-right">{{ tr('端点数') }}</th>
+                      <th class="text-right">{{ tr('不同 IP（约）') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in responseOnlyAsns" :key="b.key">
+                      <td class="font-mono">{{ b.key }}</td>
+                      <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                      <td class="text-right tabular-nums">{{ b.distinct_ips?.value ?? '—' }}</td>
+                    </tr>
+                    <tr v-if="!responseOnlyAsns.length">
+                      <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无待验证 ASN') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </section>
 
       <!-- Lookup -->

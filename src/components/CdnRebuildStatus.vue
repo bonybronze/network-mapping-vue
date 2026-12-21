@@ -62,6 +62,7 @@ const scopeText = computed(() => {
     return startLabel === endLabel ? startLabel : tr('{0} 至 {1}', [startLabel, endLabel])
   }
   if (task.value?.scope === 'all') return tr('全量重新识别')
+  if (task.value?.scope === 'web_backfill') return tr('补算历史 Web 证据')
   return tr('增量重算')
 })
 
@@ -254,6 +255,10 @@ defineExpose({ refresh, task, visible, runAction })
           <div v-if="task.written > 0 || task.visited > 0" class="flex justify-between gap-2">
             <dt class="shrink-0 opacity-60">{{ tr('已更新文档') }}</dt>
             <dd class="text-right font-mono">{{ task.written ?? 0 }}</dd>
+          </div>
+          <div v-if="task.legacy_total != null" class="flex justify-between gap-2">
+            <dt class="shrink-0 opacity-60">{{ tr('历史记录补齐') }}</dt>
+            <dd class="text-right font-mono">{{ task.legacy_visited ?? 0 }} / {{ task.legacy_total }}</dd>
           </div>
           <div v-if="task.total_jobs > 1" class="flex justify-between gap-2">
             <dt class="shrink-0 opacity-60">{{ tr('子任务进度') }}</dt>
