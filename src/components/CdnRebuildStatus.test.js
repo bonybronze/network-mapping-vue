@@ -18,6 +18,7 @@ function mountStatus({ get, post }) {
     `${source}\n;({ visible, isFailed, isRetrying, badgeClass, badgeLabel, scopeText, targetText, task, refresh, runAction, actionError })`,
     {
       computed, ref, tr,
+      formatDate: (v) => String(v).slice(0, 10),
       formatDateTime: (v) => String(v),
       defineEmits: () => (event, payload) => emitted.push([event, payload]),
       defineExpose: () => {},
@@ -45,7 +46,9 @@ test('CDN rebuild badge hides when idle and shows running, retrying, and failed 
   payload = {
     status: 'running',
     active: true,
-    scope: 'all',
+    scope: 'range',
+    start_at: '2026-12-01T00:00:00Z',
+    end_at: '2026-12-21T00:00:00Z',
     progress_percent: 62,
     targets: ['current_endpoint', 'domain_asset'],
     visited: 620,
@@ -57,6 +60,7 @@ test('CDN rebuild badge hides when idle and shows running, retrying, and failed 
   assert.equal(component.isFailed.value, false)
   assert.equal(component.badgeClass.value, 'badge-info')
   assert.match(component.badgeLabel.value, /62%/)
+  assert.match(component.scopeText.value, /2026-12-01.*2026-12-20|2026-12-01/)
   assert.match(component.targetText.value, /当前端点.*域名资产/)
 
   payload = { status: 'idle', active: false, last_completed_at: '2026-12-21T03:00:00Z' }

@@ -29,6 +29,8 @@ test('CdnSettings compiles, exposes management tabs and API endpoints, and uses 
   assert.ok(tpl.includes('<AppAlert'))
   assert.ok(tpl.includes('<CdnRebuildStatus'))
   assert.ok(tpl.includes('lastRebuildLabel'))
+  assert.ok(tpl.includes('ref="rebuildDialog"'))
+  assert.ok(tpl.includes('cdn-rebuild-dates'))
   assert.ok(tpl.includes('<ConfirmDialog'))
   assert.ok(tpl.includes('<HelpTooltip'))
   assert.ok(tpl.includes('<TablePagination'))

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { tr } from '@/i18n/index.js'
-import { formatDateTime } from '@/i18n/time.js'
+import { formatDate, formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
 
 const emit = defineEmits(['completed', 'status-change'])
@@ -54,7 +54,16 @@ const statusTitle = computed(() => {
   return tr('正在重新识别')
 })
 
-const scopeText = computed(() => (task.value?.scope === 'all' ? tr('全量重新识别') : tr('增量重算')))
+const scopeText = computed(() => {
+  if (task.value?.scope === 'range' && task.value?.start_at && task.value?.end_at) {
+    const startLabel = formatDate(task.value.start_at)
+    const endExclusive = Date.parse(task.value.end_at)
+    const endLabel = Number.isFinite(endExclusive) ? formatDate(new Date(endExclusive - 1)) : formatDate(task.value.end_at)
+    return startLabel === endLabel ? startLabel : tr('{0} 至 {1}', [startLabel, endLabel])
+  }
+  if (task.value?.scope === 'all') return tr('全量重新识别')
+  return tr('增量重算')
+})
 
 const targetText = computed(() => {
   const targets = Array.isArray(task.value?.targets) ? task.value.targets : []

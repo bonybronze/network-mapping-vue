@@ -9,7 +9,7 @@ import GroupValueInput from '@/components/GroupValueInput.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import TablePagination from '@/components/TablePagination.vue'
 import { tr } from '@/i18n/index.js'
-import { formatDateTime } from '@/i18n/time.js'
+import { addCalendarDays, calendarDate, calendarMidnight, formatDate, formatDateTime, timeSettings, timezoneOffsetLabel } from '@/i18n/time.js'
 import {
   cdnFrontingLabel,
   cdnKindLabel,
@@ -24,6 +24,13 @@ const initialized = ref(false)
 const actionKey = ref('')
 const alert = ref(null)
 const confirmDialog = ref(null)
+const rebuildDialog = ref(null)
+const rebuildExpanded = ref(false)
+const rebuildScope = ref('range')
+const rebuildStart = ref('')
+const rebuildEnd = ref('')
+const rebuildToday = ref('')
+const rebuildError = ref('')
 const rebuildStatus = ref(null)
 const lastRebuildAt = ref(null)
 const rebuildStatusLoaded = ref(false)
@@ -114,6 +121,24 @@ const lastRebuildLabel = computed(() => {
   if (rebuildStatusLoaded.value || initialized.value) return tr('尚未重新识别')
   return ''
 })
+const rebuildDatesValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(rebuildStart.value)
+  && /^\d{4}-\d{2}-\d{2}$/.test(rebuildEnd.value)
+  && rebuildStart.value <= rebuildEnd.value && rebuildEnd.value <= rebuildToday.value)
+const rebuildRange = computed(() => {
+  if (!rebuildDatesValid.value || rebuildScope.value === 'all') return null
+  try {
+    const startAt = calendarMidnight(rebuildStart.value)
+    const endAt = calendarMidnight(addCalendarDays(rebuildEnd.value, 1))
+    if (startAt >= endAt) return null
+    const startOffset = timezoneOffsetLabel(startAt)
+    const endOffset = timezoneOffsetLabel(Date.parse(endAt) - 1)
+    const offset = startOffset === endOffset ? startOffset : `${startOffset} → ${endOffset}`
+    return tr('{0} 至 {1}（{2}）', [formatDate(rebuildStart.value), formatDate(rebuildEnd.value), offset])
+  } catch {
+    return null
+  }
+})
+const rebuildScopeLabel = computed(() => (rebuildScope.value === 'all' ? tr('全部数据') : (rebuildRange.value || tr('请选择有效的日期范围。'))))
 const providerMap = computed(() => new Map(providers.value.map(p => [p.id, p])))
 const filteredProviders = computed(() => {
   const q = providerQuery.value.trim().toLowerCase()
@@ -377,28 +402,45 @@ async function refreshPage() {
   void rebuildStatus.value?.refresh()
 }
 
-async function rebuildCdn() {
+function rebuildCdn() {
   if (busy.value) return
-  const confirmed = await confirmDialog.value?.ask({
+  rebuildToday.value = calendarDate()
+  rebuildEnd.value = rebuildToday.value
+  rebuildStart.value = addCalendarDays(rebuildToday.value, -29)
+  rebuildScope.value = 'range'
+  rebuildExpanded.value = false
+  rebuildError.value = ''
+  rebuildDialog.value?.ask({
     title: tr('重新识别 CDN？'),
-    message: tr('系统会使用当前生效的规则和已保存的数据，在后台分批重新识别全部当前端点和域名资产。识别结果会逐批更新，期间 Elasticsearch 负载可能升高，搜索可能变慢。多视角 DNS 证据由后续探测补充。'),
     confirmText: tr('开始重新识别'),
-    danger: true,
   })
-  if (!confirmed || busy.value) return
+}
 
+async function submitRebuildCdn() {
+  rebuildError.value = ''
+  const body = rebuildScope.value === 'all'
+    ? { scope: 'all' }
+    : {
+        scope: 'range',
+        start_date: rebuildStart.value,
+        end_date: rebuildEnd.value,
+        timezone: timeSettings.timezone,
+      }
   actionKey.value = 'rebuild-cdn'
   alert.value = null
   try {
-    const response = await http.post('/api/cdn/rebuild')
-    if (response.data.data.queued) {
+    const response = await http.post('/api/cdn/rebuild', body)
+    if (response.data?.success !== true) throw new Error()
+    if (response.data.data?.queued) {
       notify('success', tr('CDN 重新识别已排队，将在后台执行。'))
     } else {
       notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
     }
     void rebuildStatus.value?.refresh()
+    return true
   } catch (e) {
-    notify('error', tr('提交 CDN 重新识别失败'), errMsg(e))
+    rebuildError.value = errMsg(e)
+    return false
   } finally {
     actionKey.value = ''
   }
@@ -1588,5 +1630,45 @@ onMounted(refreshPage)
     </dialog>
 
     <ConfirmDialog ref="confirmDialog" />
+    <ConfirmDialog ref="rebuildDialog" :submit="submitRebuildCdn" :confirm-disabled="rebuildScope === 'range' && !rebuildRange">
+      <template #message="{ pending: submitting }">
+        <div class="mt-3 space-y-3 text-sm">
+          <p>{{ tr('重算范围') }} <strong class="break-words font-bold">{{ rebuildScopeLabel }}</strong></p>
+          <p class="text-base-content/70">{{ tr('系统会使用当前生效的规则和已保存的数据，在后台分批重新识别所选时间范围内的当前端点与域名资产（日期范围包含起止两天）。识别结果会逐批更新，全部重算可能耗时较长并增加 Elasticsearch 负载。多视角 DNS 证据由后续探测补充。') }}</p>
+          <div class="flex justify-end">
+            <button
+              type="button"
+              class="btn btn-link btn-sm px-0"
+              :aria-expanded="rebuildExpanded"
+              aria-controls="cdn-rebuild-dates"
+              :disabled="submitting"
+              @click="rebuildExpanded = !rebuildExpanded"
+            >
+              {{ rebuildExpanded ? tr('收起时间选择') : tr('调整重算时间') }}
+            </button>
+          </div>
+          <div v-show="rebuildExpanded" id="cdn-rebuild-dates" class="space-y-2">
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend"><label for="cdn-rebuild-scope">{{ tr('重算范围') }}</label></legend>
+              <select id="cdn-rebuild-scope" v-model="rebuildScope" class="select select-bordered w-full" :disabled="submitting">
+                <option value="range">{{ tr('日期范围') }}</option>
+                <option value="all">{{ tr('全部数据') }}</option>
+              </select>
+            </fieldset>
+            <div v-if="rebuildScope === 'range'" class="grid gap-3 sm:grid-cols-2">
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="cdn-rebuild-start">{{ tr('开始日期') }}</label></legend>
+                <input id="cdn-rebuild-start" v-model="rebuildStart" type="date" min="0001-01-01" :max="rebuildEnd || rebuildToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="cdn-rebuild-end">{{ tr('结束日期（含当天）') }}</label></legend>
+                <input id="cdn-rebuild-end" v-model="rebuildEnd" type="date" :min="rebuildStart || '0001-01-01'" :max="rebuildToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+            </div>
+          </div>
+          <p v-if="rebuildError" role="alert" class="text-error">{{ rebuildError }}</p>
+        </div>
+      </template>
+    </ConfirmDialog>
   </main>
 </template>

@@ -6,7 +6,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ProductRulesBackfillStatus from '@/components/ProductRulesBackfillStatus.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
-import { formatDateTime } from '@/i18n/time.js'
+import { addCalendarDays, calendarDate, calendarMidnight, formatDate, formatDateTime, timeSettings, timezoneOffsetLabel } from '@/i18n/time.js'
 import http from '@/utils/http'
 import { mergeRuleProgress, publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
 import {RotateCw} from '@lucide/vue'
@@ -26,6 +26,10 @@ const confirmDialog = ref(null)
 const reidentifyDialog = ref(null)
 const reidentifyExpanded = ref(false)
 const reidentifyMode = ref('existing')
+const reidentifyTimeScope = ref('range')
+const reidentifyStart = ref('')
+const reidentifyEnd = ref('')
+const reidentifyToday = ref('')
 const reidentifyError = ref('')
 const editor = ref(null)
 const editorGroup = ref('rules')
@@ -76,6 +80,24 @@ const reidentifyModeLabel = computed(() => {
   const found = publicationModes.find(mode => mode.value === reidentifyMode.value)
   return found ? tr(found.label) : tr('更新已有识别结果')
 })
+const reidentifyDatesValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(reidentifyStart.value)
+  && /^\d{4}-\d{2}-\d{2}$/.test(reidentifyEnd.value)
+  && reidentifyStart.value <= reidentifyEnd.value && reidentifyEnd.value <= reidentifyToday.value)
+const reidentifyRange = computed(() => {
+  if (!reidentifyDatesValid.value || reidentifyTimeScope.value === 'all') return null
+  try {
+    const startAt = calendarMidnight(reidentifyStart.value)
+    const endAt = calendarMidnight(addCalendarDays(reidentifyEnd.value, 1))
+    if (startAt >= endAt) return null
+    const startOffset = timezoneOffsetLabel(startAt)
+    const endOffset = timezoneOffsetLabel(Date.parse(endAt) - 1)
+    const offset = startOffset === endOffset ? startOffset : `${startOffset} → ${endOffset}`
+    return tr('{0} 至 {1}（{2}）', [formatDate(reidentifyStart.value), formatDate(reidentifyEnd.value), offset])
+  } catch {
+    return null
+  }
+})
+const reidentifyTimeLabel = computed(() => (reidentifyTimeScope.value === 'all' ? tr('全部数据') : (reidentifyRange.value || tr('请选择有效的日期范围。'))))
 function notify(type, title, description = '') { alert.value = { type, title: tr(title), description } }
 function fail(error) {
   if (error.code === 'ERR_CANCELED' || disposed) return
@@ -164,6 +186,10 @@ async function startBackfill() {
 }
 function openReidentify() {
   if (loading.value || busy.value || conflict.value || !status.value || backfillActive.value) return
+  reidentifyToday.value = calendarDate()
+  reidentifyEnd.value = reidentifyToday.value
+  reidentifyStart.value = addCalendarDays(reidentifyToday.value, -29)
+  reidentifyTimeScope.value = 'range'
   reidentifyMode.value = publishMode.value === 'all' ? 'all' : 'existing'
   reidentifyExpanded.value = false
   reidentifyError.value = ''
@@ -172,13 +198,20 @@ function openReidentify() {
 async function submitReidentify() {
   if (!status.value) return false
   reidentifyError.value = ''
+  const payload = {
+    revision: status.value.revision,
+    mode: reidentifyMode.value,
+    page_size: Number(pageSize.value),
+    delay_ms: Number(delayMs.value),
+    time_scope: reidentifyTimeScope.value,
+  }
+  if (reidentifyTimeScope.value === 'range') {
+    payload.start_date = reidentifyStart.value
+    payload.end_date = reidentifyEnd.value
+    payload.timezone = timeSettings.timezone
+  }
   try {
-    const value = data(await http.post(`${endpoint}/backfill`, {
-      revision: status.value.revision,
-      mode: reidentifyMode.value,
-      page_size: Number(pageSize.value),
-      delay_ms: Number(delayMs.value),
-    }, { signal: requests.signal }))
+    const value = data(await http.post(`${endpoint}/backfill`, payload, { signal: requests.signal }))
     if (!disposed) {
       statusEpoch++
       status.value = value
@@ -403,11 +436,14 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
     </form></div><form method="dialog" class="modal-backdrop"><button type="button" @click="closeEditor">{{ tr('关闭') }}</button></form></dialog>
     <dialog ref="packageEditor" class="modal" @cancel.prevent="closePackage"><form class="modal-box w-[calc(100vw-2rem)] max-w-4xl" @submit.prevent="applyPackage"><h2 class="text-lg font-semibold">{{ tr('编辑完整规则包') }}</h2><div v-if="packageError" class="alert alert-error mt-4">{{ packageError }}</div><label class="block mt-4"><span class="sr-only">{{ tr('完整规则 JSON') }}</span><textarea v-model="packageText" class="textarea textarea-bordered w-full h-96 font-mono text-xs" spellcheck="false"></textarea></label><div class="modal-action"><button type="button" class="btn btn-ghost" @click="closePackage">{{ tr('取消') }}</button><button class="btn btn-neutral">{{ tr('加入草稿') }}</button></div></form></dialog>
     <ConfirmDialog ref="confirmDialog" />
-    <ConfirmDialog ref="reidentifyDialog" :submit="submitReidentify">
+    <ConfirmDialog ref="reidentifyDialog" :submit="submitReidentify" :confirm-disabled="reidentifyTimeScope === 'range' && !reidentifyRange">
       <template #message="{ pending: submitting }">
         <div class="mt-3 space-y-3 text-sm">
-          <p>{{ tr('更新范围') }} <strong class="break-words font-bold">{{ reidentifyModeLabel }}</strong>（v{{ status?.revision }}）</p>
-          <p class="text-base-content/70">{{ tr('系统将使用当前已发布的识别规则在后台分批重算存量投影及对应证据。未发布的草稿不会参与本次更新；大数据量时可能耗时较长并增加 Elasticsearch 负载。') }}</p>
+          <div class="space-y-1">
+            <p>{{ tr('重算范围') }} <strong class="break-words font-bold">{{ reidentifyTimeLabel }}</strong></p>
+            <p class="text-xs text-base-content/70">{{ tr('更新范围') }}：{{ reidentifyModeLabel }}（v{{ status?.revision }}）</p>
+          </div>
+          <p class="text-base-content/70">{{ tr('系统将使用当前已发布的识别规则，在后台分批重算所选时间范围内（按服务观测时间筛选，包含起止两天）的存量投影及对应证据。未发布的草稿不会参与本次更新；全部重算可能耗时较长并增加 Elasticsearch 负载。') }}</p>
           <div class="flex justify-end">
             <button
               type="button"
@@ -417,10 +453,27 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
               :disabled="submitting"
               @click="reidentifyExpanded = !reidentifyExpanded"
             >
-              {{ reidentifyExpanded ? tr('收起范围设置') : tr('调整更新范围') }}
+              {{ reidentifyExpanded ? tr('收起时间与范围设置') : tr('调整重算时间与范围') }}
             </button>
           </div>
           <div v-show="reidentifyExpanded" id="product-reidentify-options" class="space-y-2">
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend"><label for="product-reidentify-time-scope">{{ tr('重算范围') }}</label></legend>
+              <select id="product-reidentify-time-scope" v-model="reidentifyTimeScope" class="select select-bordered w-full" :disabled="submitting">
+                <option value="range">{{ tr('日期范围') }}</option>
+                <option value="all">{{ tr('全部数据') }}</option>
+              </select>
+            </fieldset>
+            <div v-if="reidentifyTimeScope === 'range'" class="grid gap-3 sm:grid-cols-2">
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="product-reidentify-start">{{ tr('开始日期') }}</label></legend>
+                <input id="product-reidentify-start" v-model="reidentifyStart" type="date" min="0001-01-01" :max="reidentifyEnd || reidentifyToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="product-reidentify-end">{{ tr('结束日期（含当天）') }}</label></legend>
+                <input id="product-reidentify-end" v-model="reidentifyEnd" type="date" :min="reidentifyStart || '0001-01-01'" :max="reidentifyToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+            </div>
             <fieldset class="fieldset min-w-0">
               <legend class="fieldset-legend"><label for="product-reidentify-mode">{{ tr('更新范围') }}</label></legend>
               <select id="product-reidentify-mode" v-model="reidentifyMode" class="select select-bordered w-full" :disabled="submitting">

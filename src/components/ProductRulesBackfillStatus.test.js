@@ -16,9 +16,10 @@ function mountStatus({ backfill = null, revision = 10, post }) {
   const props = reactive({ backfill, revision })
   const emitted = []
   const component = vm.runInNewContext(
-    `${source}\n;({ visible, isFailed, isRetrying, isPaused, badgeClass, badgeLabel, modeText, runAction, actionError })`,
+    `${source}\n;({ visible, isFailed, isRetrying, isPaused, badgeClass, badgeLabel, modeText, timeRangeText, runAction, actionError })`,
     {
       computed, ref, watch, tr,
+      formatDate: (v) => (typeof v?.toISOString === 'function' ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)),
       formatDateTime: (v) => String(v),
       defineProps: () => props,
       defineEmits: () => (event, payload) => emitted.push([event, payload]),
@@ -39,10 +40,20 @@ test('product rules backfill badge visibility and status styling', () => {
   props.backfill = { status: 'completed', revision: 10, mode: 'existing' }
   assert.equal(component.visible.value, false)
 
-  props.backfill = { status: 'running', revision: 10, mode: 'existing', progress_percent: 50, processed: 120, updated: 8 }
+  props.backfill = {
+    status: 'running',
+    revision: 10,
+    mode: 'existing',
+    start_at: '2026-12-01T00:00:00Z',
+    end_at: '2026-12-21T00:00:00Z',
+    progress_percent: 50,
+    processed: 120,
+    updated: 8,
+  }
   assert.equal(component.visible.value, true)
   assert.equal(component.badgeClass.value, 'badge-info')
   assert.match(component.badgeLabel.value, /50%/)
+  assert.equal(component.timeRangeText.value, '2026-12-01 至 2026-12-20')
 
   props.backfill = { status: 'queued', revision: 10, mode: 'all', last_error: 'ES timeout', attempts: 2 }
   assert.equal(component.visible.value, true)

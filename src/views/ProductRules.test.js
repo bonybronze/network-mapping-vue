@@ -78,4 +78,7 @@ test('ProductRules template includes backfill status badge, timestamp, and reide
   assert.ok(tpl.includes('lastBackfillLabel'))
   assert.ok(tpl.includes('@click="openReidentify"'))
   assert.ok(tpl.includes('ref="reidentifyDialog"'))
+  assert.ok(tpl.includes('product-reidentify-time-scope'))
+  assert.ok(tpl.includes('product-reidentify-start'))
+  assert.ok(tpl.includes('product-reidentify-end'))
 })

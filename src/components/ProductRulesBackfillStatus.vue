@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { tr } from '@/i18n/index.js'
-import { formatDateTime } from '@/i18n/time.js'
+import { formatDate, formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
 
 const props = defineProps({
@@ -64,6 +64,16 @@ const modeText = computed(() => {
   if (props.backfill?.mode === 'all') return tr('全部（含历史任务投影）')
   if (props.backfill?.mode === 'existing') return tr('已有识别结果')
   return tr('存量更新')
+})
+
+const timeRangeText = computed(() => {
+  if (props.backfill?.start_at && props.backfill?.end_at) {
+    const startLabel = formatDate(props.backfill.start_at)
+    const endExclusive = Date.parse(props.backfill.end_at)
+    const endLabel = Number.isFinite(endExclusive) ? formatDate(new Date(endExclusive - 1)) : formatDate(props.backfill.end_at)
+    return startLabel === endLabel ? startLabel : tr('{0} 至 {1}', [startLabel, endLabel])
+  }
+  return tr('全部数据')
 })
 
 function clearPoll() {
@@ -202,6 +212,10 @@ defineExpose({ visible, runAction })
         <dl class="space-y-1 text-[11px]">
           <div class="flex justify-between gap-2">
             <dt class="shrink-0 opacity-60">{{ tr('重算范围') }}</dt>
+            <dd class="truncate text-right font-medium">{{ timeRangeText }}</dd>
+          </div>
+          <div class="flex justify-between gap-2">
+            <dt class="shrink-0 opacity-60">{{ tr('更新范围') }}</dt>
             <dd class="truncate text-right font-medium">{{ modeText }}</dd>
           </div>
           <div class="flex justify-between gap-2">

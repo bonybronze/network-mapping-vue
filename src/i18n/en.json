@@ -6559,5 +6559,9 @@
   "收起范围设置": "Hide scope options",
   "调整更新范围": "Adjust update scope",
   "更新失败": "Update failed",
-  "无法提交重新识别任务，请稍后重试。": "Failed to submit re-identification task. Please retry."
+  "无法提交重新识别任务，请稍后重试。": "Failed to submit re-identification task. Please retry.",
+  "系统会使用当前生效的规则和已保存的数据，在后台分批重新识别所选时间范围内的当前端点与域名资产（日期范围包含起止两天）。识别结果会逐批更新，全部重算可能耗时较长并增加 Elasticsearch 负载。多视角 DNS 证据由后续探测补充。": "The system uses currently active rules and stored data to re-identify current endpoints and domain assets within the selected time range in background batches (both start and end dates are inclusive). Results update batch by batch; full re-identification may take longer and increase Elasticsearch load. Multi-view DNS evidence is supplemented by subsequent probes.",
+  "系统将使用当前已发布的识别规则，在后台分批重算所选时间范围内（按服务观测时间筛选，包含起止两天）的存量投影及对应证据。未发布的草稿不会参与本次更新；全部重算可能耗时较长并增加 Elasticsearch 负载。": "The system uses the currently published ruleset to recompute existing projections and matching evidence within the selected time range (filtered by service observation time, inclusive of start and end dates) in background batches. Unpublished drafts are excluded; full recalculation may take longer and increase Elasticsearch load.",
+  "收起时间与范围设置": "Hide time & scope options",
+  "调整重算时间与范围": "Adjust time & scope"
 }
