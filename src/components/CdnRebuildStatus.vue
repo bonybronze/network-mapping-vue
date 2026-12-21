@@ -199,7 +199,7 @@ defineExpose({ refresh, trackSubmittedTask, task, visible, runAction })
       class="badge badge-soft gap-1.5 cursor-pointer select-none border-0 text-xs font-medium"
       :class="badgeClass"
       :aria-expanded="open"
-      @click="open = !open"
+      @click="openPopover"
     >
       <span class="status status-xs" :class="dotClass" aria-hidden="true"></span>
       <span>{{ badgeLabel }}</span>
@@ -208,7 +208,7 @@ defineExpose({ refresh, trackSubmittedTask, task, visible, runAction })
     <div
       v-if="open"
       role="tooltip"
-      v-status-popover
+      v-status-popover="() => open = false"
       class="absolute left-0 top-full z-40 w-80 max-w-[calc(100vw-2rem)] pt-2"
       @mouseenter="openPopover"
       @mouseleave="scheduleClose"

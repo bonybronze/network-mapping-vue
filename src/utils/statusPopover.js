@@ -6,7 +6,7 @@ export function statusPopoverOffset(anchorLeft, panelWidth, viewportWidth, gutte
 }
 
 export const vStatusPopover = {
-  mounted(panel) {
+  mounted(panel, { value: dismiss }) {
     const anchor = panel.parentElement
     if (!anchor) return
 
@@ -32,10 +32,15 @@ export const vStatusPopover = {
     const onScroll = (event) => {
       if (!(event.target instanceof Node) || !panel.contains(event.target)) align()
     }
+    const onPointerDown = (event) => {
+      if (event.target instanceof Node && !anchor.contains(event.target)) dismiss()
+    }
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    document.addEventListener('pointerdown', onPointerDown, true)
     cleanups.set(panel, () => {
       window.removeEventListener('resize', align)
       window.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
     })
   },
   unmounted(panel) {
