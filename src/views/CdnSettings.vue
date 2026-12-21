@@ -2,13 +2,14 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import CdnDetailCard from '@/components/CdnDetailCard.vue'
+import CdnRebuildStatus from '@/components/CdnRebuildStatus.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import GroupValueInput from '@/components/GroupValueInput.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import TablePagination from '@/components/TablePagination.vue'
 import { tr } from '@/i18n/index.js'
-import { formatDateTime } from '@/i18n/time.js'
+import { addCalendarDays, calendarDate, calendarMidnight, formatDate, formatDateTime, timeSettings, timezoneOffsetLabel } from '@/i18n/time.js'
 import {
   cdnFrontingLabel,
   cdnKindLabel,
@@ -23,6 +24,16 @@ const initialized = ref(false)
 const actionKey = ref('')
 const alert = ref(null)
 const confirmDialog = ref(null)
+const rebuildDialog = ref(null)
+const rebuildExpanded = ref(false)
+const rebuildScope = ref('range')
+const rebuildStart = ref('')
+const rebuildEnd = ref('')
+const rebuildToday = ref('')
+const rebuildError = ref('')
+const rebuildStatus = ref(null)
+const lastRebuildAt = ref(null)
+const rebuildStatusLoaded = ref(false)
 
 const providers = ref([])
 const datasets = ref([])
@@ -105,6 +116,29 @@ watch(lookupForm, () => {
 }, { flush: 'sync' })
 
 const busy = computed(() => loading.value || Boolean(actionKey.value))
+const lastRebuildLabel = computed(() => {
+  if (lastRebuildAt.value) return tr('最近识别于 {0}', [formatDateTime(lastRebuildAt.value)])
+  if (rebuildStatusLoaded.value || initialized.value) return tr('尚未重新识别')
+  return ''
+})
+const rebuildDatesValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(rebuildStart.value)
+  && /^\d{4}-\d{2}-\d{2}$/.test(rebuildEnd.value)
+  && rebuildStart.value <= rebuildEnd.value && rebuildEnd.value <= rebuildToday.value)
+const rebuildRange = computed(() => {
+  if (!rebuildDatesValid.value || rebuildScope.value === 'all') return null
+  try {
+    const startAt = calendarMidnight(rebuildStart.value)
+    const endAt = calendarMidnight(addCalendarDays(rebuildEnd.value, 1))
+    if (startAt >= endAt) return null
+    const startOffset = timezoneOffsetLabel(startAt)
+    const endOffset = timezoneOffsetLabel(Date.parse(endAt) - 1)
+    const offset = startOffset === endOffset ? startOffset : `${startOffset} → ${endOffset}`
+    return tr('{0} 至 {1}（{2}）', [formatDate(rebuildStart.value), formatDate(rebuildEnd.value), offset])
+  } catch {
+    return null
+  }
+})
+const rebuildScopeLabel = computed(() => (rebuildScope.value === 'all' ? tr('全部数据') : (rebuildRange.value || tr('请选择有效的日期范围。'))))
 const providerMap = computed(() => new Map(providers.value.map(p => [p.id, p])))
 const filteredProviders = computed(() => {
   const q = providerQuery.value.trim().toLowerCase()
@@ -129,7 +163,8 @@ const stagedDatasetsCount = computed(() => datasets.value.filter(ds => ds.status
 const enabledRulesCount = computed(() => rules.value.filter(r => r.enabled).length)
 const customRulesCount = computed(() => rules.value.filter(r => r.source === 'custom').length)
 const conflictCount = computed(() => Number(coverage.value?.total_conflicts || 0))
-const uncoveredAsnCount = computed(() => (coverage.value?.uncovered_asns || []).length)
+const responseOnlyAsns = computed(() => coverage.value?.response_only_asns ?? coverage.value?.uncovered_asns ?? [])
+const webBackfillCount = computed(() => coverage.value?.web_backfill_candidates ?? 0)
 
 const filteredRules = computed(() => {
   const q = ruleQuery.value.trim().toLowerCase()
@@ -357,32 +392,83 @@ async function loadCoverage() {
   }
 }
 
+function onRebuildStatusChange(next) {
+  rebuildStatusLoaded.value = true
+  lastRebuildAt.value = next?.last_completed_at || null
+}
+
 async function refreshPage() {
   await loadAll()
   void loadCoverage()
+  void rebuildStatus.value?.refresh()
 }
 
-async function rebuildCdn() {
+function rebuildCdn() {
   if (busy.value) return
-  const confirmed = await confirmDialog.value?.ask({
+  rebuildToday.value = calendarDate()
+  rebuildEnd.value = rebuildToday.value
+  rebuildStart.value = addCalendarDays(rebuildToday.value, -29)
+  rebuildScope.value = 'range'
+  rebuildExpanded.value = false
+  rebuildError.value = ''
+  rebuildDialog.value?.ask({
     title: tr('重新识别 CDN？'),
-    message: tr('系统会使用当前生效的规则和已保存的数据，在后台分批重新识别全部当前端点和域名资产。识别结果会逐批更新，期间 Elasticsearch 负载可能升高，搜索可能变慢。多视角 DNS 证据由后续探测补充。'),
     confirmText: tr('开始重新识别'),
-    danger: true,
   })
-  if (!confirmed || busy.value) return
+}
 
+async function submitRebuildCdn() {
+  rebuildError.value = ''
+  const body = rebuildScope.value === 'all'
+    ? { scope: 'all' }
+    : {
+        scope: 'range',
+        start_date: rebuildStart.value,
+        end_date: rebuildEnd.value,
+        timezone: timeSettings.timezone,
+      }
   actionKey.value = 'rebuild-cdn'
   alert.value = null
   try {
-    const response = await http.post('/api/cdn/rebuild')
-    if (response.data.data.queued) {
+    const response = await http.post('/api/cdn/rebuild', body)
+    if (response.data?.success !== true) throw new Error()
+    if (response.data.data?.queued) {
       notify('success', tr('CDN 重新识别已排队，将在后台执行。'))
     } else {
       notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
     }
+    void rebuildStatus.value?.trackSubmittedTask()
+    return true
   } catch (e) {
-    notify('error', tr('提交 CDN 重新识别失败'), errMsg(e))
+    rebuildError.value = errMsg(e)
+    return false
+  } finally {
+    actionKey.value = ''
+  }
+}
+
+async function backfillWebCdn() {
+  if (busy.value || !webBackfillCount.value) return
+  const confirmed = await confirmDialog.value?.ask({
+    title: tr('补算历史 Web 证据？'),
+    message: tr('系统会重新识别已有 Web CDN/WAF 证据且尚无 CDN 结果的当前端点。'),
+    confirmText: tr('开始补算'),
+  })
+  if (!confirmed || busy.value) return
+
+  actionKey.value = 'web-cdn-backfill'
+  alert.value = null
+  try {
+    const { data } = await http.post('/api/cdn/rebuild', { scope: 'web_backfill' })
+    if (data?.success !== true) throw new Error()
+    if (data.data?.queued) {
+      notify('success', tr('历史 Web 证据补算已排队。'))
+    } else {
+      notify('info', tr('已有 CDN 重新识别任务正在排队或运行。'))
+    }
+    void rebuildStatus.value?.trackSubmittedTask()
+  } catch (e) {
+    notify('error', tr('提交历史 Web 证据补算失败'), errMsg(e))
   } finally {
     actionKey.value = ''
   }
@@ -416,6 +502,7 @@ async function refreshFeeds() {
       notify('success', tr('已触发官方 IP 段数据集刷新。'))
     }
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('官方 IP 段数据集刷新失败'), errMsg(e))
   } finally {
@@ -463,6 +550,7 @@ async function datasetAction(ds, action) {
       action === 'activate' ? tr('数据集已激活并已排队增量重算。') : tr('数据集已拒绝。'),
     )
     await loadAll()
+    if (action === 'activate') void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('操作失败'), errMsg(e))
   } finally {
@@ -522,6 +610,7 @@ async function saveProvider() {
     }
     resetProviderForm()
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商保存失败'), errMsg(e))
   } finally {
@@ -541,6 +630,7 @@ async function toggleProviderEnabled(provider) {
     })
     notify('success', provider.enabled ? tr('厂商已停用。') : tr('厂商已启用。'))
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商状态更新失败'), errMsg(e))
   } finally {
@@ -563,6 +653,7 @@ async function removeProvider(provider) {
     if (providerForm.editing && providerForm.id === provider.id) resetProviderForm()
     notify('success', tr('厂商已删除。'))
     await loadAll()
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('厂商删除失败'), errMsg(e))
   } finally {
@@ -599,14 +690,10 @@ function editRule(rule) {
   ruleEditorOpen.value = true
 }
 
-function quickRuleFromCoverage(providerId, asn) {
+function quickRuleFromCoverage(providerId) {
   resetRuleForm()
   if (providerId && providerMap.value.has(providerId)) {
     ruleForm.provider_id = providerId
-  }
-  if (asn) {
-    ruleForm.signal = 'asn'
-    ruleForm.value = String(asn)
   }
   ruleEditorOpen.value = true
   activeTab.value = 'rules'
@@ -675,6 +762,7 @@ async function saveRule() {
     resetRuleForm()
     ruleEditorOpen.value = false
     await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('规则保存失败'), errMsg(e))
   } finally {
@@ -705,6 +793,7 @@ async function removeRule(rule) {
     }
     notify('success', tr('规则已删除并已排队增量重算。'))
     await loadRules().catch(e => notify('error', tr('CDN 数据加载失败'), errMsg(e)))
+    void rebuildStatus.value?.refresh()
   } catch (e) {
     notify('error', tr('规则删除失败'), errMsg(e))
   } finally {
@@ -786,17 +875,21 @@ onMounted(refreshPage)
   <main class="page-shell space-y-5">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="page-title">{{ tr('CDN 识别') }}</h1>
+          <CdnRebuildStatus ref="rebuildStatus" @completed="refreshPage" @status-change="onRebuildStatusChange" />
+        </div>
         <p class="mt-2 text-sm opacity-65">{{ tr('管理官方 IP 段数据集、自定义规则、扫描策略及在线诊断。') }}</p>
       </div>
-      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-        <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="refreshPage">
-          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
-          {{ loading ? tr('加载中…') : tr('刷新') }}
-        </button>
-        <button type="button" class="btn btn-neutral btn-sm" :disabled="busy" @click="rebuildCdn">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <span v-if="lastRebuildLabel" class="text-xs text-base-content/50">{{ lastRebuildLabel }}</span>
+        <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="rebuildCdn">
           <span v-if="actionKey === 'rebuild-cdn'" class="loading loading-spinner loading-xs"></span>
           {{ tr('重新识别') }}
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="refreshPage">
+          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+          {{ loading ? tr('加载中…') : tr('刷新') }}
         </button>
       </div>
     </header>
@@ -836,15 +929,15 @@ onMounted(refreshPage)
         </div>
 
         <div class="card border border-base-300 bg-base-100 p-4">
-          <p class="text-sm opacity-65">{{ tr('覆盖缺口与冲突') }}</p>
+          <p class="text-sm opacity-65">{{ tr('响应证据待验证') }}</p>
           <div v-if="coverage" class="mt-2 flex flex-wrap items-center gap-2">
             <span class="text-2xl font-semibold tabular-nums">{{ conflictCount }}</span>
             <span class="badge badge-sm badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
-              {{ conflictCount > 0 ? tr('需关注') : tr('覆盖良好') }}
+              {{ conflictCount > 0 ? tr('需关注') : tr('暂无待验证记录') }}
             </span>
           </div>
           <div v-if="coverage" class="mt-2 flex items-center justify-between gap-2 text-xs opacity-65">
-            <span>{{ tr('未覆盖 ASN：{0} 个', [uncoveredAsnCount]) }}</span>
+            <span>{{ tr('待验证 ASN：{0} 个', [responseOnlyAsns.length]) }}</span>
             <button v-if="conflictCount > 0 && activeTab !== 'coverage'" type="button" class="link link-hover" @click="activeTab = 'coverage'">
               {{ tr('查看详情') }}
             </button>
@@ -1354,11 +1447,11 @@ onMounted(refreshPage)
       <section v-if="activeTab === 'coverage'" class="card border border-base-300 bg-base-100 p-4 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-semibold">{{ tr('冲突与未覆盖 IP 段统计') }}</h2>
-            <p class="mt-1 text-xs opacity-60">{{ tr('展示仅命中响应头特征但未覆盖 IP 段与 ASN 的端点统计，便于按需补齐规则。') }}</p>
+            <h2 class="font-semibold">{{ tr('响应证据待验证') }}</h2>
+            <p class="mt-1 text-xs opacity-60">{{ tr('这些端点的 CDN 判定来自 HTTP 响应，尚缺 IP 网段、ASN 或 CNAME 佐证。') }}</p>
           </div>
           <span v-if="coverage" class="badge badge-soft" :class="conflictCount > 0 ? 'badge-warning' : 'badge-success'">
-            {{ tr('冲突总数') }}: {{ conflictCount }}
+            {{ tr('待验证端点：{0}', [conflictCount]) }}
           </span>
         </div>
         <div v-if="coverageLoading" role="status" class="flex justify-center p-4">
@@ -1369,64 +1462,74 @@ onMounted(refreshPage)
           <span>{{ coverageError }}</span>
           <button type="button" class="btn btn-sm" @click="loadCoverage">{{ tr('重试') }}</button>
         </div>
-        <div v-else-if="coverage" class="grid gap-4 md:grid-cols-2">
-          <div class="rounded-box border border-base-300 p-3">
-            <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
-            <div class="overflow-x-auto">
-              <table class="table table-xs">
-                <thead>
-                  <tr>
-                    <th>{{ tr('厂商') }}</th>
-                    <th class="text-right">{{ tr('数量') }}</th>
-                    <th class="text-right">{{ tr('操作') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in coverage.conflicts || []" :key="b.key">
-                    <td>
-                      <span class="font-medium">{{ providerName(b.key) }}</span>
-                      <span v-if="providerName(b.key) !== b.key" class="ml-1 font-mono text-xs opacity-55">({{ b.key }})</span>
-                    </td>
-                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(b.key, null)">{{ tr('补规则') }}</button>
-                    </td>
-                  </tr>
-                  <tr v-if="!(coverage.conflicts || []).length">
-                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无冲突记录') }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+        <template v-else-if="coverage">
+          <div v-if="coverage.web_backfill_candidates != null" class="flex flex-wrap items-center justify-between gap-2 rounded-box border border-base-300 p-3">
+            <p class="text-sm">{{ tr('已有 Web 证据且尚无 CDN 结果的端点：{0}', [webBackfillCount]) }}</p>
+            <button type="button" class="btn btn-outline btn-sm" :disabled="busy || !webBackfillCount" @click="backfillWebCdn">
+              <span v-if="actionKey === 'web-cdn-backfill'" class="loading loading-spinner loading-xs"></span>
+              {{ tr('补算历史 Web 证据') }}
+            </button>
           </div>
+          <p v-if="coverage.distinct_ips != null" class="text-xs opacity-65">{{ tr('待验证记录涉及约 {0} 个不同 IP。', [coverage.distinct_ips]) }}</p>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div class="rounded-box border border-base-300 p-3">
+              <h3 class="mb-2 text-sm font-medium">{{ tr('按厂商') }}</h3>
+              <div class="overflow-x-auto">
+                <table class="table table-xs">
+                  <thead>
+                    <tr>
+                      <th>{{ tr('厂商') }}</th>
+                      <th class="text-right">{{ tr('端点数') }}</th>
+                      <th class="text-right">{{ tr('不同 IP（约）') }}</th>
+                      <th class="text-right">{{ tr('操作') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in coverage.conflicts || []" :key="b.key">
+                      <td>
+                        <span class="font-medium">{{ providerName(b.key) }}</span>
+                        <span v-if="providerName(b.key) !== b.key" class="ml-1 font-mono text-xs opacity-55">({{ b.key }})</span>
+                      </td>
+                      <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                      <td class="text-right tabular-nums">{{ b.distinct_ips?.value ?? '—' }}</td>
+                      <td class="text-right">
+                        <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(b.key)">{{ tr('补规则') }}</button>
+                      </td>
+                    </tr>
+                    <tr v-if="!(coverage.conflicts || []).length">
+                      <td colspan="4" class="py-6 text-center text-xs opacity-60">{{ tr('暂无待验证记录') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-          <div class="rounded-box border border-base-300 p-3">
-            <h3 class="mb-2 text-sm font-medium">{{ tr('未覆盖 ASN') }}</h3>
-            <div class="overflow-x-auto">
-              <table class="table table-xs">
-                <thead>
-                  <tr>
-                    <th>ASN</th>
-                    <th class="text-right">{{ tr('数量') }}</th>
-                    <th class="text-right">{{ tr('操作') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in coverage.uncovered_asns || []" :key="b.key">
-                    <td class="font-mono">{{ b.key }}</td>
-                    <td class="text-right tabular-nums">{{ b.doc_count }}</td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-xs btn-ghost" :disabled="busy" @click="quickRuleFromCoverage(null, b.key)">{{ tr('补规则') }}</button>
-                    </td>
-                  </tr>
-                  <tr v-if="!(coverage.uncovered_asns || []).length">
-                    <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无未覆盖 ASN') }}</td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="rounded-box border border-base-300 p-3">
+              <h3 class="mb-2 text-sm font-medium">{{ tr('按 ASN') }}</h3>
+              <div class="overflow-x-auto">
+                <table class="table table-xs">
+                  <thead>
+                    <tr>
+                      <th>ASN</th>
+                      <th class="text-right">{{ tr('端点数') }}</th>
+                      <th class="text-right">{{ tr('不同 IP（约）') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in responseOnlyAsns" :key="b.key">
+                      <td class="font-mono">{{ b.key }}</td>
+                      <td class="text-right tabular-nums">{{ b.doc_count }}</td>
+                      <td class="text-right tabular-nums">{{ b.distinct_ips?.value ?? '—' }}</td>
+                    </tr>
+                    <tr v-if="!responseOnlyAsns.length">
+                      <td colspan="3" class="py-6 text-center text-xs opacity-60">{{ tr('暂无待验证 ASN') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </section>
 
       <!-- Lookup -->
@@ -1561,5 +1664,45 @@ onMounted(refreshPage)
     </dialog>
 
     <ConfirmDialog ref="confirmDialog" />
+    <ConfirmDialog ref="rebuildDialog" :submit="submitRebuildCdn" :confirm-disabled="rebuildScope === 'range' && !rebuildRange">
+      <template #message="{ pending: submitting }">
+        <div class="mt-3 space-y-3 text-sm">
+          <p>{{ tr('重算范围') }} <strong class="break-words font-bold">{{ rebuildScopeLabel }}</strong></p>
+          <p class="text-base-content/70">{{ tr('系统会使用当前生效的规则和已保存的数据，在后台分批重新识别所选时间范围内的当前端点与域名资产（日期范围包含起止两天）。识别结果会逐批更新，全部重算可能耗时较长并增加 Elasticsearch 负载。多视角 DNS 证据由后续探测补充。') }}</p>
+          <div class="flex justify-end">
+            <button
+              type="button"
+              class="btn btn-link btn-sm px-0"
+              :aria-expanded="rebuildExpanded"
+              aria-controls="cdn-rebuild-dates"
+              :disabled="submitting"
+              @click="rebuildExpanded = !rebuildExpanded"
+            >
+              {{ rebuildExpanded ? tr('收起时间选择') : tr('调整重算时间') }}
+            </button>
+          </div>
+          <div v-show="rebuildExpanded" id="cdn-rebuild-dates" class="space-y-2">
+            <fieldset class="fieldset min-w-0">
+              <legend class="fieldset-legend"><label for="cdn-rebuild-scope">{{ tr('重算范围') }}</label></legend>
+              <select id="cdn-rebuild-scope" v-model="rebuildScope" class="select select-bordered w-full" :disabled="submitting">
+                <option value="range">{{ tr('日期范围') }}</option>
+                <option value="all">{{ tr('全部数据') }}</option>
+              </select>
+            </fieldset>
+            <div v-if="rebuildScope === 'range'" class="grid gap-3 sm:grid-cols-2">
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="cdn-rebuild-start">{{ tr('开始日期') }}</label></legend>
+                <input id="cdn-rebuild-start" v-model="rebuildStart" type="date" min="0001-01-01" :max="rebuildEnd || rebuildToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0">
+                <legend class="fieldset-legend"><label for="cdn-rebuild-end">{{ tr('结束日期（含当天）') }}</label></legend>
+                <input id="cdn-rebuild-end" v-model="rebuildEnd" type="date" :min="rebuildStart || '0001-01-01'" :max="rebuildToday" class="input input-bordered w-full" :disabled="submitting" />
+              </fieldset>
+            </div>
+          </div>
+          <p v-if="rebuildError" role="alert" class="text-error">{{ rebuildError }}</p>
+        </div>
+      </template>
+    </ConfirmDialog>
   </main>
 </template>

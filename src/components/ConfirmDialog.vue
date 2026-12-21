@@ -8,7 +8,12 @@ import { tr } from '../i18n/index.js'
 // any still-pending one (resolved as cancelled).
 const titleId = useId()
 const dialogRef = ref(null)
+const props = defineProps({
+  submit: Function,
+  confirmDisabled: Boolean,
+})
 const options = ref({ title: '', message: '', confirmText: '', danger: false })
+const pending = ref(false)
 let resolver = null
 
 function settle(value) {
@@ -32,7 +37,16 @@ function ask(next = {}) {
   return new Promise((resolve) => { resolver = resolve })
 }
 
-function confirm() {
+async function confirm() {
+  if (pending.value || props.confirmDisabled) return
+  if (props.submit) {
+    pending.value = true
+    try {
+      if (!await props.submit()) return
+    } finally {
+      pending.value = false
+    }
+  }
   settle(true)
   dialogRef.value?.close()
 }
@@ -45,6 +59,7 @@ function discard() {
 onBeforeUnmount(() => settle(false))
 
 function cancel() {
+  if (pending.value) return
   settle(false)
   dialogRef.value?.close()
 }
@@ -64,11 +79,16 @@ defineExpose({ ask })
   <dialog ref="dialogRef" class="modal" :aria-labelledby="titleId" @cancel.prevent="cancel" @close="onClose">
     <div class="modal-box w-[calc(100vw-2rem)] max-w-md">
       <h3 :id="titleId" class="text-lg font-bold break-words">{{ options.title }}</h3>
-      <p v-if="options.message" class="py-3 text-sm opacity-70 break-words">{{ options.message }}</p>
+      <slot name="message" :pending="pending">
+        <p v-if="options.message" class="py-3 text-sm opacity-70 break-words">{{ options.message }}</p>
+      </slot>
       <div class="modal-action flex-wrap">
-        <button type="button" class="btn btn-ghost" @click="cancel">{{ options.cancelText }}</button>
+        <button type="button" class="btn btn-ghost" :disabled="pending" @click="cancel">{{ options.cancelText }}</button>
         <button v-if="options.discardText" type="button" class="btn btn-outline btn-error" @click="discard">{{ options.discardText }}</button>
-        <button type="button" class="btn transition-colors" :class="options.danger ? 'btn-error' : 'btn-neutral'" @click="confirm">{{ options.confirmText }}</button>
+        <button type="button" class="btn transition-colors" :class="options.danger ? 'btn-error' : 'btn-neutral'" :disabled="pending || confirmDisabled" @click="confirm">
+          <span v-if="pending" class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+          {{ options.confirmText }}
+        </button>
       </div>
     </div>
     <form method="dialog" class="modal-backdrop">

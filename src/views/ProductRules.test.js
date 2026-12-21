@@ -71,3 +71,14 @@ test('a progress event updates status without replacing draft edits', async () =
   assert.equal(page.document.value.rules[0].enabled, false)
   assert.equal(page.dirty.value, true)
 })
+
+test('ProductRules template includes backfill status badge, timestamp, and reidentify confirmation dialog', () => {
+  const tpl = descriptor.template?.content || ''
+  assert.ok(tpl.includes('<ProductRulesBackfillStatus'))
+  assert.ok(tpl.includes('lastBackfillLabel'))
+  assert.ok(tpl.includes('@click="openReidentify"'))
+  assert.ok(tpl.includes('ref="reidentifyDialog"'))
+  assert.ok(tpl.includes('product-reidentify-time-scope'))
+  assert.ok(tpl.includes('product-reidentify-start'))
+  assert.ok(tpl.includes('product-reidentify-end'))
+})

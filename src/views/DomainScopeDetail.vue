@@ -11,6 +11,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DomainScopeForm from '@/components/DomainScopeForm.vue'
 import CdnBadge from '@/components/CdnBadge.vue'
+import CdnDetailCard from '@/components/CdnDetailCard.vue'
 import {
   assetSources, assetStatusBadges, assetStatuses, buildAssetQuery, federationRunReasons, formToPayload, jobStatusBadges, jobStatuses,
   parseLines, passiveModules, pendingReasons, relationLabels, rootInclusionModes, rootStatusBadges, rootStatuses, scopeError, scopeModes,
@@ -672,13 +673,14 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
             <dt class="opacity-60">{{ tr('扩展深度') }}</dt><dd>{{ detail.depth }}</dd>
             <dt class="opacity-60">{{ tr('解析地址') }}</dt><dd class="font-mono text-xs break-all">{{ (detail.addresses || []).join(', ') || '—' }}</dd>
             <dt class="opacity-60">CNAME</dt><dd class="font-mono text-xs break-all">{{ detail.cname || '—' }}</dd>
-            <dt class="opacity-60">CDN</dt><dd><CdnBadge :cdn="detail.cdn" :fronting="detail.cdn_fronting" /><span v-if="!detail.cdn?.is_cdn && detail.cdn?.status !== 'suspected'" class="text-xs opacity-60">—</span></dd>
+            <dt class="opacity-60">CDN</dt><dd><CdnBadge :cdn="detail.cdn" :fronting="detail.cdn_fronting" show-expired /><span v-if="!detail.cdn?.is_cdn && !['suspected', 'expired'].includes(detail.cdn?.status)" class="text-xs opacity-60">—</span></dd>
             <dt class="opacity-60">{{ tr('首次发现') }}</dt><dd>{{ formatDateTime(detail.first_seen_at) }}</dd>
             <dt class="opacity-60">{{ tr('最近发现') }}</dt><dd>{{ formatDateTime(detail.last_seen_at) }}</dd>
             <dt class="opacity-60">{{ tr('最近解析') }}</dt><dd>{{ detail.last_resolved_at ? formatDateTime(detail.last_resolved_at) : '—' }}</dd>
             <dt class="opacity-60">{{ tr('下次解析') }}</dt><dd>{{ detail.next_resolve_at ? formatDateTime(detail.next_resolve_at) : '—' }}</dd>
             <dt class="opacity-60">{{ tr('最近端口扫描') }}</dt><dd>{{ detail.last_scanned_at ? formatDateTime(detail.last_scanned_at) : '—' }}</dd>
           </dl>
+          <CdnDetailCard v-if="detail.cdn && (detail.cdn.is_cdn || ['suspected', 'expired'].includes(detail.cdn.status))" :cdn="detail.cdn" />
           <div v-if="detailLoading" class="skeleton h-16"></div>
           <div v-else-if="detail.tasks?.length" class="space-y-1">
             <h3 class="text-sm font-semibold">{{ tr('关联扫描任务') }}</h3>

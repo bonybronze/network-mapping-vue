@@ -13,6 +13,7 @@ const props = defineProps({
   cdn: { type: Object, default: null },
   fronting: { type: String, default: '' },
   compact: Boolean,
+  showExpired: Boolean,
 })
 
 const visible = computed(() => {
@@ -20,8 +21,10 @@ const visible = computed(() => {
   if (!c) return false
   if (c.is_cdn) return true
   if (c.status === 'suspected') return true
+  if (props.showExpired && c.status === 'expired') return true
   return false
 })
+const isExpired = computed(() => props.cdn?.status === 'expired')
 
 const titleText = computed(() => {
   if (!props.cdn) return ''
@@ -36,7 +39,7 @@ const titleText = computed(() => {
 
 <template>
   <span v-if="visible" class="inline-flex flex-wrap items-center gap-1" :title="titleText">
-    <span class="badge badge-soft" :class="[cdnStatusBadgeClass(cdn.status), compact ? 'badge-xs' : 'badge-sm']">
+    <span class="badge badge-soft" :class="[cdnStatusBadgeClass(cdn.status), compact ? 'badge-xs' : 'badge-sm', isExpired ? 'opacity-65 line-through' : '']">
       {{ cdn.provider || cdnKindLabel(cdn.kind) }}
     </span>
     <span v-if="!compact && cdn.status" class="text-xs opacity-70">{{ cdnStatusLabel(cdn.status) }}</span>

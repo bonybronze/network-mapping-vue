@@ -29,7 +29,7 @@ const namespaces = [
   { key: 'platform_capacity', get title() { return tr('平台业务容量') }, get description() { return tr('管理账号配置组、用户组成员和通知渠道的数量上限。') } },
   { key: 'statistics_cache', get title() { return tr("统计缓存") }, get description() { return tr("配置统计分组上限、缓存容量和有效期，查看实例状态。") } },
   { key: 'report_mail', get title() { return tr("报告邮件") }, get description() { return tr("配置报告详情地址、远程趋势图片和扫描器展示数量。") } },
-  { key: 'analytics_snapshot', get title() { return tr("分析模式与快照") }, get description() { return tr("选择分析数据的读取模式与后台快照处理间隔。") } },
+  { key: 'analytics_snapshot', get title() { return tr("后台自动统计") }, get description() { return tr("配置后台自动统计间隔与分析图表快照。") } },
 ]
 
 const namespaceGroups = [
@@ -56,12 +56,6 @@ const scannerHealthSections = [
   { get title() { return tr("掉线告警与维护宽限") }, get description() { return tr("持续掉线按一次事件通知，维护结束后预留恢复连接的时间。") }, keys: ['alert_after_seconds', 'check_interval_seconds', 'maintenance_grace_seconds'] },
   { get title() { return tr("通信延迟") }, get description() { return tr("控制扫描器列表和详情中的延迟级别及样本有效期。") }, keys: ['latency_warning_ms', 'latency_critical_ms', 'latency_stale_after_seconds'] },
 ].map((section) => ({ ...section, fields: section.keys.map((key) => scannerHealthFields.find((field) => field.key === key)) }))
-
-const analyticsModes = [
-  { value: 'realtime', get label() { return tr("实时聚合（realtime）") }, get description() { return tr("直接聚合当前数据用于分析。") } },
-  { value: 'shadow', get label() { return tr("后台构建快照（shadow）") }, get description() { return tr("继续使用实时聚合，同时在后台构建快照，为切换读取模式做准备。") } },
-  { value: 'snapshot', get label() { return tr("读取快照（snapshot）") }, get description() { return tr("使用已构建的快照提供分析结果；切换前请确认历史快照已完成构建。") } },
-]
 
 const defaults = {
   domain_discovery: structuredClone(domainRuntimeDefaults),
@@ -111,7 +105,7 @@ const defaults = {
   dns_follow_up: { enabled: false, authorized_cidrs: [], excluded_cidrs: [], excluded_domains: [], max_targets_per_task: 100 },
   dns_resolvers: { resolvers: [] },
   report_mail: { public_base_url: '', remote_images_enabled: false, image_lifetime_days: 365, scanner_row_limit: 20 },
-  analytics_snapshot: { mode: 'realtime', interval_minutes: 30 },
+  analytics_snapshot: { mode: 'snapshot', interval_minutes: 30 },
   platform_capacity: Object.fromEntries(capacityFields.map(({ key, initial }) => [key, initial])),
   statistics_cache: cacheDefaults,
 }
@@ -216,6 +210,9 @@ function documentFor(namespace) {
   if (namespace === 'discovery_evidence_limits') {
     return { ...savedDocuments[namespace], ...settings[namespace] }
   }
+  if (namespace === 'analytics_snapshot') {
+    return { ...clone(settings.analytics_snapshot), mode: 'snapshot' }
+  }
   return clone(settings[namespace])
 }
 
@@ -238,6 +235,9 @@ function loadDraft(namespace, document) {
     cidrText.dnsAuthorized = listToLines(document.authorized_cidrs)
     cidrText.dnsExcluded = listToLines(document.excluded_cidrs)
     cidrText.dnsExcludedDomains = listToLines(document.excluded_domains)
+  }
+  if (namespace === 'analytics_snapshot') {
+    settings.analytics_snapshot.mode = 'snapshot'
   }
 }
 
@@ -364,6 +364,12 @@ function validationError(namespace) {
     return validateMonitor(settings.monitor, catalogue.value)
   }
   if (namespace === 'scanner_health') return validateScannerHealth(settings.scanner_health)
+  if (namespace === 'analytics_snapshot') {
+    const minutes = settings.analytics_snapshot.interval_minutes
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) {
+      return tr('自动统计间隔必须是 1–120 分钟的整数。')
+    }
+  }
   return ''
 }
 
@@ -954,17 +960,47 @@ onMounted(loadAll)
             <p class="text-sm opacity-60">{{ tr("设置只影响新生成报告。邮件模板编辑器可载入新版默认模板，再保存并发布；已有报告使用归档正文。") }}</p>
           </template>
           <template v-else-if="activeItem.key === 'analytics_snapshot'">
-            <section class="space-y-3 rounded-lg border border-base-300 p-4">
+            <section class="space-y-4 rounded-lg border border-base-300 p-4">
               <div>
-                <h4 class="font-semibold">{{ tr("分析数据读取模式") }}</h4>
-                <p class="mt-1 text-xs opacity-60">{{ tr("选择实时聚合或读取已构建的分析快照。") }}</p>
+                <h4 class="font-semibold">{{ tr("后台自动统计间隔") }}</h4>
+                <p class="mt-1 text-xs opacity-60">{{ tr("系统按此间隔在后台自动统计并更新扫描分析数据，最小单位为分钟（1–120 分钟）。") }}</p>
               </div>
-              <fieldset class="fieldset min-w-0">
-                <legend class="fieldset-legend"><label for="analytics-mode">{{ tr("运行模式") }}</label></legend>
-                <select id="analytics-mode" v-model="settings.analytics_snapshot.mode" class="select select-bordered">
-                  <option v-for="mode in analyticsModes" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
-                </select>
-                <p class="label whitespace-normal opacity-60">{{ analyticsModes.find((mode) => mode.value === settings.analytics_snapshot.mode)?.description }}</p>
+              <fieldset class="fieldset min-w-0 space-y-3">
+                <legend class="fieldset-legend"><label for="policy-settings-analytics-snapshot-interval-minutes">{{ tr("统计间隔（分钟）") }}</label></legend>
+                <div class="flex flex-wrap items-center gap-4">
+                  <div class="min-w-48 flex-1">
+                    <input
+                      id="policy-settings-analytics-snapshot-interval-range"
+                      v-model.number="settings.analytics_snapshot.interval_minutes"
+                      type="range"
+                      min="1"
+                      max="120"
+                      step="1"
+                      class="range range-primary range-sm w-full"
+                      :aria-label="tr('统计间隔滑块（分钟）')"
+                    />
+                    <div class="mt-1 flex justify-between px-0.5 text-[11px] opacity-60">
+                      <span>1</span>
+                      <span>30</span>
+                      <span>60</span>
+                      <span>90</span>
+                      <span>120 {{ tr("分钟") }}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input
+                      id="policy-settings-analytics-snapshot-interval-minutes"
+                      v-model.number="settings.analytics_snapshot.interval_minutes"
+                      type="number"
+                      class="input input-bordered w-24 text-right font-mono"
+                      min="1"
+                      max="120"
+                      step="1"
+                    />
+                    <span class="text-sm opacity-70">{{ tr("分钟") }}</span>
+                  </div>
+                </div>
+                <p class="label whitespace-normal opacity-60">{{ tr("可直接拖动滑块或手动输入 1–120 之间的整数。新完成的扫描执行会自动入队，该间隔用于周期性历史补偿检查。") }}</p>
               </fieldset>
             </section>
             <section v-if="settings.analytics_snapshot.page_rollups !== undefined" class="space-y-3 rounded-lg border border-base-300 p-4">
@@ -975,21 +1011,10 @@ onMounted(loadAll)
                   <option value="build">{{ tr("后台生成") }}</option>
                   <option value="read">{{ tr("读取已发布图表") }}</option>
                 </select>
-                <p class="label whitespace-normal opacity-60">{{ tr("先后台生成，确认发布后再切换读取。读取仅在快照模式下生效。") }}</p>
+                <p class="label whitespace-normal opacity-60">{{ tr("先后台生成，确认发布后再切换读取，用于加速预设时间窗口的图表加载。") }}</p>
                 <p v-if="settings.analytics_snapshot.page_rollups !== 'off'" class="text-xs opacity-70">
                   {{ analyticsPageProgress?.ready ? tr("已发布版本 #{0}，数据截至 {1}", [analyticsPageProgress.revision, formatSystemDateTime(analyticsPageProgress.data_as_of)]) : tr("图表快照尚未就绪") }}
                 </p>
-              </fieldset>
-            </section>
-            <section class="space-y-3 rounded-lg border border-base-300 p-4">
-              <div>
-                <h4 class="font-semibold">{{ tr("历史补偿与快照回填") }}</h4>
-                <p class="mt-1 text-xs opacity-60">{{ tr("设置历史补偿检查和下一轮回填范围的建立周期。") }}</p>
-              </div>
-              <fieldset class="fieldset min-w-0">
-                <legend class="fieldset-legend"><label for="policy-settings-analytics-snapshot-interval-minutes">{{ tr("历史补偿检查间隔（分钟）") }}</label></legend>
-                <input id="policy-settings-analytics-snapshot-interval-minutes" v-model.number="settings.analytics_snapshot.interval_minutes" type="number" class="input input-bordered" min="1" max="1440" />
-                <p class="label whitespace-normal opacity-60">{{ tr("用于后台构建快照与读取快照模式；实时聚合模式不使用此间隔。此间隔不控制队列消费速度。") }}</p>
               </fieldset>
             </section>
           </template>

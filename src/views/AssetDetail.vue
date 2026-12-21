@@ -673,7 +673,7 @@ const columnHelp = {
                 <dt class="opacity-60">{{ tr("首次发现") }}</dt><dd>{{ formatTime(summary.first_seen_at) }}</dd>
                 <dt class="opacity-60">{{ tr("最近发现") }}</dt><dd>{{ formatTime(summary.last_seen_at) }}</dd>
                 <dt class="opacity-60">{{ tr("推测操作系统") }}</dt><dd><OsFingerprint compact :value="summary.os" /></dd>
-                <dt v-if="summary.cdn" class="opacity-60">CDN</dt><dd v-if="summary.cdn"><CdnBadge :cdn="summary.cdn" /><span v-if="!summary.cdn.is_cdn && summary.cdn.status !== 'suspected'" class="text-xs opacity-60">{{ tr('非 CDN') }}</span></dd>
+                <dt v-if="summary.cdn" class="opacity-60">CDN</dt><dd v-if="summary.cdn"><CdnBadge :cdn="summary.cdn" show-expired /><span v-if="!summary.cdn.is_cdn && !['suspected', 'expired'].includes(summary.cdn.status)" class="text-xs opacity-60">{{ tr('非 CDN') }}</span></dd>
               </dl>
             </div>
           </div>
