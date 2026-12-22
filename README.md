@@ -10,7 +10,7 @@
 
 ## 版本与升级
 
-本次准备 **控制台 0.1.27**，配套服务端 **0.1.33**、扫描器 **0.1.24**、控制台 **0.1.27**。更新内容见[CHANGELOG](https://docs.abdc.world/w/CHANGELOG/)，升级顺序与合并后 tag 核对见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。
+本次准备 **控制台 0.1.28**，配套服务端 **0.1.34**、扫描器 **0.1.25**、控制台 **0.1.28**。更新内容见[CHANGELOG](https://docs.abdc.world/w/CHANGELOG/)，升级顺序与合并后 tag 核对见[配套发布指南](https://docs.abdc.world/s/RELEASING/)。
 
 ## 功能概览
 
