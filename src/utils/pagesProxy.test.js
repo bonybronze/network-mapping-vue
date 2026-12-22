@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { onRequest } from '../../functions/[[path]].js'
 
@@ -15,13 +16,22 @@ function context(path, init, origin = upstreamOrigin) {
 
 test('static requests pass through and missing or invalid upstreams return 503', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected upstream request'))
-  for (const path of ['/login', '/assets/app.js', '/runtime-config.json', '/apiary']) {
+  for (const path of ['/login', '/assets/app.js', '/runtime-config.json', '/apiary', '/logout/other', '/mail/report-images-old', '/open-api/v10']) {
     assert.equal(await (await onRequest(context(path))).text(), 'static asset')
   }
   for (const origin of ['', 'http://api.example.com', 'https://api.example.com/api', pagesOrigin]) {
     assert.equal((await onRequest(context('/api/auth/session', undefined, origin))).status, 503)
   }
   assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('every configured Pages route reaches the upstream', async (t) => {
+  const routes = JSON.parse(readFileSync(new URL('../../public/_routes.json', import.meta.url), 'utf8'))
+  t.mock.method(globalThis, 'fetch', (request) => new Response(request.url))
+  for (const route of routes.include) {
+    const path = route.replace(/\*$/, 'example/subpath')
+    assert.equal(await (await onRequest(context(path))).text(), `${upstreamOrigin}${path}`)
+  }
 })
 
 test('requests retain their path, query, body and cookies, and responses retain status and cookies', async (t) => {

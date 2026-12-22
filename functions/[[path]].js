@@ -1,6 +1,6 @@
-import routes from '../public/_routes.json' with { type: 'json' }
 import { parseApiOrigin } from '../src/utils/frontendDeployment.js'
 
+const proxyPrefixes = ['/api', '/mail/report-images', '/open-api/v1']
 const redirectStatuses = new Set([301, 302, 303, 307, 308])
 
 function proxyError(message, status) {
@@ -30,9 +30,10 @@ function browserResponse(response, target, browserOrigin) {
 
 export async function onRequest({ request, env, next }) {
   const browserUrl = new URL(request.url)
-  const isProxyPath = routes.include.some((route) => route.endsWith('/*')
-    ? browserUrl.pathname.startsWith(route.slice(0, -1))
-    : browserUrl.pathname === route)
+  const { pathname } = browserUrl
+  const isProxyPath = pathname === '/logout' || proxyPrefixes.some((prefix) => (
+    pathname === prefix || pathname.startsWith(`${prefix}/`)
+  ))
   if (!isProxyPath) return next()
 
   let upstreamOrigin
