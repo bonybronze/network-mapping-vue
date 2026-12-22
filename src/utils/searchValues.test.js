@@ -74,3 +74,17 @@ test('offers tech value prefixes automatically while an exact candidate can rest
   assert.deepEqual(suggestions('service = http', options), [])
   assert.deepEqual(suggestions('service = http', { includeValuePrefixes: true }).map(({ text }) => text), ['https'])
 })
+
+test('supports observed and common value suggestions for http.header_name', () => {
+  assert.equal(searchObservationField('http.header_name'), 'http.header_name')
+  assert.equal(searchObservationField('header_name'), 'http.header_name')
+  assert.equal(supportsSearchValues('http.header_name'), true)
+  assert.equal(searchObservationField('http.header'), null)
+  assert.equal(searchObservationField('http.header.server'), null)
+  const values = suggestions('http.header_name = x-', { observed: ['x-jenkins', 'x-powered-by'], includeValuePrefixes: true })
+  assert.deepEqual(values.map(({ text, observed }) => [text, observed]), [
+    ['x-jenkins', true],
+    ['x-powered-by', true],
+    ['x-frame-options', false],
+  ])
+})

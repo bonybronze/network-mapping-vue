@@ -32,6 +32,8 @@ const descriptions = new Map([
   ['cdn.status', 'CDN 判定状态'],
   ['title', '网页标题'],
   ['http.body', 'HTTP 响应正文'],
+  ['http.header', 'HTTP 响应头'],
+  ['http.header_name', 'HTTP 响应头名称'],
   ['icon_md5', '网站图标 MD5'],
   ['js_name', 'JavaScript 路径'],
   ['js_md5', 'JavaScript 文件 MD5'],
@@ -55,20 +57,58 @@ const aliases = new Map([
   ['network', 'ip'], ['dns.domain', 'domain'], ['as_org', 'org'], ['country_code', 'country'], ['city_name', 'city'],
   ...['family', 'distribution', 'version', 'confidence', 'status', 'score'].map((name) => [`service.os.${name}`, `os.${name}`]),
   ['web.tech', 'tech'], ['http.title', 'title'], ['http_body', 'http.body'],
+  ['header', 'http.header'], ['http_header', 'http.header'],
+  ['header_name', 'http.header_name'], ['http_header_name', 'http.header_name'],
   ['cdn.is_cdn', 'cdn'],
   ['icon', 'icon_md5'], ['web.icon', 'icon_md5'], ['js.name', 'js_name'], ['js.md5', 'js_md5'],
   ['tls.cipher_suite', 'tls.cipher'], ['tls_subject', 'tls.subject'], ['tls.names', 'tls.san'],
   ['tls.serial_number', 'tls.serial'], ['tls.fingerprint_sha256', 'tls.fingerprint'], ['scanner_name', 'scanner'],
 ])
 
+const httpHeaderFieldPattern = /^(http\.header|http_header|header)\.([a-z0-9_-]+)$/i
+const httpHeaderPrefixPattern = /^(http\.header|http_header|header)\.([a-z0-9_-]*)$/i
+
+export const commonHttpHeaderNames = [
+  'server',
+  'content-type',
+  'x-powered-by',
+  'set-cookie',
+  'location',
+  'www-authenticate',
+  'x-frame-options',
+  'strict-transport-security',
+]
+
 export const searchFields = [...descriptions.keys()]
 export const searchFieldNames = [...searchFields, ...aliases.keys()]
 
+export function parseHttpHeaderField(field) {
+  const match = field?.match(httpHeaderFieldPattern)
+  if (!match) return null
+  const rawName = match[2]
+  if (rawName.length > 128 || !/[a-z0-9]/i.test(rawName)) return null
+  return rawName.toLowerCase().replaceAll('_', '-')
+}
+
+export function matchHttpHeaderFieldSuggestions(word) {
+  const match = word?.match(httpHeaderPrefixPattern)
+  if (!match) return []
+  const prefix = match[1].toLowerCase()
+  const partial = match[2].toLowerCase().replaceAll('_', '-')
+  return commonHttpHeaderNames
+    .filter((name) => name.startsWith(partial))
+    .map((name) => `${prefix}.${name}`)
+}
+
 export function canonicalSearchField(field) {
   const name = field?.toLowerCase()
+  const headerName = parseHttpHeaderField(name)
+  if (headerName) return `http.header.${headerName}`
   return aliases.get(name) ?? name
 }
 
 export function searchFieldDescription(field) {
-  return descriptions.get(canonicalSearchField(field))
+  const canonical = canonicalSearchField(field)
+  if (parseHttpHeaderField(canonical)) return descriptions.get('http.header')
+  return descriptions.get(canonical)
 }

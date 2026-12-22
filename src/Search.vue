@@ -155,6 +155,8 @@ const examples = [
   'has_endpoint(port = 80) AND has_endpoint(port = 443)',
   'icon_md5 = "22eeab765346f14faf564a4709f98548"',
   'js_name ~ "jquery" AND port = 443',
+  'http.header.server ~ "nginx" AND port = 443',
+  'http.header ~ "X-Powered-By: PHP"',
 ]
 
 const supportedSyntax = tr("支持域名、AND、OR、NOT、括号、IN、标签及资产服务组合条件")
@@ -686,6 +688,13 @@ onBeforeUnmount(() => {
           <code class="block rounded bg-base-300 px-2 py-1">icon_md5 = "22eeab765346f14faf564a4709f98548"</code>
           <code class="block rounded bg-base-300 px-2 py-1">js_name ~ "jquery" AND js_md5 = "82ac3f14327a8b7ba49baa208d4eaa15"</code>
           <p class="text-xs opacity-70">{{ tr("icon_md5 与 Hunter web.icon / Quake favicon.hash 同值；js_md5 与 FOFA js_md5 同值。数据来自扫描器网页内容抓取（默认开启）。") }}</p>
+        </div>
+        <div class="rounded-lg bg-base-200 p-3 space-y-2">
+          <p class="font-medium">{{ tr("HTTP 响应头字段") }}</p>
+          <code class="block rounded bg-base-300 px-2 py-1">http.header ~ "X-Powered-By: PHP"</code>
+          <code class="block rounded bg-base-300 px-2 py-1">http.header.server ~ "nginx" AND EXISTS(http.header.set-cookie)</code>
+          <code class="block rounded bg-base-300 px-2 py-1">http.header_name = "x-jenkins"</code>
+          <p class="text-xs opacity-70">{{ tr("支持 http.header（别名 header）匹配整条响应头、http.header_name 匹配响应头名称，以及 http.header.<名称> 按指定响应头精确或包含匹配。") }}</p>
         </div>
         <div class="rounded-lg bg-base-200 p-3 space-y-2">
           <p class="font-medium">{{ tr("同一资产的多个端点") }}</p>

@@ -1,5 +1,5 @@
 import { isIpv4Target, isIpv6Target } from './scanTargets.js'
-import { canonicalSearchField, searchFieldDescription, searchFieldNames } from './searchFields.js'
+import { canonicalSearchField, matchHttpHeaderFieldSuggestions, searchFieldDescription, searchFieldNames } from './searchFields.js'
 
 const conditionKeywords = ['NOT', 'EXISTS', 'HAS_ENDPOINT']
 const equalityOperators = ['=', '!=']
@@ -158,14 +158,22 @@ export function getSearchSyntaxHint(query, { includeValuePrefixes = false } = {}
     const word = token.word?.toLowerCase()
     if (word) {
       const colon = inPredicate ? word.indexOf(':') : -1
-      const field = canonicalSearchField(colon === -1 ? word : word.slice(0, colon))
+      const rawField = colon === -1 ? word : word.slice(0, colon)
+      const field = canonicalSearchField(rawField)
+      const headerMatches = colon === -1 && token.atEnd ? matchHttpHeaderFieldSuggestions(word) : []
+      const strictHeaderMatches = headerMatches.filter((name) => name.length > word.length)
+      if (strictHeaderMatches.length) {
+        throw new SyntaxHint('请补全搜索字段或关键字', suggestAt(token.start, strictHeaderMatches.slice(0, 6)))
+      }
       if (searchFieldDescription(field) && (inPredicate || !fieldsWithoutExists.has(field))) {
         position++
         return { field, colon }
       }
       if (token.atEnd) {
-        const matches = searchFieldNames.filter((name) => name.startsWith(word) && (inPredicate || !fieldsWithoutExists.has(canonicalSearchField(name))))
-        if (inPredicate) matches.push(...conditionKeywords.filter((keyword) => keyword.startsWith(token.key)))
+        const matches = headerMatches.length
+          ? headerMatches
+          : searchFieldNames.filter((name) => name.startsWith(word) && (inPredicate || !fieldsWithoutExists.has(canonicalSearchField(name))))
+        if (inPredicate && !headerMatches.length) matches.push(...conditionKeywords.filter((keyword) => keyword.startsWith(token.key)))
         if (matches.length) throw new SyntaxHint('请补全搜索字段或关键字', suggestAt(token.start, matches.slice(0, 6)))
       }
     }

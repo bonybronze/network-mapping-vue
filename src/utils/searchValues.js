@@ -1,4 +1,4 @@
-import { canonicalSearchField } from './searchFields.js'
+import { canonicalSearchField, commonHttpHeaderNames } from './searchFields.js'
 
 const observedFields = new Set([
   'asn', 'country', 'protocol', 'service', 'source',
@@ -6,6 +6,7 @@ const observedFields = new Set([
   'os.family', 'os.distribution', 'os.version', 'os.confidence', 'os.status', 'os.score',
   'web.status', 'tech', 'product',
   'cdn', 'cdn.provider', 'cdn.kind', 'cdn.status',
+  'http.header_name',
 ])
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
@@ -18,6 +19,7 @@ const commonValues = new Map([
   ['cdn', ['true', 'false']],
   ['cdn.kind', ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']],
   ['cdn.status', ['confirmed', 'likely', 'suspected', 'expired', 'none', 'unknown']],
+  ['http.header_name', commonHttpHeaderNames],
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])

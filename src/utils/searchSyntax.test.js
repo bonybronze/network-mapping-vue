@@ -13,6 +13,10 @@ test('shows history for empty input and complete search expressions', () => {
     'domain.suffix = "example.com" AND port = 443', 'domain.suffix:example.com',
     'NOT EXISTS(banner) OR banner EXISTS', 'has_endpoint(port IN (80, 443,))',
     'country_code NOT IN (CN, US)', 'tls.not_after < "2026-10-01T00:00:00Z"',
+    'http.header ~ "X-Powered-By: PHP"', 'header:nginx', 'http.header_name = "x-jenkins"',
+    'http.header.server ~ "nginx"', 'header.Content-Type = "application/json"',
+    'header.x-frame-options IN ("DENY", "SAMEORIGIN")', 'EXISTS(http.header.x-jenkins)',
+    'NOT EXISTS(http.header.strict-transport-security)', 'has_endpoint(http.header.server:nginx)',
   ]) {
     assert.equal(getSearchSyntaxHint(query), null, query)
   }
@@ -34,6 +38,9 @@ test('suggests the next part of a recognized unfinished expression', () => {
     ['port IN (80', '请继续输入列表值或右括号', [',', ')']],
     ['EXISTS(banner', '请补全右括号', [')']],
     ['192.0.2.', '请补全 IP 地址或 CIDR 网段', ['192.0.2.10', '192.0.2.0/24']],
+    ['http.header.', '请补全搜索字段或关键字', ['http.header.server', 'http.header.content-type', 'http.header.x-powered-by', 'http.header.set-cookie', 'http.header.location', 'http.header.www-authenticate']],
+    ['header.ser', '请补全搜索字段或关键字', ['header.server']],
+    ['EXISTS(http.header.set', '请补全搜索字段或关键字', ['http.header.set-cookie']],
   ]
   for (const [query, message, labels] of cases) {
     const hint = getSearchSyntaxHint(query)
@@ -53,6 +60,9 @@ test('suggests the available operators for each field, including aliases', () =>
     ['network', ['=', '!=', 'IN', 'NOT IN', 'EXISTS']],
     ['web.tech', ['=', '!=', 'IN', 'NOT IN', 'EXISTS']],
     ['tls.self_signed', ['=', '!=', 'EXISTS']],
+    ['http.header', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
+    ['http.header_name', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
+    ['http.header.server', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
   ]
   for (const [field, operators] of cases) {
     const hint = getSearchSyntaxHint(field)
@@ -91,6 +101,9 @@ test('assigns localized descriptions to canonical fields and aliases', () => {
   assert.equal(searchFieldDescription('WEB.TECH'), '技术栈')
   assert.equal(searchFieldDescription('tls.cipher_suite'), searchFieldDescription('tls.cipher'))
   assert.equal(searchFieldDescription('AND'), undefined)
+  assert.equal(searchFieldDescription('http.header.Server'), 'HTTP 响应头')
+  assert.equal(searchFieldDescription('header.X_Powered_By'), 'HTTP 响应头')
+  assert.equal(searchFieldDescription('http.header_name'), 'HTTP 响应头名称')
   assert.equal(getSearchSyntaxHint('web.tech').suggestions[0].field, 'tech')
   for (const field of searchFieldNames) {
     const description = searchFieldDescription(field)
@@ -118,6 +131,7 @@ test('flags unfamiliar fields and malformed expressions immediately', () => {
     'port = 443)', 'has_endpoint()', 'EXISTS(banner:foo)',
     '192.0.2.10/33', 'port ~ 443', 'banner > nginx', 'tls.self_signed IN true', 'tls.not_after IN now',
     'web.tech !~ nginx', 'EXISTS(dns.domain)', 'domain EXISTS', 'EXISTS(domain.suffix)', 'domain.suffix ~ example.com',
+    'http.header.server > 1', 'http.header.-- = "x"', 'http.header.a.b = "x"', 'http.header_name >= "a"',
   ]) {
     assert.equal(getSearchSyntaxHint(query).message, '无法识别的语法', query)
   }
