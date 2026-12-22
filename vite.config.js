@@ -1,4 +1,5 @@
 import { configureSseProxy } from './src/dev/sseProxy.js'
+import { parseApiOrigin } from './src/utils/frontendDeployment.js'
 import { fileURLToPath, URL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,9 +14,34 @@ const keyPath = fileURLToPath(new URL('../ssl/key.pem', import.meta.url))
 const certPath = fileURLToPath(new URL('../ssl/cert.pem', import.meta.url))
 const hasSSL = fs.existsSync(keyPath) && fs.existsSync(certPath)
 
+function runtimeConfigPlugin() {
+  return {
+    name: 'frontend-runtime-config',
+    apply: 'build',
+    buildStart() {
+      const configuredOrigin = process.env.FRONTEND_API_ORIGIN
+      if (!configuredOrigin) return
+
+      let apiOrigin
+      try {
+        apiOrigin = parseApiOrigin(configuredOrigin)
+      } catch {
+        throw new Error('FRONTEND_API_ORIGIN must be an HTTPS origin such as https://api.example.com (no path or trailing slash).')
+      }
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'runtime-config.json',
+        source: `${JSON.stringify({ api_origin: apiOrigin }, null, 2)}\n`,
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    runtimeConfigPlugin(),
     vue(),
     vueDevTools(),
     tailwindcss({

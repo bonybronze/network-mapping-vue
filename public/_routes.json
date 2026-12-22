@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "include": [
+    "/api",
+    "/api/*",
+    "/logout",
+    "/mail/report-images",
+    "/mail/report-images/*",
+    "/open-api/v1",
+    "/open-api/v1/*"
+  ],
+  "exclude": []
+}
