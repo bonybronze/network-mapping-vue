@@ -6582,5 +6582,8 @@
   "系统将使用当前已发布的识别规则，在后台分批重算所选时间范围内（按服务观测时间筛选，包含起止两天）的存量投影及对应证据。未发布的草稿不会参与本次更新；全部重算可能耗时较长并增加 Elasticsearch 负载。": "The system uses the currently published ruleset to recompute existing projections and matching evidence within the selected time range (filtered by service observation time, inclusive of start and end dates) in background batches. Unpublished drafts are excluded; full recalculation may take longer and increase Elasticsearch load.",
   "收起时间与范围设置": "Hide time & scope options",
   "调整重算时间与范围": "Adjust time & scope",
-  "该资产曾被识别为 CDN / 边缘节点，但在最近一次规则重算或扫描中未再命中当前规则，历史识别结果与证据已保留为过期状态。": "This asset was previously identified as a CDN / edge node, but did not match any active rules in the latest recalculation or scan. Historical classification and evidence are preserved as expired."
+  "该资产曾被识别为 CDN / 边缘节点，但在最近一次规则重算或扫描中未再命中当前规则，历史识别结果与证据已保留为过期状态。": "This asset was previously identified as a CDN / edge node, but did not match any active rules in the latest recalculation or scan. Historical classification and evidence are preserved as expired.",
+  "HTTP 响应头名称": "HTTP header name",
+  "HTTP 响应头字段": "HTTP response header fields",
+  "支持 http.header（别名 header）匹配整条响应头、http.header_name 匹配响应头名称，以及 http.header.<名称> 按指定响应头精确或包含匹配。": "Supports http.header (alias header) to match full header lines, http.header_name for header names, and http.header.<name> for exact or substring matching on a specific header."
 }
