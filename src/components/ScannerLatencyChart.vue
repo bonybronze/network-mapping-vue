@@ -195,7 +195,7 @@ useResourceEvents(() => `/api/scanner/${props.scannerId}/latency-history/events`
         <p class="mt-1 text-xs opacity-60">{{ tr("网络 RTT 为 HTTPS 总 RTT 扣除服务端处理耗时后的估算值。") }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <select v-model="range" class="select select-bordered select-sm w-36" :disabled="loading">
+        <select v-model="range" class="select select-sm w-36" :disabled="loading">
           <option v-for="option in rangeOptions" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>

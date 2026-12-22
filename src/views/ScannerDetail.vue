@@ -6,8 +6,9 @@ import { scannerStatus as resolveScannerStatus } from '../utils/scannerStatus.js
 
 import { nativeServices, udpServices } from '@/utils/serviceDetection'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppAlert from '@/components/AppAlert.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import VersionUpdateBadge from '@/components/VersionUpdateBadge.vue'
@@ -17,6 +18,7 @@ import DeploymentBadges from '@/components/DeploymentBadges.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
+const formFieldId = useId()
 const route = useRoute()
 const router = useRouter()
 const scannerId = computed(() => String(route.params.id || ''))
@@ -27,9 +29,39 @@ const isLoading = ref(false)
 const loadFailed = ref(false)
 const notFound = ref(false)
 const actionLoading = ref(false)
-const actionMessage = ref('')
+const alerts = ref([])
 const registrationSecret = ref(null)
+const copiedField = ref(null)
 const editForm = ref({ name: '', location: '', tag: '', remark: '' })
+
+function pushAlert(type, title, description = '', timeout = 7000) {
+  alerts.value.unshift({ id: crypto.randomUUID(), type, title, description, timeout })
+}
+
+function closeAlert(id) {
+  alerts.value = alerts.value.filter((item) => item.id !== id)
+}
+
+async function copyToClipboard(text, field) {
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textarea)
+  }
+  copiedField.value = field
+  window.setTimeout(() => {
+    if (copiedField.value === field) copiedField.value = null
+  }, 1600)
+}
 const hasUnsavedChanges = computed(() => {
   if (!scannerDetail.value) return false
   return editForm.value.name !== (scannerDetail.value.name || '')
@@ -118,15 +150,14 @@ async function loadScanner({ silent = false } = {}) {
 
 async function runAction(action, successMessage) {
   actionLoading.value = true
-  actionMessage.value = ''
   try {
     await action()
-    actionMessage.value = successMessage
+    pushAlert('success', successMessage)
     await loadScanner({ silent: true })
     return true
   } catch (error) {
     console.error('scanner action failed', error)
-    actionMessage.value = error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : tr("操作失败，请稍后重试")
+    pushAlert('error', tr("操作失败"), error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : tr("操作失败，请稍后重试"))
     return false
   } finally {
     actionLoading.value = false
@@ -154,14 +185,13 @@ function toggleScanner() {
 async function reissueToken() {
   if (!await confirmDialog.value.ask({ message: tr("重签凭据会立即废止当前运行 Token，确定继续吗？"), confirmText: tr("重签凭据"), danger: true })) return
   actionLoading.value = true
-  actionMessage.value = ''
   try {
     const response = await http.post(`/api/scanner/${scannerId.value}/reissue-token`)
     registrationSecret.value = response.data?.data || null
-    actionMessage.value = tr("新注册凭据已生成，请立即保存")
+    pushAlert('success', tr("新注册凭据已生成，请立即保存"))
     await loadScanner({ silent: true })
   } catch (error) {
-    actionMessage.value = error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : tr("凭据重签失败")
+    pushAlert('error', tr("凭据重签失败"), error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : '')
   } finally {
     actionLoading.value = false
   }
@@ -175,7 +205,7 @@ async function deleteScanner() {
     allowNextRouteLeave()
     await router.push('/scanner')
   } catch (error) {
-    actionMessage.value = error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : tr("删除扫描器失败")
+    pushAlert('error', tr("删除扫描器失败"), error?.response?.status === 403 ? tr("仅管理员可以执行此操作") : '')
     actionLoading.value = false
   }
 }
@@ -194,11 +224,13 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
 <template>
   <div class="page-shell">
     <ConfirmDialog ref="confirmDialog" />
+    <div class="pointer-events-none fixed right-4 top-20 z-50 flex w-[calc(100vw-2rem)] flex-col items-end gap-2 sm:w-auto">
+      <AppAlert v-for="alert in alerts" :key="alert.id" class="pointer-events-auto" v-bind="alert" @close="closeAlert(alert.id)" />
+    </div>
     <div class="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row">
       <div>
         <h1 class="page-title">{{ scannerDetail?.name || tr("扫描器详情") }}</h1>
-        <p class="text-sm opacity-80 mt-1">ID：{{ scannerId }}</p>
-        <p v-if="scannerDetail" class="text-sm opacity-80 mt-1">{{ tr("位置：") }}{{ scannerDetail.location || tr("无") }}</p>
+        <p class="mt-1 break-all text-sm opacity-70">ID：{{ scannerId }}</p>
       </div>
       <router-link to="/scanner" class="btn btn-ghost btn-sm">{{ tr("返回列表") }}</router-link>
     </div>
@@ -222,8 +254,6 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
     />
 
     <div v-else-if="scannerDetail" class="space-y-5">
-      <div v-if="actionMessage" role="alert" class="alert alert-info"><span>{{ actionMessage }}</span></div>
-
       <section class="card bg-base-100 card-border border-base-300 p-4">
         <h3 class="font-semibold mb-3">{{ tr("基本信息") }}</h3>
         <div class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -341,12 +371,21 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
             <div class="grid gap-3">
               <router-link :to="{ name: 'scanner-generation', params: { id: scannerId } }" class="btn btn-outline">{{ tr('任务生成策略') }}</router-link>
               <router-link :to="{ name: 'scanner-configuration', params: { id: scannerId } }" class="btn btn-outline"> {{ tr("扫描配置") }} </router-link>
-              <input v-model="editForm.name" class="input input-bordered w-full" :placeholder="tr(&quot;名称&quot;)" :disabled="actionLoading" />
-              <input v-model="editForm.location" class="input input-bordered w-full" :placeholder="tr(&quot;位置&quot;)" :disabled="actionLoading" />
-              <input v-model="editForm.tag" class="input input-bordered w-full" :placeholder="tr(&quot;标签&quot;)" :disabled="actionLoading" />
               <fieldset class="fieldset min-w-0 w-full">
-                <legend class="fieldset-legend"><label for="scanner-detail-remark">{{ tr("备注") }}</label></legend>
-                <textarea id="scanner-detail-remark" v-model="editForm.remark" class="textarea textarea-bordered w-full" :placeholder="tr(&quot;备注&quot;)" :disabled="actionLoading"></textarea>
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-name`">{{ tr("名称") }} <span class="text-error">*</span></label></legend>
+                <input :id="`${formFieldId}-name`" v-model="editForm.name" class="input w-full" :placeholder="tr(&quot;名称&quot;)" :disabled="actionLoading" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0 w-full">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-location`">{{ tr("位置") }}</label></legend>
+                <input :id="`${formFieldId}-location`" v-model="editForm.location" class="input w-full" :placeholder="tr(&quot;位置&quot;)" :disabled="actionLoading" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0 w-full">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-tag`">{{ tr("标签") }}</label></legend>
+                <input :id="`${formFieldId}-tag`" v-model="editForm.tag" class="input w-full" :placeholder="tr(&quot;标签&quot;)" :disabled="actionLoading" />
+              </fieldset>
+              <fieldset class="fieldset min-w-0 w-full">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-remark`">{{ tr("备注") }}</label></legend>
+                <textarea :id="`${formFieldId}-remark`" v-model="editForm.remark" class="textarea w-full" :placeholder="tr(&quot;备注&quot;)" :disabled="actionLoading"></textarea>
               </fieldset>
               <button class="btn btn-neutral" :disabled="actionLoading || !editForm.name.trim()" @click="saveScanner">{{ tr("保存信息") }}</button>
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
@@ -355,10 +394,29 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
               </div>
               <button class="btn btn-error btn-outline" :disabled="actionLoading" @click="deleteScanner">{{ tr("删除扫描器") }}</button>
             </div>
-            <div v-if="registrationSecret" class="mt-4 rounded-box border border-warning bg-warning/10 p-3 text-sm">
-              <p class="font-medium">{{ tr("一次性注册凭据") }}</p>
-              <p class="mt-2 break-all text-xs">ID：{{ registrationSecret.scanner_id }}</p>
-              <p class="mt-1 break-all text-xs">Token：{{ registrationSecret.registration_token }}</p>
+            <div v-if="registrationSecret" class="mt-4 space-y-2 rounded-box border border-warning bg-warning/10 p-3 text-sm">
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-medium">{{ tr("一次性注册凭据") }}</p>
+                <button type="button" class="btn btn-ghost btn-xs" @click="registrationSecret = null">{{ tr("关闭") }}</button>
+              </div>
+              <div class="space-y-1">
+                <span class="block text-xs opacity-70">Scanner ID</span>
+                <div class="flex items-center gap-2">
+                  <code class="flex-1 truncate rounded-lg bg-base-100/80 px-2.5 py-1.5 text-xs">{{ registrationSecret.scanner_id }}</code>
+                  <button type="button" class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(registrationSecret.scanner_id, 'id')">
+                    {{ copiedField === 'id' ? tr("已复制") : tr("复制") }}
+                  </button>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <span class="block text-xs opacity-70">Registration Token</span>
+                <div class="flex items-center gap-2">
+                  <code class="flex-1 truncate rounded-lg bg-base-100/80 px-2.5 py-1.5 text-xs">{{ registrationSecret.registration_token }}</code>
+                  <button type="button" class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(registrationSecret.registration_token, 'token')">
+                    {{ copiedField === 'token' ? tr("已复制") : tr("复制") }}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </aside>
