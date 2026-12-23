@@ -365,22 +365,22 @@ onBeforeUnmount(() => { disposed = true })
           <div class="grid grid-cols-1 gap-3">
             <fieldset class="fieldset min-w-0 w-full">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("扫描器名称") }} <span class="text-error">*</span></label></legend>
-              <input :id="`${formFieldId}-1`" v-model="scannerForm.name" type="text" class="input input-bordered w-full" :placeholder="tr(&quot;例如：scanner-04&quot;)" :disabled="submitting" />
+              <input :id="`${formFieldId}-1`" v-model="scannerForm.name" type="text" class="input w-full" :placeholder="tr(&quot;例如：scanner-04&quot;)" :disabled="submitting" />
             </fieldset>
 
             <fieldset class="fieldset min-w-0 w-full">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("位置") }}</label></legend>
-              <input :id="`${formFieldId}-2`" v-model="scannerForm.location" type="text" class="input input-bordered w-full" :placeholder="tr(&quot;例如：华东-上海&quot;)" :disabled="submitting" />
+              <input :id="`${formFieldId}-2`" v-model="scannerForm.location" type="text" class="input w-full" :placeholder="tr(&quot;例如：华东-上海&quot;)" :disabled="submitting" />
             </fieldset>
 
             <fieldset class="fieldset min-w-0 w-full">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-3`">{{ tr("备注") }}</label></legend>
-              <input :id="`${formFieldId}-3`" v-model="scannerForm.remark" type="text" class="input input-bordered w-full" :placeholder="tr(&quot;备注信息（可选）&quot;)" :disabled="submitting" />
+              <input :id="`${formFieldId}-3`" v-model="scannerForm.remark" type="text" class="input w-full" :placeholder="tr(&quot;备注信息（可选）&quot;)" :disabled="submitting" />
             </fieldset>
 
             <fieldset class="fieldset min-w-0 w-full">
               <legend class="fieldset-legend"><label :for="`${formFieldId}-4`">{{ tr("标签") }}</label></legend>
-              <input :id="`${formFieldId}-4`" v-model="scannerForm.tag" type="text" class="input input-bordered w-full" :placeholder="tr(&quot;标签（可选）&quot;)" :disabled="submitting" />
+              <input :id="`${formFieldId}-4`" v-model="scannerForm.tag" type="text" class="input w-full" :placeholder="tr(&quot;标签（可选）&quot;)" :disabled="submitting" />
             </fieldset>
 
             <button class="btn btn-neutral w-full mt-1" :disabled="submitting || !scannerForm.name.trim()" @click="createScanner">
@@ -393,25 +393,25 @@ onBeforeUnmount(() => { disposed = true })
             <h4 class="text-sm font-semibold">{{ tr("创建成功") }}</h4>
             <p class="text-xs opacity-60">{{ tr("以下信息仅在本次展示，请立即保存。") }}</p>
 
-            <label class="form-control w-full">
-              <span class="label-text text-xs mb-1">Scanner ID</span>
+            <div class="space-y-1">
+              <span class="block text-xs opacity-70">Scanner ID</span>
               <div class="flex items-center gap-2">
                 <code class="flex-1 truncate rounded-lg bg-base-200 px-3 py-2 text-xs">{{ scannerResult.scanner_id }}</code>
-                <button class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(scannerResult.scanner_id, 'id')">
+                <button type="button" class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(scannerResult.scanner_id, 'id')">
                   {{ copiedField === 'id' ? tr("已复制") : tr("复制") }}
                 </button>
               </div>
-            </label>
+            </div>
 
-            <label class="form-control w-full">
-              <span class="label-text text-xs mb-1">Registration Token</span>
+            <div class="space-y-1">
+              <span class="block text-xs opacity-70">Registration Token</span>
               <div class="flex items-center gap-2">
                 <code class="flex-1 truncate rounded-lg bg-base-200 px-3 py-2 text-xs">{{ scannerResult.registration_token }}</code>
-                <button class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(scannerResult.registration_token, 'token')">
+                <button type="button" class="btn btn-ghost btn-xs shrink-0" @click="copyToClipboard(scannerResult.registration_token, 'token')">
                   {{ copiedField === 'token' ? tr("已复制") : tr("复制") }}
                 </button>
               </div>
-            </label>
+            </div>
           </div>
         </div>
       </div>

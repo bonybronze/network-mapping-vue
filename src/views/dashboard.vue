@@ -98,10 +98,10 @@
 
     <!-- 当前任务卡片 -->
     <div class="min-w-0" :class="{ 'xl:relative': isAdmin }">
-    <div data-dashboard-tasks class="card bg-base-100 card-border border-base-300 w-full p-2.5 flex min-h-0 flex-col overflow-hidden" :class="{ 'xl:absolute xl:inset-0': isAdmin }">
+    <div ref="taskCardRef" data-dashboard-tasks class="card bg-base-100 card-border border-base-300 w-full p-2.5 flex min-h-0 flex-col overflow-hidden" :class="{ 'xl:absolute xl:inset-0': isAdmin }">
       <div v-if="isFirstLoad" class="skeleton h-56 w-full rounded-box"></div>
 
-      <div v-else class="min-h-0 max-h-80 flex-1 overflow-auto xl:max-h-none" :aria-busy="tasksLoading">
+      <div v-else ref="taskTableWrapRef" class="min-h-0 max-h-80 flex-1 overflow-auto xl:max-h-none" :aria-busy="tasksLoading">
         <table class="table table-fixed min-w-[600px]">
           <!-- head -->
           <thead>
@@ -119,7 +119,7 @@
           <tbody class="">
             <transition-group name="tasktable">
               <tr v-for="(taskitem, index) in taskList" :key="taskitem.taskid" class="hover:bg-base-300">
-                <td class="w-8">{{ (taskPage - 1) * TASK_PAGE_SIZE + index + 1 }}</td>
+                <td class="w-8">{{ (taskPage - 1) * displayTaskPageSize + index + 1 }}</td>
                 <td class="w-20 truncate"><AutoTooltip :content="String(taskitem.taskid || '')" :disabled="!(taskitem.taskid)"><span class="block truncate" :tabindex="(taskitem.taskid) ? 0 : undefined">{{ taskitem.taskid }}</span></AutoTooltip></td>
                 <td class="w-24 truncate"><AutoTooltip :content="String(taskitem.scannerId || '')" :disabled="!(taskitem.scannerIdTip)"><span class="block truncate" :tabindex="(taskitem.scannerIdTip) ? 0 : undefined">{{ taskitem.scannerId }}</span></AutoTooltip></td>
                 <td class="w-36 max-w-36 truncate"><AutoTooltip :content="String(taskitem.target || '')" :disabled="!(taskitem.targetTip)"><span class="block truncate" :tabindex="(taskitem.targetTip) ? 0 : undefined">{{ taskitem.target }}</span></AutoTooltip></td>
@@ -163,7 +163,7 @@ import { tr } from '../i18n/index.js'
 
 import { useChartTheme } from '@/composables/useChartTheme'
 import { formatDate as formatSystemDate, timeSettings } from '../i18n/time.js'
-import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import SystemHistoryPanel from '@/components/SystemHistoryPanel.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
@@ -176,9 +176,64 @@ const alerts = ref([])
 
 const systemData = ref(null)
 const dashboardData = ref(null)
-const TASK_PAGE_SIZE = 5
+const DEFAULT_TASK_PAGE_SIZE = 5
+const MIN_TASK_PAGE_SIZE = 1
+const MAX_TASK_PAGE_SIZE = 50
+const DEFAULT_TASK_HEADER_HEIGHT = 40
+const DEFAULT_TASK_ROW_HEIGHT = 44
+const taskPageSize = ref(DEFAULT_TASK_PAGE_SIZE)
+const taskCardRef = ref(null)
+const taskTableWrapRef = ref(null)
 const taskPage = ref(1), tasksLoading = ref(false)
 const taskPages = computed(() => dashboardData.value?.current_tasks_pagination?.total_pages || 1)
+const displayTaskPageSize = computed(() => dashboardData.value?.current_tasks_pagination?.page_size || taskPageSize.value)
+let taskResizeObserver = null, taskResizeTimer = null
+
+function computeAdaptiveTaskPageSize(availableHeight, headerHeight, rowHeight) {
+  if (!Number.isFinite(availableHeight) || availableHeight <= 0) return DEFAULT_TASK_PAGE_SIZE
+  const safeHeader = Number.isFinite(headerHeight) && headerHeight > 0 ? headerHeight : DEFAULT_TASK_HEADER_HEIGHT
+  const safeRow = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : DEFAULT_TASK_ROW_HEIGHT
+  const usable = availableHeight - safeHeader
+  if (usable <= 0) return MIN_TASK_PAGE_SIZE
+  return Math.min(MAX_TASK_PAGE_SIZE, Math.max(MIN_TASK_PAGE_SIZE, Math.floor(usable / safeRow)))
+}
+
+function measureTaskPageSize() {
+  const card = taskCardRef.value
+  const wrap = taskTableWrapRef.value
+  if (!card || !wrap) return null
+  const cardStyle = typeof getComputedStyle === 'function' ? getComputedStyle(card) : null
+  const wrapStyle = typeof getComputedStyle === 'function' ? getComputedStyle(wrap) : null
+  let availableHeight = 0
+  if (cardStyle?.position === 'absolute') {
+    availableHeight = wrap.clientHeight
+  } else {
+    const maxHeight = wrapStyle ? parseFloat(wrapStyle.maxHeight) : NaN
+    if (Number.isFinite(maxHeight) && maxHeight > 0) availableHeight = maxHeight
+    else return DEFAULT_TASK_PAGE_SIZE
+  }
+  if (!availableHeight) return null
+  const thead = wrap.querySelector?.('thead')
+  const firstRow = wrap.querySelector?.('tbody tr')
+  const headerHeight = thead?.getBoundingClientRect?.().height || thead?.offsetHeight || DEFAULT_TASK_HEADER_HEIGHT
+  const rowHeight = firstRow?.getBoundingClientRect?.().height || firstRow?.offsetHeight || DEFAULT_TASK_ROW_HEIGHT
+  return computeAdaptiveTaskPageSize(availableHeight, headerHeight, rowHeight)
+}
+
+function syncTaskPageSize({ immediate = false } = {}) {
+  const apply = () => {
+    if (disposed) return
+    const nextSize = measureTaskPageSize()
+    if (nextSize && nextSize !== taskPageSize.value) {
+      taskPageSize.value = nextSize
+      fetchDashboardData(taskPage.value)
+    }
+  }
+  clearTimeout(taskResizeTimer)
+  if (immediate) apply()
+  else taskResizeTimer = setTimeout(apply, 120)
+}
+
 async function changeTaskPage(next) {
   if (tasksLoading.value || next < 1 || next > taskPages.value) return
   await fetchDashboardData(next)
@@ -242,7 +297,7 @@ async function fetchDashboardData(nextPage = taskPage.value) {
   tasksLoading.value = true
   const version = ++dashboardVersion
   try {
-    const response = await http.get('/api/dashboard/overview', { params: { tasks_page: nextPage, tasks_page_size: TASK_PAGE_SIZE } })
+    const response = await http.get('/api/dashboard/overview', { params: { tasks_page: nextPage, tasks_page_size: taskPageSize.value } })
     if (!disposed && version === dashboardVersion && response.data?.success === true) {
       dashboardData.value = response.data.data
       taskPage.value = response.data.data.current_tasks_pagination?.page || nextPage
@@ -509,7 +564,29 @@ useResourceEvents(() => isAdmin?.value ? '/api/data/system-data/events' : null, 
   },
 })
 useResourceEvents('/api/dashboard/overview/events', fetchDashboardData)
-onBeforeUnmount(() => { disposed = true })
+watch(taskTableWrapRef, (wrap) => {
+  taskResizeObserver?.disconnect()
+  taskResizeObserver = null
+  if (!wrap || disposed) return
+  if (typeof ResizeObserver !== 'undefined') {
+    taskResizeObserver = new ResizeObserver(() => syncTaskPageSize())
+    if (taskCardRef.value) taskResizeObserver.observe(taskCardRef.value)
+    taskResizeObserver.observe(wrap)
+  }
+  if (typeof nextTick === 'function') nextTick(() => syncTaskPageSize({ immediate: true }))
+  else syncTaskPageSize({ immediate: true })
+})
+watch(() => dashboardData.value?.current_tasks?.length || 0, (count, previous) => {
+  if (count > 0 && previous === 0 && taskTableWrapRef.value) {
+    if (typeof nextTick === 'function') nextTick(() => syncTaskPageSize({ immediate: true }))
+    else syncTaskPageSize({ immediate: true })
+  }
+})
+onBeforeUnmount(() => {
+  disposed = true
+  taskResizeObserver?.disconnect()
+  clearTimeout(taskResizeTimer)
+})
 
 // status: 0 => 扫描中 、1 => 扫描结束 、2 => 待扫描 、3 => 出现错误
 const taskList = computed(() => (dashboardData.value?.current_tasks || []).map((task) => ({

@@ -8,7 +8,7 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { tr } from '@/i18n/index.js'
 import { addCalendarDays, calendarDate, calendarMidnight, formatDate, formatDateTime, timeSettings, timezoneOffsetLabel } from '@/i18n/time.js'
 import http from '@/utils/http'
-import { mergeRuleProgress, publicationModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
+import { mergeRuleProgress, publicationModes, reidentifyModes, backfillLabel, cloneRules, importRules, maxRuleBytes, newRule, parseRules, ruleChanges, ruleRows, rulesText, upsertRule } from '@/utils/productRules'
 import {RotateCw} from '@lucide/vue'
 const endpoint = '/api/product-rules'
 const status = ref(null)
@@ -77,7 +77,7 @@ const lastBackfillLabel = computed(() => {
   return tr('尚未重新识别')
 })
 const reidentifyModeLabel = computed(() => {
-  const found = publicationModes.find(mode => mode.value === reidentifyMode.value)
+  const found = reidentifyModes.find(mode => mode.value === reidentifyMode.value)
   return found ? tr(found.label) : tr('更新已有识别结果')
 })
 const reidentifyDatesValid = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(reidentifyStart.value)
@@ -175,22 +175,13 @@ async function publish() {
   } catch (error) { fail(error) }
   finally { busy.value = false }
 }
-async function startBackfill() {
-  if (busy.value || conflict.value || publishMode.value === 'new_only') return
-  if (!await confirmDialog.value.ask({ title: tr('启动存量更新'), message: tr('按已发布版本 v{0} 执行：{1}。已有草稿不会参与本次更新。', [status.value.revision, tr(publicationModes.find(mode => mode.value === publishMode.value).label)]), confirmText: tr('启动更新') })) return
-  busy.value = true
-  try {
-    const value = data(await http.post(`${endpoint}/backfill`, { revision: status.value.revision, mode: publishMode.value, page_size: Number(pageSize.value), delay_ms: Number(delayMs.value) }, { signal: requests.signal }))
-    if (!disposed) { statusEpoch++; status.value = value; notify('success', '存量更新任务已创建') }
-  } catch (error) { fail(error) } finally { busy.value = false }
-}
 function openReidentify() {
   if (loading.value || busy.value || conflict.value || !status.value || backfillActive.value) return
   reidentifyToday.value = calendarDate()
   reidentifyEnd.value = reidentifyToday.value
   reidentifyStart.value = addCalendarDays(reidentifyToday.value, -29)
   reidentifyTimeScope.value = 'range'
-  reidentifyMode.value = publishMode.value === 'all' ? 'all' : 'existing'
+  reidentifyMode.value = 'existing'
   reidentifyExpanded.value = false
   reidentifyError.value = ''
   reidentifyDialog.value?.ask({ title: tr('重新识别存量资产'), confirmText: tr('确认重新识别') })
@@ -394,7 +385,7 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
           <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold">{{ tr('规则草稿') }}</h2><p class="mt-1 text-sm opacity-65">{{ tr('新增 {0} 条、修改 {1} 条、移除 {2} 条', [changes.added, changes.changed, changes.removed]) }}</p></div><div class="flex flex-wrap gap-2"><button class="btn btn-outline btn-sm" :disabled="busy" @click="validate()">{{ tr('校验规则') }}</button><button class="btn btn-outline btn-sm" :disabled="busy" @click="replayInput.click()">{{ tr('样本回放') }}</button><button class="btn btn-outline btn-sm" :disabled="busy || conflict || !dirty" @click="saveDraft">{{ tr('保存草稿') }}</button><button class="btn btn-neutral btn-sm" :disabled="busy || dirty || conflict || !pending" @click="publish">{{ tr('发布规则') }}</button></div></div>
           <fieldset class="fieldset rounded-box border border-base-300 p-3">
             <legend class="fieldset-legend">{{ tr('发布应用范围') }}</legend>
-            <div class="grid gap-3 lg:grid-cols-3">
+            <div class="grid gap-3 sm:grid-cols-2">
               <label v-for="mode in publicationModes" :key="mode.value" class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-3" :class="{ 'bg-base-200': publishMode === mode.value }">
                 <input v-model="publishMode" type="radio" name="product-rule-publication-mode" class="radio radio-sm radio-neutral mt-0.5 shrink-0" :value="mode.value" :disabled="busy" />
                 <span><span class="block text-sm font-medium">{{ tr(mode.label) }}</span><span class="mt-1 block text-xs opacity-65">{{ tr(mode.description) }}</span></span>
@@ -404,10 +395,9 @@ useResourceEvents(`${endpoint}/status/events`, () => status.value ? refreshProgr
             <div v-if="publishMode !== 'new_only'" class="mt-3 flex flex-wrap items-end gap-3">
               <label class="grid gap-2"><span class="label">{{ tr('每页投影数') }}</span><input v-model.number="pageSize" type="number" min="64" max="2000" class="input input-sm w-28" /></label>
               <label class="grid gap-2"><span class="label">{{ tr('批次间隔（毫秒）') }}</span><input v-model.number="delayMs" type="number" min="0" max="10000" class="input input-sm w-32" /></label>
-              <button type="button" class="btn btn-outline btn-sm" :disabled="busy || conflict || ['queued', 'running', 'paused'].includes(status.backfill?.status)" @click="startBackfill">{{ tr('按已发布版本更新存量') }}</button>
             </div>
           </fieldset>
-          <label class="form-control block"><span class="label text-sm">{{ tr('变更说明') }}</span><input v-model="reason" class="input input-bordered w-full" maxlength="1000" :disabled="busy || conflict" :placeholder="tr('记录此次修改的原因')" /></label>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend">{{ tr('变更说明') }}</legend><input v-model="reason" class="input w-full" maxlength="1000" :disabled="busy || conflict" :placeholder="tr('记录此次修改的原因')" /></fieldset>
           <div class="flex flex-wrap gap-2"><button class="btn btn-ghost btn-sm" :disabled="busy || conflict" @click="fileInput.click()">{{ tr('导入规则') }}</button><button class="btn btn-ghost btn-sm" @click="downloadVersion(status.revision)">{{ tr('下载已发布规则') }}</button><button class="btn btn-ghost btn-sm" @click="download(document, 'product-rules-draft.json')">{{ tr('下载当前草稿') }}</button><button class="btn btn-ghost btn-sm" :disabled="busy || conflict" @click="openPackage">{{ tr('编辑完整 JSON') }}</button></div>
           <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="readFile($event)" />
           <input ref="replayInput" type="file" accept=".json,application/json" class="hidden" @change="readFile($event, true)" />

@@ -81,4 +81,5 @@ test('ProductRules template includes backfill status badge, timestamp, and reide
   assert.ok(tpl.includes('product-reidentify-time-scope'))
   assert.ok(tpl.includes('product-reidentify-start'))
   assert.ok(tpl.includes('product-reidentify-end'))
+  assert.ok(!tpl.includes('startBackfill'))
 })

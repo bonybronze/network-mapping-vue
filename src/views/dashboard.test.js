@@ -11,12 +11,14 @@ const source = compiled.scriptSetupAst.filter(n => n.type === 'ImportDeclaration
 function page(admin = true, get) {
   const requestOptions = []
   const observations = [], requests = [], disposers = [], isAdmin = ref(admin)
-  const state = vm.runInNewContext(`${source}\n;({systemData, dashboardData, isFirstLoad, fetchSystemData, taskPage, taskList, changeTaskPage})`, {
-    computed, ref, watch, inject: () => isAdmin, defineAsyncComponent: () => ({}),
+  const state = vm.runInNewContext(`${source}\n;({systemData, dashboardData, isFirstLoad, fetchSystemData, taskPage, taskPageSize, displayTaskPageSize, taskCardRef, taskTableWrapRef, taskList, changeTaskPage, computeAdaptiveTaskPageSize, syncTaskPageSize})`, {
+    computed, ref, watch, nextTick: fn => fn(), inject: () => isAdmin, defineAsyncComponent: () => ({}),
     useChartTheme: value => value, timeSettings: {}, tr: value => value, crypto: globalThis.crypto,
     useResourceEvents: (url, refresh, options) => observations.push({ url, refresh, options }),
     http: { get: async (url, options) => { requests.push(url); requestOptions.push(options); if (get) return get(url, options); return { data: { total_c: 0, status_item: [], system_info: {} } } } },
     onBeforeUnmount: fn => disposers.push(fn), onMounted: () => {},
+    getComputedStyle: el => el?.__style || {},
+    setTimeout, clearTimeout,
   })
   return { ...state, isAdmin, observations, requests, requestOptions, dispose: () => disposers.forEach(fn => fn()) }
 }
@@ -77,5 +79,34 @@ test('dashboard task pages retain selection on events and omit empty tooltips', 
   shrink = true
   await p.observations[1].refresh()
   assert.equal(p.taskPage.value, 1)
+  p.dispose()
+})
+
+test('dashboard task page size adapts to card height and clamps bounds', async () => {
+  const p = page(true, (url, options) => ({
+    data: {
+      success: true,
+      data: {
+        current_tasks: [],
+        current_tasks_pagination: { page: options.params.tasks_page, page_size: options.params.tasks_page_size, total_pages: 3 },
+      },
+    },
+  }))
+  assert.equal(p.computeAdaptiveTaskPageSize(0, 40, 44), 5)
+  assert.equal(p.computeAdaptiveTaskPageSize(50, 40, 44), 1)
+  assert.equal(p.computeAdaptiveTaskPageSize(520, 40, 48), 10)
+  assert.equal(p.computeAdaptiveTaskPageSize(5000, 40, 44), 50)
+
+  p.taskCardRef.value = { __style: { position: 'absolute' } }
+  p.taskTableWrapRef.value = {
+    clientHeight: 520,
+    __style: {},
+    querySelector: selector => selector === 'thead' ? { offsetHeight: 40 } : { offsetHeight: 48 },
+  }
+  p.syncTaskPageSize({ immediate: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(p.taskPageSize.value, 10)
+  assert.equal(p.requestOptions.at(-1).params.tasks_page_size, 10)
+  assert.equal(p.displayTaskPageSize.value, 10)
   p.dispose()
 })

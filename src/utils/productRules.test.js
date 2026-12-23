@@ -52,8 +52,9 @@ test('invalid entries in every rule group and single-rule imports preserve the l
 })
 
 test('publication scopes and task labels distinguish new-only from persisted replay', async () => {
-  const { publicationModes, backfillLabel } = await import('./productRules.js')
-  assert.deepEqual(publicationModes.map(mode => mode.value), ['new_only', 'existing', 'all'])
+  const { publicationModes, reidentifyModes, backfillLabel } = await import('./productRules.js')
+  assert.deepEqual(publicationModes.map(mode => mode.value), ['new_only', 'existing'])
+  assert.deepEqual(reidentifyModes.map(mode => mode.value), ['existing', 'all'])
   assert.equal(backfillLabel(null), '未安排存量更新')
   assert.equal(backfillLabel({ status: 'paused' }), '已暂停')
   assert.equal(backfillLabel({ status: 'superseded' }), '已由新版本替代')

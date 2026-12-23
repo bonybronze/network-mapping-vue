@@ -208,7 +208,7 @@ onBeforeUnmount(() => { disposed = true; loadVersion++; previewVersion++; editor
             <fieldset v-if="binding.mode === 'custom'" class="fieldset min-w-0 basis-56 flex-1">
               <span :id="`${fieldId}-policy-label`" class="fieldset-legend">{{ tr('绑定策略') }}</span>
               <details ref="policyDropdown" class="dropdown w-full" @keydown.esc="policyDropdown.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (policyDropdown.open = false)">
-                <summary class="select select-bordered w-full min-w-0" :aria-labelledby="`${fieldId}-policy-label`" :aria-disabled="saving" @click="saving && $event.preventDefault()"><span class="block min-w-0 truncate" :title="selectedPolicy?.name">{{ selectedPolicy ? `${selectedPolicy.name} · v${selectedPolicy.revision}` : tr('请选择生成策略') }}</span></summary>
+                <summary class="select w-full min-w-0" :aria-labelledby="`${fieldId}-policy-label`" :aria-disabled="saving" @click="saving && $event.preventDefault()"><span class="block min-w-0 truncate" :title="selectedPolicy?.name">{{ selectedPolicy ? `${selectedPolicy.name} · v${selectedPolicy.revision}` : tr('请选择生成策略') }}</span></summary>
                 <ul class="dropdown-content menu z-30 mt-2 max-h-64 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
                   <li><button type="button" :disabled="saving" @click="choosePolicy(null)">{{ tr('请选择生成策略') }}</button></li>
                   <li v-for="policy in policies" :key="policy.id"><button type="button" class="break-all" :class="{ 'menu-active': policy.id === binding.policy_id }" :disabled="saving" @click="choosePolicy(policy.id)">{{ policy.name }} · v{{ policy.revision }}</button></li>
