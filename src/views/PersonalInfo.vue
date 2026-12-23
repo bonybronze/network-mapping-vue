@@ -2,7 +2,8 @@
 import { tr } from '../i18n/index.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { Check, CircleX, Copy, RotateCw, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import AccessVerification from '@/components/AccessVerification.vue'
 import { withAccountVerification } from '@/utils/accountVerification.js'
@@ -26,6 +27,7 @@ const userInfo = ref({
 })
 
 const savedUserInfo = ref({ ...userInfo.value })
+const editing = ref(false)
 const loadingUserInfo = ref(false)
 const savingUserInfo = ref(false)
 const loginRecords = ref([])
@@ -33,8 +35,10 @@ const loginRecordsLoading = ref(false)
 const loginRecordsFailed = ref(false)
 const loginOutcome = ref('')
 const loginPagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 1 })
+const copiedKey = ref('')
+let copyTimer = null
 
-const showSave = computed(() => (
+const showSave = computed(() => editing.value && (
   userInfo.value.username !== savedUserInfo.value.username
   || userInfo.value.email !== savedUserInfo.value.email
 ))
@@ -72,6 +76,49 @@ function normalizeUserInfo(rawUserInfo) {
     lastLoginIp: rawUserInfo?.last_login_ip || '--',
     loginRestricted: Boolean(rawUserInfo?.limit_login)
   }
+}
+
+function toggleEdit() {
+  if (loadingUserInfo.value || savingUserInfo.value) return
+  if (editing.value) {
+    userInfo.value = { ...savedUserInfo.value }
+    editing.value = false
+    return
+  }
+  editing.value = true
+}
+
+async function copyValue(value, key) {
+  if (!value || value === '--') return
+  let copied = false
+  try {
+    await navigator.clipboard.writeText(value)
+    copied = true
+  } catch {
+    const textarea = window.document.createElement('textarea')
+    textarea.value = value
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    window.document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      copied = window.document.execCommand('copy')
+    } catch {
+      copied = false
+    } finally {
+      textarea.remove()
+    }
+  }
+  if (!copied) {
+    pushAlert('error', tr('浏览器不允许复制，请手动选择文本。'))
+    return
+  }
+  copiedKey.value = key
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    if (copiedKey.value === key) copiedKey.value = ''
+  }, 1600)
 }
 
 function loginMethodLabel(value) {
@@ -123,12 +170,24 @@ async function fetchUserInfo() {
     const normalizedUserInfo = normalizeUserInfo(rawUserInfo)
     userInfo.value = normalizedUserInfo
     savedUserInfo.value = { ...normalizedUserInfo }
+    editing.value = false
   } catch (error) {
     console.error('fetch user info failed', error)
     pushAlert('error', tr("个人信息加载失败"), tr("请稍后刷新页面重试。"), 7000)
   } finally {
     loadingUserInfo.value = false
   }
+}
+
+async function reloadAll() {
+  if (savingUserInfo.value) return
+  if (showSave.value && !await confirmDialog.value.ask({
+    message: tr('重新加载会放弃未保存的修改，是否继续？'),
+    confirmText: tr('放弃修改'),
+    danger: true,
+  })) return
+  fetchUserInfo()
+  fetchLoginRecords(loginPagination.value.page)
 }
 
 async function saveUserInfo() {
@@ -145,6 +204,7 @@ async function saveUserInfo() {
     if (response.status === 200) {
       userInfo.value = { ...userInfo.value, ...payload }
       savedUserInfo.value = { ...userInfo.value }
+      editing.value = false
       localStorage.setItem('username', payload.username)
       pushAlert('success', tr("个人信息已保存"), tr("账号资料已更新。"), 5000)
       return true
@@ -168,6 +228,10 @@ onMounted(() => {
   fetchUserInfo()
   fetchLoginRecords()
 })
+
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer)
+})
 </script>
 
 <template>
@@ -186,85 +250,114 @@ onMounted(() => {
     />
   </div>
 
-  <div class="page-shell">
-    <div class="mb-4">
-      <h1 class="page-title">{{ tr("个人信息") }}</h1>
-      <p class="mt-1 text-xs opacity-60">{{ tr("查看当前用户资料、登录状态和基础账号信息。") }}</p>
+  <div class="page-shell space-y-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="page-title">{{ tr("个人信息") }}</h1>
+        <p class="mt-1 text-sm opacity-65">{{ tr("查看当前用户资料、登录状态和基础账号信息。") }}</p>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="loadingUserInfo || savingUserInfo" @click="reloadAll">
+        <RotateCw :size="15" aria-hidden="true" />
+        {{ tr('重新加载') }}
+      </button>
     </div>
 
-    <div class="card bg-base-100 card-border border-base-300 p-4">
-      <div class="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h3 class="font-semibold">{{ tr("账号资料") }}</h3>
-          <p class="mt-1 text-xs opacity-60">{{ tr("用户名和邮箱可编辑，其余信息由系统记录。") }}</p>
+    <form class="card gap-4 border border-base-300 bg-base-100 p-5" @submit.prevent="saveUserInfo">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-semibold">{{ tr("账号资料") }}</h2>
+          <span class="badge badge-ghost badge-sm font-medium">{{ userInfo.userType }}</span>
         </div>
-        <button class="btn btn-neutral btn-sm rounded-lg" :class="showSave ? 'visible' : 'invisible'" :disabled="!showSave || savingUserInfo" @click="saveUserInfo">
-          {{ savingUserInfo ? tr("保存中...") : tr("保存") }}
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="loadingUserInfo || savingUserInfo" @click="toggleEdit">
+          <CircleX v-if="editing" :size="15" aria-hidden="true" />
+          <SquarePen v-else :size="15" aria-hidden="true" />
+          {{ tr(editing ? '取消编辑' : '编辑配置') }}
         </button>
       </div>
 
       <div v-if="loadingUserInfo" class="space-y-4">
-        <div class="skeleton h-8 w-32"></div>
-        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div class="skeleton h-12 w-full rounded-box"></div>
-          <div class="skeleton h-12 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
-          <div class="skeleton h-14 w-full rounded-box"></div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
+          <div class="skeleton h-14 w-full rounded-field"></div>
         </div>
       </div>
 
-      <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <fieldset class="fieldset min-w-0 w-full">
+      <fieldset v-else class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="savingUserInfo">
+        <fieldset class="fieldset min-w-0">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("用户名") }}</label></legend>
-          <input :id="`${formFieldId}-1`" v-model="userInfo.username" type="text" class="input input-bordered w-full" />
+          <input v-if="editing" :id="`${formFieldId}-1`" v-model="userInfo.username" type="text" class="input input-bordered w-full" />
+          <div v-else :id="`${formFieldId}-1`" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 px-3 text-sm" :class="userInfo.username ? 'py-1.5 pr-1.5' : 'py-2'">
+            <span class="min-w-0 flex-1 break-all" :class="userInfo.username ? 'select-all' : ''">{{ userInfo.username || '—' }}</span>
+            <button v-if="userInfo.username" type="button" class="btn btn-ghost btn-xs btn-square shrink-0" :aria-label="tr(copiedKey === 'username' ? '已复制' : '复制')" :title="tr(copiedKey === 'username' ? '已复制' : '复制')" @click="copyValue(userInfo.username, 'username')">
+              <Check v-if="copiedKey === 'username'" :size="14" class="text-success" aria-hidden="true" />
+              <Copy v-else :size="14" aria-hidden="true" />
+            </button>
+          </div>
         </fieldset>
 
-        <fieldset class="fieldset min-w-0 w-full">
+        <fieldset class="fieldset min-w-0">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("邮箱") }}</label></legend>
-          <input :id="`${formFieldId}-2`" v-model="userInfo.email" type="email" class="input input-bordered w-full" :readonly="userInfo.ssoOnly" />
-          <p v-if="userInfo.ssoOnly" class="label">{{ tr('企业账户邮箱由身份提供方管理') }}</p>
+          <input v-if="editing && !userInfo.ssoOnly" :id="`${formFieldId}-2`" v-model="userInfo.email" type="email" class="input input-bordered w-full" />
+          <div v-else :id="`${formFieldId}-2`" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 px-3 text-sm" :class="userInfo.email ? 'py-1.5 pr-1.5' : 'py-2'">
+            <span class="min-w-0 flex-1 break-all font-mono" :class="userInfo.email ? 'select-all' : ''">{{ userInfo.email || '—' }}</span>
+            <button v-if="userInfo.email" type="button" class="btn btn-ghost btn-xs btn-square shrink-0" :aria-label="tr(copiedKey === 'email' ? '已复制' : '复制')" :title="tr(copiedKey === 'email' ? '已复制' : '复制')" @click="copyValue(userInfo.email, 'email')">
+              <Check v-if="copiedKey === 'email'" :size="14" class="text-success" aria-hidden="true" />
+              <Copy v-else :size="14" aria-hidden="true" />
+            </button>
+          </div>
+          <p v-if="userInfo.ssoOnly" class="label text-xs opacity-60">{{ tr('企业账户邮箱由身份提供方管理') }}</p>
         </fieldset>
 
-        <div class="rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("用户类型") }}</div>
-          <div class="mt-1 text-sm font-medium">{{ userInfo.userType }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("用户类型") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ userInfo.userType }}</div>
+        </fieldset>
 
-        <div class="rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("是否限制登录") }}</div>
-          <div class="mt-1 text-sm font-medium">{{ userInfo.loginRestricted ? tr("是") : tr("否") }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("是否限制登录") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ userInfo.loginRestricted ? tr("是") : tr("否") }}</div>
+        </fieldset>
 
-        <div class="rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("创建时间") }}</div>
-          <div class="mt-1 text-sm font-medium">{{ formatTime(userInfo.createdAt) }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("创建时间") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm tabular-nums">{{ formatTime(userInfo.createdAt) }}</div>
+        </fieldset>
 
-        <div class="rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("更新时间") }}</div>
-          <div class="mt-1 text-sm font-medium">{{ userInfo.updatedAt }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("更新时间") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm tabular-nums">{{ userInfo.updatedAt }}</div>
+        </fieldset>
 
-        <div class="rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("最后一次登录时间") }}</div>
-          <div class="mt-1 text-sm font-medium">{{ formatTime(userInfo.lastLoginAt) }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("最后一次登录时间") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm tabular-nums">{{ formatTime(userInfo.lastLoginAt) }}</div>
+        </fieldset>
 
-        <div class="min-w-0 rounded-lg bg-base-200/60 p-3">
-          <div class="text-xs opacity-60">{{ tr("最后一次登录 IP") }}</div>
-          <div class="mt-1 break-all text-sm font-medium">{{ userInfo.lastLoginIp }}</div>
-        </div>
+        <fieldset class="fieldset min-w-0">
+          <legend class="fieldset-legend">{{ tr("最后一次登录 IP") }}</legend>
+          <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ userInfo.lastLoginIp }}</div>
+        </fieldset>
+      </fieldset>
+
+      <div v-if="editing" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
+        <p class="text-xs opacity-60">{{ showSave ? tr('有未保存的修改') : tr('所有修改已保存') }}</p>
+        <button type="submit" class="btn btn-neutral btn-sm" :disabled="!showSave || savingUserInfo">
+          <span v-if="savingUserInfo" class="loading loading-spinner loading-sm" />
+          {{ savingUserInfo ? tr("保存中...") : tr("保存配置") }}
+        </button>
       </div>
-    </div>
+    </form>
 
-    <div class="card bg-base-100 card-border border-base-300 mt-5 p-4">
-      <div class="mb-4 flex items-start justify-between gap-4">
+    <div class="card gap-4 border border-base-300 bg-base-100 p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 border-b border-base-300 pb-4">
         <div>
-          <h3 class="font-semibold">{{ tr("登录记录") }}</h3>
+          <h2 class="text-lg font-semibold">{{ tr("登录记录") }}</h2>
           <p class="mt-1 text-xs opacity-60">{{ tr("查看账号近期的成功登录和失败尝试。") }}</p>
         </div>
         <select v-model="loginOutcome" class="select select-bordered select-sm" :disabled="loginRecordsLoading" @change="fetchLoginRecords(1)">
@@ -277,8 +370,8 @@ onMounted(() => {
       <div v-if="loginRecordsLoading" class="grid min-h-36 place-items-center">
         <span class="loading loading-spinner loading-md"></span>
       </div>
-      <div v-else-if="loginRecordsFailed" class="grid min-h-36 place-items-center rounded-lg bg-base-200/60 text-sm opacity-60"> {{ tr("登录记录加载失败") }} </div>
-      <div v-else-if="loginRecords.length === 0" class="grid min-h-36 place-items-center rounded-lg bg-base-200/60 text-sm opacity-60"> {{ tr("暂无登录记录") }} </div>
+      <div v-else-if="loginRecordsFailed" class="grid min-h-36 place-items-center rounded-field bg-base-200 text-sm opacity-60"> {{ tr("登录记录加载失败") }} </div>
+      <div v-else-if="loginRecords.length === 0" class="grid min-h-36 place-items-center rounded-field bg-base-200 text-sm opacity-60"> {{ tr("暂无登录记录") }} </div>
       <div v-else class="overflow-x-auto">
         <table class="table">
           <thead>
@@ -303,7 +396,7 @@ onMounted(() => {
           </tbody>
         </table>
       </div>
-      <div v-if="loginRecords.length" class="mt-4 flex items-center justify-between border-t border-base-300 pt-4 text-xs">
+      <div v-if="loginRecords.length" class="flex items-center justify-between border-t border-base-300 pt-4 text-xs">
         <span class="opacity-60">{{ tr("共") }} {{ loginPagination.total }} {{ tr("条，第") }} {{ loginPagination.page }} / {{ loginPagination.totalPages }} {{ tr("页") }}</span>
         <div class="join">
           <button class="btn btn-sm join-item" :disabled="loginPagination.page <= 1 || loginRecordsLoading" @click="fetchLoginRecords(loginPagination.page - 1)">{{ tr("上一页") }}</button>

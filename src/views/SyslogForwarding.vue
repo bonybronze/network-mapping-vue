@@ -3,6 +3,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { CircleX, RotateCw, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -10,6 +11,7 @@ import ChartCsvExport from '@/components/ChartCsvExport.vue'
 import NetworkProxySettings from '@/components/NetworkProxySettings.vue'
 import SystemDateTimeInput from '@/components/SystemDateTimeInput.vue'
 import { useChartTheme } from '@/composables/useChartTheme'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { renderChartTooltip } from '@/utils/chartTooltip'
 import { formatDateTime as formatSystemDateTime, formatTime as formatSystemClock, localToIso } from '../i18n/time.js'
 import http from '@/utils/http'
@@ -26,6 +28,7 @@ const saving = ref(false)
 const revision = ref(0)
 const changeReason = ref('')
 const savedSnapshot = ref('')
+const editing = ref(false)
 
 function defaultSettings() {
   return {
@@ -50,7 +53,22 @@ function defaultSettings() {
 }
 
 const settings = ref(defaultSettings())
-const dirty = computed(() => revision.value > 0 && JSON.stringify(settings.value) !== savedSnapshot.value)
+const dirty = computed(() => editing.value && revision.value > 0 && JSON.stringify(settings.value) !== savedSnapshot.value)
+
+function levelLabel(value) {
+  return levelOptions.find((item) => item.value === value)?.label || value
+}
+
+function toggleEdit() {
+  if (loading.value || saving.value) return
+  if (editing.value) {
+    if (savedSnapshot.value) settings.value = JSON.parse(savedSnapshot.value)
+    changeReason.value = ''
+    editing.value = false
+    return
+  }
+  editing.value = true
+}
 
 const facilityOptions = [
   'kern', 'user', 'mail', 'daemon', 'auth', 'syslog', 'lpr', 'news', 'uucp', 'cron', 'authpriv', 'ftp',
@@ -86,6 +104,7 @@ function applyDocument(document, nextRevision) {
   revision.value = nextRevision
   savedSnapshot.value = JSON.stringify(settings.value)
   changeReason.value = ''
+  editing.value = false
 }
 
 async function load() {
@@ -499,6 +518,7 @@ onMounted(() => {
   loadStats()
   loadJobs()
 })
+useUnsavedChanges(dirty, save, confirmDialog)
 onBeforeUnmount(() => { disposed = true; statusVersion++; jobsVersion++ })
 useResourceEvents('/api/syslog/status/events', () => loadStatus({ silent: true }), { busy: () => statusLoading.value })
 useResourceEvents('/api/syslog/backfill/events', loadJobs)
@@ -527,7 +547,10 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
       </div>
       <div class="flex items-center gap-2">
         <span class="badge badge-ghost badge-sm shrink-0">{{ tr("已保存版本 #") }}{{ revision || '—' }}</span>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="loading" @click="load">{{ tr("重新加载") }}</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="loading" @click="load">
+          <RotateCw :size="15" aria-hidden="true" />
+          {{ tr("重新加载") }}
+        </button>
       </div>
     </div>
 
@@ -542,36 +565,54 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
     <template v-else-if="revision">
       <!-- Syslog 设置 + 网络代理 + 服务器列表 + 通知策略（同一卡片，分割线分隔） -->
       <section class="card border border-base-300 bg-base-100 p-5 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="font-semibold">{{ tr("Syslog 设置") }}</h2>
-          <label class="label cursor-pointer gap-2">
-            <span class="label-text">{{ tr("启用转发") }}</span>
-            <input v-model="settings.enabled" type="checkbox" class="toggle toggle-neutral" />
-          </label>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-semibold">{{ tr("Syslog 设置") }}</h2>
+            <span class="badge badge-sm" :class="settings.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.enabled ? '已启用' : '未启用') }}</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="toggleEdit">
+            <CircleX v-if="editing" :size="15" aria-hidden="true" />
+            <SquarePen v-else :size="15" aria-hidden="true" />
+            {{ tr(editing ? '取消编辑' : '编辑配置') }}
+          </button>
         </div>
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <fieldset class="fieldset w-full">
+            <legend class="fieldset-legend">{{ tr("启用转发") }}</legend>
+            <label v-if="editing" class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+              <input v-model="settings.enabled" type="checkbox" class="toggle toggle-neutral" />
+              <span>{{ tr(settings.enabled ? '已启用' : '未启用') }}</span>
+            </label>
+            <div v-else class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ tr(settings.enabled ? '已启用' : '未启用') }}</div>
+          </fieldset>
           <fieldset class="fieldset w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-facility`">{{ tr("Facility") }}</label></legend>
-            <select :id="`${formFieldId}-facility`" v-model="settings.facility" class="select select-bordered w-full">
+            <select v-if="editing" :id="`${formFieldId}-facility`" v-model="settings.facility" class="select select-bordered w-full">
               <option v-for="item in facilityOptions" :key="item" :value="item">{{ item }}</option>
             </select>
+            <div v-else :id="`${formFieldId}-facility`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm">{{ settings.facility }}</div>
           </fieldset>
           <fieldset class="fieldset w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-app-name`">{{ tr("应用名") }}</label></legend>
-            <input :id="`${formFieldId}-app-name`" v-model="settings.appName" type="text" maxlength="48" class="input input-bordered w-full" />
+            <input v-if="editing" :id="`${formFieldId}-app-name`" v-model="settings.appName" type="text" maxlength="48" class="input input-bordered w-full" />
+            <div v-else :id="`${formFieldId}-app-name`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ settings.appName || '—' }}</div>
           </fieldset>
           <fieldset class="fieldset w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-min-level`">{{ tr("系统日志最低级别") }}</label></legend>
-            <select :id="`${formFieldId}-min-level`" v-model="settings.minLevel" class="select select-bordered w-full">
+            <select v-if="editing" :id="`${formFieldId}-min-level`" v-model="settings.minLevel" class="select select-bordered w-full">
               <option v-for="item in levelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
             </select>
+            <div v-else :id="`${formFieldId}-min-level`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ levelLabel(settings.minLevel) }}</div>
           </fieldset>
           <fieldset class="fieldset w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-queue-capacity`">{{ tr("队列容量") }}</label></legend>
-            <input :id="`${formFieldId}-queue-capacity`" v-model.number="settings.queueCapacity" type="number" min="1024" max="100000" class="input input-bordered w-full" />
+            <input v-if="editing" :id="`${formFieldId}-queue-capacity`" v-model.number="settings.queueCapacity" type="number" min="1024" max="100000" class="input input-bordered w-full" />
+            <div v-else :id="`${formFieldId}-queue-capacity`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.queueCapacity }}</div>
           </fieldset>
         </div>
-        <div class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+
+        <div v-if="editing" class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
           <label class="label cursor-pointer gap-2">
             <input v-model="settings.forwardAuditEvents" type="checkbox" class="toggle toggle-sm" />
             <span class="label-text">{{ tr("转发审计事件") }}</span>
@@ -588,6 +629,12 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
             <span class="label-text">{{ tr("指标保留天数") }}</span>
             <input v-model.number="settings.metricsRetentionDays" type="number" min="1" max="365" class="input input-bordered input-sm w-24" />
           </label>
+        </div>
+        <div v-else class="mt-4 flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
+          <span class="badge badge-sm" :class="settings.forwardAuditEvents ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发审计事件") }}: {{ tr(settings.forwardAuditEvents ? '已启用' : '未启用') }}</span>
+          <span class="badge badge-sm" :class="settings.forwardAccessLogs ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发 IP 访问日志") }}: {{ tr(settings.forwardAccessLogs ? '已启用' : '未启用') }}</span>
+          <span class="badge badge-sm" :class="settings.forwardScannerDiagnostics ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发扫描器诊断事件") }}: {{ tr(settings.forwardScannerDiagnostics ? '已启用' : '未启用') }}</span>
+          <span class="badge badge-ghost badge-sm font-mono tabular-nums">{{ tr("指标保留天数") }}: {{ settings.metricsRetentionDays }}</span>
         </div>
         <p class="mt-3 text-xs text-base-content/60">{{ tr("队列满时新消息被丢弃并计数，不会阻塞业务请求；转发失败不影响本地日志与审计。") }}</p>
 
@@ -614,7 +661,7 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
           </div>
           <div class="flex items-center gap-2">
             <span v-if="statusLoading" class="loading loading-spinner loading-sm" />
-            <button type="button" class="btn btn-neutral btn-sm" @click="openAddTarget">{{ tr("添加服务器") }}</button>
+            <button v-if="editing" type="button" class="btn btn-neutral btn-sm" @click="openAddTarget">{{ tr("添加服务器") }}</button>
           </div>
         </div>
         <EmptyState v-if="!settings.targets.length" class="mt-4" :title="tr(&quot;尚未配置服务器&quot;)" :message="tr(&quot;点击“添加服务器”配置第一台远程 syslog 服务器。&quot;)" />
@@ -658,8 +705,8 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
                     <span v-if="testingId === target.id" class="loading loading-spinner loading-xs" />
                     {{ tr("测试") }}
                   </button>
-                  <button type="button" class="btn btn-ghost btn-xs" @click="openEditTarget(index)">{{ tr("编辑") }}</button>
-                  <button type="button" class="btn btn-ghost btn-xs text-error" @click="removeTarget(index)">{{ tr("删除") }}</button>
+                  <button v-if="editing" type="button" class="btn btn-ghost btn-xs" @click="openEditTarget(index)">{{ tr("编辑") }}</button>
+                  <button v-if="editing" type="button" class="btn btn-ghost btn-xs text-error" @click="removeTarget(index)">{{ tr("删除") }}</button>
                 </td>
               </tr>
             </tbody>
@@ -677,18 +724,21 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
         <div class="mt-4 grid gap-4 sm:grid-cols-3">
           <fieldset class="fieldset">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-window`">{{ tr("统计窗口（分钟）") }}</label></legend>
-            <input :id="`${formFieldId}-alert-window`" v-model.number="settings.alerts.windowMinutes" type="number" min="1" max="60" class="input input-bordered w-full" />
+            <input v-if="editing" :id="`${formFieldId}-alert-window`" v-model.number="settings.alerts.windowMinutes" type="number" min="1" max="60" class="input input-bordered w-full" />
+            <div v-else :id="`${formFieldId}-alert-window`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.windowMinutes }}</div>
           </fieldset>
           <fieldset class="fieldset">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-cooldown`">{{ tr("告警冷却（秒）") }}</label></legend>
-            <input :id="`${formFieldId}-alert-cooldown`" v-model.number="settings.alerts.cooldownSeconds" type="number" min="60" max="604800" class="input input-bordered w-full" />
+            <input v-if="editing" :id="`${formFieldId}-alert-cooldown`" v-model.number="settings.alerts.cooldownSeconds" type="number" min="60" max="604800" class="input input-bordered w-full" />
+            <div v-else :id="`${formFieldId}-alert-cooldown`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.cooldownSeconds }}</div>
           </fieldset>
           <fieldset class="fieldset">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-min-samples`">{{ tr("失败率最小样本数") }}</label></legend>
-            <input :id="`${formFieldId}-alert-min-samples`" v-model.number="settings.alerts.failureRate.minSamples" type="number" min="1" max="100000" class="input input-bordered w-full" />
+            <input v-if="editing" :id="`${formFieldId}-alert-min-samples`" v-model.number="settings.alerts.failureRate.minSamples" type="number" min="1" max="100000" class="input input-bordered w-full" />
+            <div v-else :id="`${formFieldId}-alert-min-samples`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.failureRate.minSamples }}</div>
           </fieldset>
         </div>
-        <div class="mt-4 space-y-3">
+        <div v-if="editing" class="mt-4 space-y-3">
           <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
             <label class="label cursor-pointer gap-2">
               <input v-model="settings.alerts.failureRate.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
@@ -732,25 +782,50 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
             </label>
           </div>
         </div>
-
-        <div class="divider"></div>
-
-        <!-- 保存 -->
-        <div class="flex flex-wrap items-start gap-3">
-          <fieldset class="fieldset grow">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-change-reason`">{{ tr("变更原因（可选）") }}</label></legend>
-            <input :id="`${formFieldId}-change-reason`" v-model="changeReason" type="text" maxlength="500" class="input input-bordered w-full" :placeholder="tr(&quot;例如：接入主 SIEM 平台&quot;)" />
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend invisible" aria-hidden="true">{{ tr("变更原因（可选）") }}</legend>
-            <button type="button" class="btn btn-neutral" :disabled="saving || !dirty" @click="save">
-              <span v-if="saving" class="loading loading-spinner loading-sm" />
-              {{ tr("保存配置") }}
-            </button>
-          </fieldset>
+        <div v-else class="mt-4 grid gap-3 sm:grid-cols-3">
+          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium">{{ tr("整体失败率") }}</span>
+              <span class="badge badge-sm" :class="settings.alerts.failureRate.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.failureRate.enabled ? '已启用' : '未启用') }}</span>
+            </div>
+            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 %") }}: {{ settings.alerts.failureRate.warningPercent }} · {{ tr("严重 %") }}: {{ settings.alerts.failureRate.criticalPercent }}</div>
+          </div>
+          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium">{{ tr("发送耗时 P95") }}</span>
+              <span class="badge badge-sm" :class="settings.alerts.latencyP95.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP95.enabled ? '已启用' : '未启用') }}</span>
+            </div>
+            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP95.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP95.criticalMs }}</div>
+          </div>
+          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium">{{ tr("发送耗时 P99") }}</span>
+              <span class="badge badge-sm" :class="settings.alerts.latencyP99.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP99.enabled ? '已启用' : '未启用') }}</span>
+            </div>
+            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP99.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP99.criticalMs }}</div>
+          </div>
         </div>
-        <p class="mt-2 text-xs text-base-content/60">{{ tr("保存将应用本页全部修改：Syslog 设置、服务器列表与通知策略；网络代理在其面板内单独保存。") }}</p>
-        <p v-if="dirty" class="mt-1 text-xs text-warning">{{ tr("有未保存的修改。") }}</p>
+
+        <template v-if="editing">
+          <div class="divider"></div>
+
+          <!-- 保存 -->
+          <div class="flex flex-wrap items-start gap-3">
+            <fieldset class="fieldset grow">
+              <legend class="fieldset-legend"><label :for="`${formFieldId}-change-reason`">{{ tr("变更原因（可选）") }}</label></legend>
+              <input :id="`${formFieldId}-change-reason`" v-model="changeReason" type="text" maxlength="500" class="input input-bordered w-full" :placeholder="tr(&quot;例如：接入主 SIEM 平台&quot;)" />
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend invisible" aria-hidden="true">{{ tr("变更原因（可选）") }}</legend>
+              <button type="button" class="btn btn-neutral btn-sm mt-1" :disabled="saving || !dirty" @click="save">
+                <span v-if="saving" class="loading loading-spinner loading-sm" />
+                {{ tr("保存配置") }}
+              </button>
+            </fieldset>
+          </div>
+          <p class="mt-2 text-xs text-base-content/60">{{ tr("保存将应用本页全部修改：Syslog 设置、服务器列表与通知策略；网络代理在其面板内单独保存。") }}</p>
+          <p v-if="dirty" class="mt-1 text-xs text-warning">{{ tr("有未保存的修改。") }}</p>
+        </template>
       </section>
 
       <!-- 统计 -->
