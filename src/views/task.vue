@@ -62,10 +62,19 @@ function normalizeTask(item) {
   const targets = Array.isArray(item.task_target) ? item.task_target.join(', ') : '-'
   const createTimeMs = Number(item.task_create_time)
   const isDnsTask = item.task_kind === 'dns'
+  const scannerId = typeof item.scanner_id === 'string' ? item.scanner_id.trim() : ''
+  const scannerName = typeof item.scanner_name === 'string' ? item.scanner_name.trim() : ''
+  const scannerDisplay = scannerName || scannerId || '-'
+  const scannerTooltip = scannerName && scannerId
+    ? `${scannerName} (${scannerId})`
+    : scannerName || scannerId || ''
   return {
     taskId: item.task_id || '-',
     source: item.task_source,
-    scannerId: item.scanner_id || '-',
+    scannerId: scannerId || '-',
+    scannerName,
+    scannerDisplay,
+    scannerTooltip,
     target: targets,
     taskKind: isDnsTask ? 'dns' : 'ip',
     addressFamily: isDnsTask ? tr('域名') : item.address_family === 'ipv6' ? 'IPv6' : 'IPv4',
@@ -410,7 +419,11 @@ onMounted(async () => {
                       </router-link></AutoTooltip>
                       <span v-if="taskItem.source === 'search'" class="badge badge-info badge-soft badge-xs mt-1">{{ tr("搜索生成") }}</span>
                     </td>
-                    <td class="max-w-32 truncate font-mono text-xs"><AutoTooltip :content="taskItem.scannerId"><span tabindex="0">{{ taskItem.scannerId }}</span></AutoTooltip></td>
+                    <td class="max-w-36 truncate" :class="{ 'font-mono text-xs': !taskItem.scannerName && taskItem.scannerId !== '-' }">
+                      <AutoTooltip :content="taskItem.scannerTooltip" :disabled="!taskItem.scannerTooltip">
+                        <span class="block truncate" :tabindex="taskItem.scannerTooltip ? 0 : undefined">{{ taskItem.scannerDisplay }}</span>
+                      </AutoTooltip>
+                    </td>
                     <td class="max-w-60 truncate">
                       <span class="mr-1 badge badge-outline badge-xs">{{ taskItem.taskKind === 'dns' ? tr('域名') : 'IP' }}</span><AutoTooltip :content="taskItem.target"><span tabindex="0">{{ taskItem.target }}</span></AutoTooltip>
                     </td>

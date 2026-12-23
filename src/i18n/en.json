@@ -81,6 +81,8 @@
   "实例不限连接数时，请关注数据库负载、内存和文件描述符余量。": "With no instance limit, monitor database load, memory and available file descriptors.",
   "尚未添加输入内容，请按回车添加或清空搜索。": "Input has not been added. Press Enter to add it or clear the search.",
   "搜索用户或用户组": "Search users or user groups",
+  "搜索 ASN、AS 名称或 ASN 组": "Search ASNs, AS names, or ASN groups",
+  "ASN 搜索结果": "ASN search results",
   "回车添加内容或搜索{0}": "Press Enter to add values or search {0}",
   "最多允许 {0} 项": "Up to {0} entries allowed",
   "组内没有可用收件人": "No eligible recipients in this group",
