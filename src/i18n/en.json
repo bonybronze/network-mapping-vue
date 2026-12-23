@@ -6689,5 +6689,11 @@
   "填写极验 Geetest Captcha Key": "Enter Geetest Captcha Key",
   "开启 Google reCAPTCHA 前须填写 Site Key、Secret 和允许域名。": "Provide Site Key, Secret and allowed domains before enabling Google reCAPTCHA.",
   "开启极验 Geetest 前须填写 Captcha ID 和 Captcha Key。": "Provide Captcha ID and Captcha Key before enabling Geetest.",
-  "每行一个，最多 32 个；包含所填域名及其各级子域名。不含协议、路径、端口或通配符。需与验证服务控制台域名设置一致。": "One per line, up to 32; includes listed domains and subdomains. No scheme, path, port, or wildcard. Must match your provider console."
+  "每行一个，最多 32 个；包含所填域名及其各级子域名。不含协议、路径、端口或通配符。需与验证服务控制台域名设置一致。": "One per line, up to 32; includes listed domains and subdomains. No scheme, path, port, or wildcard. Must match your provider console.",
+  "登录设备": "Device",
+  "桌面端": "Desktop",
+  "移动端": "Mobile",
+  "平板": "Tablet",
+  "命令行": "CLI",
+  "自动化": "Bot"
 }

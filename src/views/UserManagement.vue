@@ -5,6 +5,7 @@ import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, onMounted, ref } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IpGroupInput from '@/components/IpGroupInput.vue'
 import UserAccessDialog from '@/components/UserAccessDialog.vue'
@@ -495,7 +496,7 @@ onMounted(() => loadUsers({ page: 1 }))
       <EmptyState v-else-if="loginRecords.length === 0" :title="tr(&quot;暂无登录记录&quot;)" :message="tr(&quot;该用户还没有可显示的登录事件。&quot;)" />
       <div v-else class="mt-4 overflow-x-auto">
         <table class="table table-zebra">
-          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("结果") }}</th><th>{{ tr("认证方式") }}</th><th>{{ tr("来源 IP") }}</th><th>{{ tr("说明") }}</th><th>{{ tr("客户端") }}</th></tr></thead>
+          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("结果") }}</th><th>{{ tr("认证方式") }}</th><th>{{ tr("来源 IP") }}</th><th>{{ tr("说明") }}</th><th>{{ tr("登录设备") }}</th></tr></thead>
           <tbody>
             <tr v-for="record in loginRecords" :key="record.eventId">
               <td class="whitespace-nowrap">{{ formatTime(record.occurredAt) }}</td>
@@ -503,7 +504,7 @@ onMounted(() => loadUsers({ page: 1 }))
               <td>{{ loginMethodLabel(record.authMethod) }}</td>
               <td class="font-mono text-xs">{{ record.sourceIp || '--' }}</td>
               <td>{{ loginReasonLabel(record.reasonCode) }}</td>
-              <td class="max-w-72 truncate text-xs" :title="record.userAgent || ''">{{ record.userAgent || '--' }}</td>
+              <td class="max-w-72"><DeviceInfoBadge :device="record.device" :user-agent="record.userAgent" /></td>
             </tr>
           </tbody>
         </table>
