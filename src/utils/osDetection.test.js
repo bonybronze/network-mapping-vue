@@ -30,7 +30,7 @@ test('osIconUrl maps known distributions and families, and omits unknown icons',
   assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'ubuntu' }), '/assets/client-devices/os/ubuntu.svg')
   assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'alpine' }), '/assets/client-devices/os/alpinelinux.svg')
   assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'rocky' }), '/assets/client-devices/os/rockylinux.svg')
-  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'rhel' }), '/assets/client-devices/os/rhel.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'rhel' }), '/assets/client-devices/os/redhatlinux.svg')
   assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'kali' }), '/assets/client-devices/os/kalilinux.svg')
   assert.equal(osIconUrl({ status: 'identified', family: 'bsd', distribution: 'freebsd' }), '/assets/client-devices/os/freebsd.svg')
   assert.equal(osIconUrl({ status: 'identified', family: 'windows' }), '/assets/client-devices/os/windows.svg')

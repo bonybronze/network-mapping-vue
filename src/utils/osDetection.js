@@ -18,7 +18,7 @@ const DISTRIBUTION_ICONS = {
   openbsd: 'openbsd',
   redhat: 'redhatlinux',
   redhatlinux: 'redhatlinux',
-  rhel: 'rhel',
+  rhel: 'redhatlinux',
   rocky: 'rockylinux',
   rockylinux: 'rockylinux',
   ubuntu: 'ubuntu',
