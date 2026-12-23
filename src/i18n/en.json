@@ -6671,5 +6671,13 @@
   "额外上报域名（选填）": "Additional collector origins (optional)",
   "每行一个标准 https://host[:port]，最多 8 项。仅当脚本向其他域名发送统计数据时需要填写，系统会自动放行 CSP connect-src。": "One standard https://host[:port] per line, up to 8. Only required when the script sends telemetry to a different origin; automatically added to CSP connect-src.",
   "注入脚本预览": "Injected script preview",
-  "例如：接入自建 Umami 统计": "e.g. Enable self-hosted Umami analytics"
+  "例如：接入自建 Umami 统计": "e.g. Enable self-hosted Umami analytics",
+  "当前分析服务": "Active analytics provider",
+  "配置修订": "Configuration revision",
+  "登录页统计": "Login page tracking",
+  "在登录页加载分析脚本": "Load analytics script on the login page",
+  "采集选项": "Tracking options",
+  "忽略 URL 查询参数": "Exclude URL query parameters",
+  "会话回放": "Session replay",
+  "未配置自定义属性": "No custom attributes configured"
 }
