@@ -6679,5 +6679,6 @@
   "采集选项": "Tracking options",
   "忽略 URL 查询参数": "Exclude URL query parameters",
   "会话回放": "Session replay",
-  "未配置自定义属性": "No custom attributes configured"
+  "未配置自定义属性": "No custom attributes configured",
+  "已配置（加密保存，不回显）": "Configured (encrypted, not displayed)"
 }
