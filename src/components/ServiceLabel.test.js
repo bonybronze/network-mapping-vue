@@ -13,7 +13,7 @@ test('native service labels keep protocol evidence escaped and do not infer logi
     i18n.global.locale.value = 'zh-CN'
     const { default: component } = await server.ssrLoadModule('/src/components/ServiceLabel.vue')
     const html = await renderToString(createSSRApp(component, { service: 'vnc', data: { schema_version: 2, evidence: [{module:'vnc', result:{ protocol_version:'<img src=x>' }}] } }))
-    assert.match(html, /badge badge-outline/)
+    assert.doesNotMatch(html, /badge badge-outline/)
     assert.match(html, /&lt;img src=x&gt;/)
     assert.equal(html.includes('<img'), false)
     assert.match(html, /未进行认证/)

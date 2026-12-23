@@ -81,6 +81,18 @@ function rowKey(item) {
   return `${item.ip_address}-${item.port}-${item.protocol}-${item.scan_time}`
 }
 
+function serviceJumpUrl(item) {
+  const scheme = typeof item?.service === 'string' ? item.service.trim().toLowerCase() : ''
+  if (scheme !== 'http' && scheme !== 'https') return ''
+  const ip = typeof item?.ip_address === 'string' ? item.ip_address.trim() : ''
+  if (!ip) return ''
+  const host = ip.includes(':') && !ip.startsWith('[') ? `[${ip}]` : ip
+  const port = item?.port
+  const isDefaultPort = (scheme === 'http' && Number(port) === 80) || (scheme === 'https' && Number(port) === 443)
+  const portSuffix = port != null && port !== '' && !isDefaultPort ? `:${port}` : ''
+  return `${scheme}://${host}${portSuffix}`
+}
+
 const columnHelp = {
   os: '根据扫描响应推断的操作系统线索，不能等同于已确认的系统版本。',
   tech: '根据 HTTP 响应识别的框架与组件；只反映该端点可观察到的证据。',
@@ -158,6 +170,7 @@ const columnHelp = {
                   :data="item.data"
                   :products="item.products || []"
                   :identification="item.product_identification"
+                  :jump-url="serviceJumpUrl(item)"
                   product-overflow-tooltip
                 />
               </td>
