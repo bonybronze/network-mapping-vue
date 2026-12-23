@@ -69,10 +69,10 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
         :href="jumpUrl"
         target="_blank"
         rel="noopener noreferrer"
-        class="link link-hover inline-flex items-center gap-1.5 font-mono text-xs"
+        class="link link-hover inline-flex items-center gap-1.5 font-mono text-xs leading-none"
       >
-        <span class="break-all">{{ jumpUrl }}</span>
-        <ExternalLink :size="13" class="shrink-0" aria-hidden="true" />
+        <span class="break-all leading-tight">{{ jumpUrl }}</span>
+        <ExternalLink :size="13" class="shrink-0 -translate-y-px" aria-hidden="true" />
       </a>
     </template>
   </AutoTooltip>
