@@ -1061,9 +1061,11 @@ onMounted(loadAll)
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-ghost btn-sm rounded-lg" :disabled="loading[activeItem.key] || navigationDisabled" @click="loadNamespace(activeItem.key)">{{ tr("重新加载") }}</button>
-            <button v-if="editing[activeItem.key]" type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || hasDraft(activeItem.key) || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
-              <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
-            </button>
+            <Transition name="edit-bar">
+              <button v-if="editing[activeItem.key]" type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || hasDraft(activeItem.key) || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
+                <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
+              </button>
+            </Transition>
           </div>
         </div>
 
@@ -1120,6 +1122,10 @@ onMounted(loadAll)
 
 .runtime-fields .fieldset > :is(.input, .select, .textarea, .join) {
   width: 100%;
+}
+
+.runtime-fields :deep(:is(.input, .select, .textarea)) {
+  transition: background-color 200ms ease-out, border-color 200ms ease-out, box-shadow 200ms ease-out, color 200ms ease-out;
 }
 
 .runtime-readonly :deep(:is(.input, .select, .textarea)) {

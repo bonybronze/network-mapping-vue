@@ -212,7 +212,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <fieldset class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="saving">
+        <Transition name="edit-fade" mode="out-in">
+          <fieldset :key="editing ? 'edit' : 'view'" class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="saving">
           <fieldset class="fieldset min-w-0">
             <legend class="fieldset-legend">
               <HelpTooltip :content="tr('关闭时不加载外部验证组件；开启后每次密码登录都须完成验证。')">
@@ -326,16 +327,19 @@ onBeforeUnmount(() => {
             <div v-else :id="`${fieldId}-reason`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-all">{{ form.change_reason || '—' }}</div>
           </fieldset>
         </fieldset>
+        </Transition>
 
         <div v-if="conflict" class="alert alert-warning text-sm" role="alert">{{ tr('配置已被其他管理员更新。重新加载会放弃当前未保存的修改。') }}</div>
         <p v-if="editing && dirty && problem" class="text-sm text-error" role="alert">{{ problem }}</p>
-        <div v-if="editing" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
-          <p class="text-xs opacity-60">{{ dirty ? tr('有未保存的修改') : tr('所有修改已保存') }}</p>
-          <button type="submit" class="btn btn-neutral btn-sm" :disabled="!dirty || !!problem || saving || conflict">
-            <span v-if="saving" class="loading loading-spinner loading-sm" />
-            {{ saving ? tr('保存中…') : tr('保存配置') }}
-          </button>
-        </div>
+        <Transition name="edit-bar">
+          <div v-if="editing" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
+            <p class="text-xs opacity-60">{{ dirty ? tr('有未保存的修改') : tr('所有修改已保存') }}</p>
+            <button type="submit" class="btn btn-neutral btn-sm" :disabled="!dirty || !!problem || saving || conflict">
+              <span v-if="saving" class="loading loading-spinner loading-sm" />
+              {{ saving ? tr('保存中…') : tr('保存配置') }}
+            </button>
+          </div>
+        </Transition>
       </form>
     </template>
   </div>

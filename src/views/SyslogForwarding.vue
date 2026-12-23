@@ -3,7 +3,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { CircleX, RotateCw, SquarePen } from '@lucide/vue'
+import { ChevronDown, CircleX, RotateCw, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -29,6 +29,7 @@ const revision = ref(0)
 const changeReason = ref('')
 const savedSnapshot = ref('')
 const editing = ref(false)
+const advancedOpen = ref(false)
 
 function defaultSettings() {
   return {
@@ -577,71 +578,117 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
           </button>
         </div>
 
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <fieldset class="fieldset w-full">
-            <legend class="fieldset-legend">{{ tr("启用转发") }}</legend>
-            <label v-if="editing" class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
-              <input v-model="settings.enabled" type="checkbox" class="toggle toggle-neutral" />
-              <span>{{ tr(settings.enabled ? '已启用' : '未启用') }}</span>
-            </label>
-            <div v-else class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ tr(settings.enabled ? '已启用' : '未启用') }}</div>
-          </fieldset>
-          <fieldset class="fieldset w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-facility`">{{ tr("Facility") }}</label></legend>
-            <select v-if="editing" :id="`${formFieldId}-facility`" v-model="settings.facility" class="select select-bordered w-full">
-              <option v-for="item in facilityOptions" :key="item" :value="item">{{ item }}</option>
-            </select>
-            <div v-else :id="`${formFieldId}-facility`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm">{{ settings.facility }}</div>
-          </fieldset>
-          <fieldset class="fieldset w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-app-name`">{{ tr("应用名") }}</label></legend>
-            <input v-if="editing" :id="`${formFieldId}-app-name`" v-model="settings.appName" type="text" maxlength="48" class="input input-bordered w-full" />
-            <div v-else :id="`${formFieldId}-app-name`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ settings.appName || '—' }}</div>
-          </fieldset>
-          <fieldset class="fieldset w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-min-level`">{{ tr("系统日志最低级别") }}</label></legend>
-            <select v-if="editing" :id="`${formFieldId}-min-level`" v-model="settings.minLevel" class="select select-bordered w-full">
-              <option v-for="item in levelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
-            <div v-else :id="`${formFieldId}-min-level`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ levelLabel(settings.minLevel) }}</div>
-          </fieldset>
-          <fieldset class="fieldset w-full">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-queue-capacity`">{{ tr("队列容量") }}</label></legend>
-            <input v-if="editing" :id="`${formFieldId}-queue-capacity`" v-model.number="settings.queueCapacity" type="number" min="1024" max="100000" class="input input-bordered w-full" />
-            <div v-else :id="`${formFieldId}-queue-capacity`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.queueCapacity }}</div>
-          </fieldset>
-        </div>
-
-        <div v-if="editing" class="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-          <label class="label cursor-pointer gap-2">
-            <input v-model="settings.forwardAuditEvents" type="checkbox" class="toggle toggle-sm" />
-            <span class="label-text">{{ tr("转发审计事件") }}</span>
-          </label>
-          <label class="label cursor-pointer gap-2">
-            <input v-model="settings.forwardAccessLogs" type="checkbox" class="toggle toggle-sm" />
-            <span class="label-text">{{ tr("转发 IP 访问日志") }}</span>
-          </label>
-          <label class="label cursor-pointer gap-2">
-            <input v-model="settings.forwardScannerDiagnostics" type="checkbox" class="toggle toggle-sm" />
-            <span class="label-text">{{ tr("转发扫描器诊断事件") }}</span>
-          </label>
-          <label class="label cursor-pointer gap-2">
-            <span class="label-text">{{ tr("指标保留天数") }}</span>
-            <input v-model.number="settings.metricsRetentionDays" type="number" min="1" max="365" class="input input-bordered input-sm w-24" />
-          </label>
-        </div>
-        <div v-else class="mt-4 flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
-          <span class="badge badge-sm" :class="settings.forwardAuditEvents ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发审计事件") }}: {{ tr(settings.forwardAuditEvents ? '已启用' : '未启用') }}</span>
-          <span class="badge badge-sm" :class="settings.forwardAccessLogs ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发 IP 访问日志") }}: {{ tr(settings.forwardAccessLogs ? '已启用' : '未启用') }}</span>
-          <span class="badge badge-sm" :class="settings.forwardScannerDiagnostics ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发扫描器诊断事件") }}: {{ tr(settings.forwardScannerDiagnostics ? '已启用' : '未启用') }}</span>
-          <span class="badge badge-ghost badge-sm font-mono tabular-nums">{{ tr("指标保留天数") }}: {{ settings.metricsRetentionDays }}</span>
+        <div class="mt-4">
+          <Transition name="edit-fade" mode="out-in">
+            <div v-if="editing" key="edit-main" class="space-y-4">
+              <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("启用转发") }}</legend>
+                  <label class="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
+                    <input v-model="settings.enabled" type="checkbox" class="toggle toggle-neutral" />
+                    <span>{{ tr(settings.enabled ? '已启用' : '未启用') }}</span>
+                  </label>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend"><label :for="`${formFieldId}-facility`">{{ tr("Facility") }}</label></legend>
+                  <select :id="`${formFieldId}-facility`" v-model="settings.facility" class="select select-bordered w-full">
+                    <option v-for="item in facilityOptions" :key="item" :value="item">{{ item }}</option>
+                  </select>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend"><label :for="`${formFieldId}-app-name`">{{ tr("应用名") }}</label></legend>
+                  <input :id="`${formFieldId}-app-name`" v-model="settings.appName" type="text" maxlength="48" class="input input-bordered w-full" />
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend"><label :for="`${formFieldId}-min-level`">{{ tr("系统日志最低级别") }}</label></legend>
+                  <select :id="`${formFieldId}-min-level`" v-model="settings.minLevel" class="select select-bordered w-full">
+                    <option v-for="item in levelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+                  </select>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend"><label :for="`${formFieldId}-queue-capacity`">{{ tr("队列容量") }}</label></legend>
+                  <input :id="`${formFieldId}-queue-capacity`" v-model.number="settings.queueCapacity" type="number" min="1024" max="100000" class="input input-bordered w-full" />
+                </fieldset>
+              </div>
+              <div class="flex flex-wrap gap-x-8 gap-y-3">
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.forwardAuditEvents" type="checkbox" class="toggle toggle-sm" />
+                  <span class="label-text">{{ tr("转发审计事件") }}</span>
+                </label>
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.forwardAccessLogs" type="checkbox" class="toggle toggle-sm" />
+                  <span class="label-text">{{ tr("转发 IP 访问日志") }}</span>
+                </label>
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.forwardScannerDiagnostics" type="checkbox" class="toggle toggle-sm" />
+                  <span class="label-text">{{ tr("转发扫描器诊断事件") }}</span>
+                </label>
+                <label class="label cursor-pointer gap-2">
+                  <span class="label-text">{{ tr("指标保留天数") }}</span>
+                  <input v-model.number="settings.metricsRetentionDays" type="number" min="1" max="365" class="input input-bordered input-sm w-24" />
+                </label>
+              </div>
+            </div>
+            <div v-else key="view-main" class="space-y-4">
+              <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("启用转发") }}</legend>
+                  <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ tr(settings.enabled ? '已启用' : '未启用') }}</div>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("Facility") }}</legend>
+                  <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm">{{ settings.facility }}</div>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("应用名") }}</legend>
+                  <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ settings.appName || '—' }}</div>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("系统日志最低级别") }}</legend>
+                  <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ levelLabel(settings.minLevel) }}</div>
+                </fieldset>
+                <fieldset class="fieldset w-full">
+                  <legend class="fieldset-legend">{{ tr("队列容量") }}</legend>
+                  <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.queueCapacity }}</div>
+                </fieldset>
+              </div>
+              <div class="flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
+                <span class="badge badge-sm" :class="settings.forwardAuditEvents ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发审计事件") }}: {{ tr(settings.forwardAuditEvents ? '已启用' : '未启用') }}</span>
+                <span class="badge badge-sm" :class="settings.forwardAccessLogs ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发 IP 访问日志") }}: {{ tr(settings.forwardAccessLogs ? '已启用' : '未启用') }}</span>
+                <span class="badge badge-sm" :class="settings.forwardScannerDiagnostics ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr("转发扫描器诊断事件") }}: {{ tr(settings.forwardScannerDiagnostics ? '已启用' : '未启用') }}</span>
+                <span class="badge badge-ghost badge-sm font-mono tabular-nums">{{ tr("指标保留天数") }}: {{ settings.metricsRetentionDays }}</span>
+              </div>
+            </div>
+          </Transition>
         </div>
         <p class="mt-3 text-xs text-base-content/60">{{ tr("队列满时新消息被丢弃并计数，不会阻塞业务请求；转发失败不影响本地日志与审计。") }}</p>
 
-        <div class="divider"></div>
-
-        <!-- 网络代理：syslog 跟随该全局设置，仅 SOCKS5 生效 -->
-        <NetworkProxySettings />
+        <!-- 高级设置：网络代理折叠面板 -->
+        <div class="mt-4 min-w-0 border-t border-dashed border-base-300 pt-4">
+          <button
+            type="button"
+            class="flex w-full cursor-pointer items-center justify-between rounded-field py-1 text-sm font-medium transition-opacity hover:opacity-80"
+            :aria-expanded="advancedOpen"
+            :aria-controls="`${formFieldId}-advanced-network`"
+            @click="advancedOpen = !advancedOpen"
+          >
+            <span>{{ tr("高级设置") }}</span>
+            <ChevronDown :size="16" class="opacity-70 transition-transform duration-200" :class="advancedOpen ? 'rotate-180' : ''" aria-hidden="true" />
+          </button>
+          <div
+            :id="`${formFieldId}-advanced-network`"
+            class="grid transition-[grid-template-rows] duration-200 ease-out"
+            :class="advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+            :inert="advancedOpen ? undefined : ''"
+            :aria-hidden="advancedOpen ? 'false' : 'true'"
+          >
+            <div class="min-h-0 overflow-hidden transition-opacity duration-200" :class="advancedOpen ? 'opacity-100' : 'opacity-0'">
+              <div class="pt-4">
+                <NetworkProxySettings />
+              </div>
+            </div>
+          </div>
+        </div>
 
         <div class="divider"></div>
 
@@ -721,111 +768,130 @@ useResourceEvents('/api/syslog/backfill/events', loadJobs)
         <!-- 通知策略 -->
         <h2 class="font-semibold">{{ tr("通知策略") }}</h2>
         <p class="mt-1 text-xs text-base-content/60">{{ tr("三条规则可独立开启；命中后经健康告警渠道通知管理员（邮件与已配置的通知渠道）。") }}</p>
-        <div class="mt-4 grid gap-4 sm:grid-cols-3">
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-window`">{{ tr("统计窗口（分钟）") }}</label></legend>
-            <input v-if="editing" :id="`${formFieldId}-alert-window`" v-model.number="settings.alerts.windowMinutes" type="number" min="1" max="60" class="input input-bordered w-full" />
-            <div v-else :id="`${formFieldId}-alert-window`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.windowMinutes }}</div>
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-cooldown`">{{ tr("告警冷却（秒）") }}</label></legend>
-            <input v-if="editing" :id="`${formFieldId}-alert-cooldown`" v-model.number="settings.alerts.cooldownSeconds" type="number" min="60" max="604800" class="input input-bordered w-full" />
-            <div v-else :id="`${formFieldId}-alert-cooldown`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.cooldownSeconds }}</div>
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-min-samples`">{{ tr("失败率最小样本数") }}</label></legend>
-            <input v-if="editing" :id="`${formFieldId}-alert-min-samples`" v-model.number="settings.alerts.failureRate.minSamples" type="number" min="1" max="100000" class="input input-bordered w-full" />
-            <div v-else :id="`${formFieldId}-alert-min-samples`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.failureRate.minSamples }}</div>
-          </fieldset>
-        </div>
-        <div v-if="editing" class="mt-4 space-y-3">
-          <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
-            <label class="label cursor-pointer gap-2">
-              <input v-model="settings.alerts.failureRate.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
-              <span class="label-text font-medium">{{ tr("整体失败率") }}</span>
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("警告 %") }}</span>
-              <input v-model.number="settings.alerts.failureRate.warningPercent" type="number" min="0" max="100" step="0.1" class="input input-bordered input-sm w-24" />
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("严重 %") }}</span>
-              <input v-model.number="settings.alerts.failureRate.criticalPercent" type="number" min="0" max="100" step="0.1" class="input input-bordered input-sm w-24" />
-            </label>
-          </div>
-          <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
-            <label class="label cursor-pointer gap-2">
-              <input v-model="settings.alerts.latencyP95.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
-              <span class="label-text font-medium">{{ tr("发送耗时 P95") }}</span>
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("警告 ms") }}</span>
-              <input v-model.number="settings.alerts.latencyP95.warningMs" type="number" min="1" class="input input-bordered input-sm w-28" />
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("严重 ms") }}</span>
-              <input v-model.number="settings.alerts.latencyP95.criticalMs" type="number" min="1" class="input input-bordered input-sm w-28" />
-            </label>
-          </div>
-          <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
-            <label class="label cursor-pointer gap-2">
-              <input v-model="settings.alerts.latencyP99.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
-              <span class="label-text font-medium">{{ tr("发送耗时 P99") }}</span>
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("警告 ms") }}</span>
-              <input v-model.number="settings.alerts.latencyP99.warningMs" type="number" min="1" class="input input-bordered input-sm w-28" />
-            </label>
-            <label class="label gap-2">
-              <span class="label-text text-xs">{{ tr("严重 ms") }}</span>
-              <input v-model.number="settings.alerts.latencyP99.criticalMs" type="number" min="1" class="input input-bordered input-sm w-28" />
-            </label>
-          </div>
-        </div>
-        <div v-else class="mt-4 grid gap-3 sm:grid-cols-3">
-          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium">{{ tr("整体失败率") }}</span>
-              <span class="badge badge-sm" :class="settings.alerts.failureRate.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.failureRate.enabled ? '已启用' : '未启用') }}</span>
+        <Transition name="edit-fade" mode="out-in">
+          <div v-if="editing" key="edit-alerts" class="mt-4 space-y-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-window`">{{ tr("统计窗口（分钟）") }}</label></legend>
+                <input :id="`${formFieldId}-alert-window`" v-model.number="settings.alerts.windowMinutes" type="number" min="1" max="60" class="input input-bordered w-full" />
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-cooldown`">{{ tr("告警冷却（秒）") }}</label></legend>
+                <input :id="`${formFieldId}-alert-cooldown`" v-model.number="settings.alerts.cooldownSeconds" type="number" min="60" max="604800" class="input input-bordered w-full" />
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-alert-min-samples`">{{ tr("失败率最小样本数") }}</label></legend>
+                <input :id="`${formFieldId}-alert-min-samples`" v-model.number="settings.alerts.failureRate.minSamples" type="number" min="1" max="100000" class="input input-bordered w-full" />
+              </fieldset>
             </div>
-            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 %") }}: {{ settings.alerts.failureRate.warningPercent }} · {{ tr("严重 %") }}: {{ settings.alerts.failureRate.criticalPercent }}</div>
-          </div>
-          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium">{{ tr("发送耗时 P95") }}</span>
-              <span class="badge badge-sm" :class="settings.alerts.latencyP95.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP95.enabled ? '已启用' : '未启用') }}</span>
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.alerts.failureRate.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
+                  <span class="label-text font-medium">{{ tr("整体失败率") }}</span>
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("警告 %") }}</span>
+                  <input v-model.number="settings.alerts.failureRate.warningPercent" type="number" min="0" max="100" step="0.1" class="input input-bordered input-sm w-24" />
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("严重 %") }}</span>
+                  <input v-model.number="settings.alerts.failureRate.criticalPercent" type="number" min="0" max="100" step="0.1" class="input input-bordered input-sm w-24" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.alerts.latencyP95.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
+                  <span class="label-text font-medium">{{ tr("发送耗时 P95") }}</span>
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("警告 ms") }}</span>
+                  <input v-model.number="settings.alerts.latencyP95.warningMs" type="number" min="1" class="input input-bordered input-sm w-28" />
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("严重 ms") }}</span>
+                  <input v-model.number="settings.alerts.latencyP95.criticalMs" type="number" min="1" class="input input-bordered input-sm w-28" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 p-3">
+                <label class="label cursor-pointer gap-2">
+                  <input v-model="settings.alerts.latencyP99.enabled" type="checkbox" class="toggle toggle-sm toggle-neutral" />
+                  <span class="label-text font-medium">{{ tr("发送耗时 P99") }}</span>
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("警告 ms") }}</span>
+                  <input v-model.number="settings.alerts.latencyP99.warningMs" type="number" min="1" class="input input-bordered input-sm w-28" />
+                </label>
+                <label class="label gap-2">
+                  <span class="label-text text-xs">{{ tr("严重 ms") }}</span>
+                  <input v-model.number="settings.alerts.latencyP99.criticalMs" type="number" min="1" class="input input-bordered input-sm w-28" />
+                </label>
+              </div>
             </div>
-            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP95.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP95.criticalMs }}</div>
           </div>
-          <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-medium">{{ tr("发送耗时 P99") }}</span>
-              <span class="badge badge-sm" :class="settings.alerts.latencyP99.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP99.enabled ? '已启用' : '未启用') }}</span>
+          <div v-else key="view-alerts" class="mt-4 space-y-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">{{ tr("统计窗口（分钟）") }}</legend>
+                <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.windowMinutes }}</div>
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">{{ tr("告警冷却（秒）") }}</legend>
+                <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.cooldownSeconds }}</div>
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">{{ tr("失败率最小样本数") }}</legend>
+                <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ settings.alerts.failureRate.minSamples }}</div>
+              </fieldset>
             </div>
-            <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP99.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP99.criticalMs }}</div>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-medium">{{ tr("整体失败率") }}</span>
+                  <span class="badge badge-sm" :class="settings.alerts.failureRate.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.failureRate.enabled ? '已启用' : '未启用') }}</span>
+                </div>
+                <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 %") }}: {{ settings.alerts.failureRate.warningPercent }} · {{ tr("严重 %") }}: {{ settings.alerts.failureRate.criticalPercent }}</div>
+              </div>
+              <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-medium">{{ tr("发送耗时 P95") }}</span>
+                  <span class="badge badge-sm" :class="settings.alerts.latencyP95.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP95.enabled ? '已启用' : '未启用') }}</span>
+                </div>
+                <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP95.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP95.criticalMs }}</div>
+              </div>
+              <div class="flex flex-col gap-1.5 rounded-field bg-base-200 px-3 py-2.5 text-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-medium">{{ tr("发送耗时 P99") }}</span>
+                  <span class="badge badge-sm" :class="settings.alerts.latencyP99.enabled ? 'badge-soft badge-success' : 'badge-ghost'">{{ tr(settings.alerts.latencyP99.enabled ? '已启用' : '未启用') }}</span>
+                </div>
+                <div class="font-mono text-xs opacity-75 tabular-nums">{{ tr("警告 ms") }}: {{ settings.alerts.latencyP99.warningMs }} · {{ tr("严重 ms") }}: {{ settings.alerts.latencyP99.criticalMs }}</div>
+              </div>
+            </div>
           </div>
-        </div>
+        </Transition>
 
-        <template v-if="editing">
-          <div class="divider"></div>
+        <Transition name="edit-bar">
+          <div v-if="editing">
+            <div class="divider"></div>
 
-          <!-- 保存 -->
-          <div class="flex flex-wrap items-start gap-3">
-            <fieldset class="fieldset grow">
-              <legend class="fieldset-legend"><label :for="`${formFieldId}-change-reason`">{{ tr("变更原因（可选）") }}</label></legend>
-              <input :id="`${formFieldId}-change-reason`" v-model="changeReason" type="text" maxlength="500" class="input input-bordered w-full" :placeholder="tr(&quot;例如：接入主 SIEM 平台&quot;)" />
-            </fieldset>
-            <fieldset class="fieldset">
-              <legend class="fieldset-legend invisible" aria-hidden="true">{{ tr("变更原因（可选）") }}</legend>
-              <button type="button" class="btn btn-neutral btn-sm mt-1" :disabled="saving || !dirty" @click="save">
-                <span v-if="saving" class="loading loading-spinner loading-sm" />
-                {{ tr("保存配置") }}
-              </button>
-            </fieldset>
+            <!-- 保存 -->
+            <div class="flex flex-wrap items-start gap-3">
+              <fieldset class="fieldset grow">
+                <legend class="fieldset-legend"><label :for="`${formFieldId}-change-reason`">{{ tr("变更原因（可选）") }}</label></legend>
+                <input :id="`${formFieldId}-change-reason`" v-model="changeReason" type="text" maxlength="500" class="input input-bordered w-full" :placeholder="tr(&quot;例如：接入主 SIEM 平台&quot;)" />
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend invisible" aria-hidden="true">{{ tr("变更原因（可选）") }}</legend>
+                <button type="button" class="btn btn-neutral btn-sm mt-1" :disabled="saving || !dirty" @click="save">
+                  <span v-if="saving" class="loading loading-spinner loading-sm" />
+                  {{ tr("保存配置") }}
+                </button>
+              </fieldset>
+            </div>
+            <p class="mt-2 text-xs text-base-content/60">{{ tr("保存将应用本页全部修改：Syslog 设置、服务器列表与通知策略；网络代理在其面板内单独保存。") }}</p>
+            <p v-if="dirty" class="mt-1 text-xs text-warning">{{ tr("有未保存的修改。") }}</p>
           </div>
-          <p class="mt-2 text-xs text-base-content/60">{{ tr("保存将应用本页全部修改：Syslog 设置、服务器列表与通知策略；网络代理在其面板内单独保存。") }}</p>
-          <p v-if="dirty" class="mt-1 text-xs text-warning">{{ tr("有未保存的修改。") }}</p>
-        </template>
+        </Transition>
       </section>
 
       <!-- 统计 -->

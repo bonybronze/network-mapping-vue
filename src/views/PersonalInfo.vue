@@ -288,7 +288,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <fieldset v-else class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="savingUserInfo">
+      <Transition v-else name="edit-fade" mode="out-in">
+        <fieldset :key="editing ? 'edit' : 'view'" class="grid min-w-0 gap-4 sm:grid-cols-2" :disabled="savingUserInfo">
         <fieldset class="fieldset min-w-0">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("用户名") }}</label></legend>
           <input v-if="editing" :id="`${formFieldId}-1`" v-model="userInfo.username" type="text" class="input input-bordered w-full" />
@@ -344,14 +345,17 @@ onBeforeUnmount(() => {
           <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ userInfo.lastLoginIp }}</div>
         </fieldset>
       </fieldset>
+      </Transition>
 
-      <div v-if="editing" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
-        <p class="text-xs opacity-60">{{ showSave ? tr('有未保存的修改') : tr('所有修改已保存') }}</p>
-        <button type="submit" class="btn btn-neutral btn-sm" :disabled="!showSave || savingUserInfo">
-          <span v-if="savingUserInfo" class="loading loading-spinner loading-sm" />
-          {{ savingUserInfo ? tr("保存中...") : tr("保存配置") }}
-        </button>
-      </div>
+      <Transition name="edit-bar">
+        <div v-if="editing" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
+          <p class="text-xs opacity-60">{{ showSave ? tr('有未保存的修改') : tr('所有修改已保存') }}</p>
+          <button type="submit" class="btn btn-neutral btn-sm" :disabled="!showSave || savingUserInfo">
+            <span v-if="savingUserInfo" class="loading loading-spinner loading-sm" />
+            {{ savingUserInfo ? tr("保存中...") : tr("保存配置") }}
+          </button>
+        </div>
+      </Transition>
     </form>
 
     <div class="card gap-4 border border-base-300 bg-base-100 p-5">

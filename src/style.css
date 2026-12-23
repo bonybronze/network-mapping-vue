@@ -260,3 +260,33 @@ html[data-theme] .apexmaps {
 .control-row > .fieldset {
     padding-block: 0;
 }
+
+/* Smooth transitions for read-only / edit mode switches and action bars. */
+.edit-fade-enter-active,
+.edit-fade-leave-active {
+    transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.edit-fade-enter-from,
+.edit-fade-leave-to {
+    opacity: 0;
+    transform: translateY(-3px);
+}
+
+.edit-bar-enter-active,
+.edit-bar-leave-active {
+    transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+.edit-bar-enter-from,
+.edit-bar-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .edit-fade-enter-active,
+    .edit-fade-leave-active,
+    .edit-bar-enter-active,
+    .edit-bar-leave-active {
+        transition: none;
+    }
+}
