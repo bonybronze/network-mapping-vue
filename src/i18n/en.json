@@ -6680,5 +6680,14 @@
   "忽略 URL 查询参数": "Exclude URL query parameters",
   "会话回放": "Session replay",
   "未配置自定义属性": "No custom attributes configured",
-  "已配置（加密保存，不回显）": "Configured (encrypted, not displayed)"
+  "已配置（加密保存，不回显）": "Configured (encrypted, not displayed)",
+  "极验 Geetest v4": "Geetest v4",
+  "当前已启用": "Enabled",
+  "填写 Google reCAPTCHA Site Key": "Enter Google reCAPTCHA Site Key",
+  "填写 Google reCAPTCHA Secret Key": "Enter Google reCAPTCHA Secret Key",
+  "填写极验 Geetest Captcha ID": "Enter Geetest Captcha ID",
+  "填写极验 Geetest Captcha Key": "Enter Geetest Captcha Key",
+  "开启 Google reCAPTCHA 前须填写 Site Key、Secret 和允许域名。": "Provide Site Key, Secret and allowed domains before enabling Google reCAPTCHA.",
+  "开启极验 Geetest 前须填写 Captcha ID 和 Captcha Key。": "Provide Captcha ID and Captcha Key before enabling Geetest.",
+  "每行一个，最多 32 个；包含所填域名及其各级子域名。不含协议、路径、端口或通配符。需与验证服务控制台域名设置一致。": "One per line, up to 32; includes listed domains and subdomains. No scheme, path, port, or wildcard. Must match your provider console."
 }

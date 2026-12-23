@@ -75,3 +75,16 @@ test('invalid provider, domains, limits and unprintable secrets cannot be submit
   }
   assert.equal(validateSettings(settingsForm(fixture('none', false))), '')
 })
+
+test('recaptcha requires hostnames while geetest only requires captcha id and key', () => {
+  const recaptcha = settingsForm(fixture('recaptcha', true))
+  assert.equal(validateSettings(recaptcha), '')
+  recaptcha.hostnames = ''
+  assert.match(validateSettings(recaptcha), /Google reCAPTCHA/)
+
+  const geetest = settingsForm(fixture('geetest', true))
+  geetest.hostnames = ''
+  assert.equal(validateSettings(geetest), '')
+  geetest.clear_secret = true
+  assert.match(validateSettings(geetest), /极验 Geetest/)
+})
