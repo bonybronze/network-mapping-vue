@@ -1,11 +1,25 @@
 import { tr } from '../i18n/index.js'
 
-export const OS_ICONS = new Set(['windows', 'apple', 'linux', 'android', 'harmonyos', 'chromeos', 'bsd', 'unknown'])
+export const OS_ICONS = new Set([
+  'windows', 'apple', 'linux', 'ubuntu', 'debian', 'fedora', 'android', 'harmonyos', 'chromeos', 'unknown',
+])
 export const BROWSER_ICONS = new Set([
   'chrome', 'edge', 'firefox', 'safari', 'opera', 'brave', 'vivaldi', 'samsung', 'wechat', 'terminal', 'bot', 'unknown',
 ])
 
+const OS_NAME_ICON_OVERRIDES = {
+  ubuntu: 'ubuntu',
+  debian: 'debian',
+  fedora: 'fedora',
+}
+
+function assetBase() {
+  return `${import.meta.env?.BASE_URL || '/'}assets/client-devices`
+}
+
 export function osIconKey(device) {
+  const nameKey = typeof device?.osName === 'string' ? OS_NAME_ICON_OVERRIDES[device.osName.toLowerCase()] : null
+  if (nameKey) return nameKey
   const key = typeof device?.osIcon === 'string' ? device.osIcon.toLowerCase() : 'unknown'
   return OS_ICONS.has(key) ? key : 'unknown'
 }
@@ -13,6 +27,22 @@ export function osIconKey(device) {
 export function browserIconKey(device) {
   const key = typeof device?.browserIcon === 'string' ? device.browserIcon.toLowerCase() : 'unknown'
   return BROWSER_ICONS.has(key) ? key : 'unknown'
+}
+
+export function osIconUrl(device) {
+  return `${assetBase()}/os/${osIconKey(device)}.svg`
+}
+
+export function browserIconUrl(device) {
+  return `${assetBase()}/browsers/${browserIconKey(device)}.svg`
+}
+
+export function fallbackOsIconUrl() {
+  return `${assetBase()}/os/unknown.svg`
+}
+
+export function fallbackBrowserIconUrl() {
+  return `${assetBase()}/browsers/unknown.svg`
 }
 
 export function deviceTypeLabel(type) {

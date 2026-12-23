@@ -6695,5 +6695,7 @@
   "移动端": "Mobile",
   "平板": "Tablet",
   "命令行": "CLI",
-  "自动化": "Bot"
+  "自动化": "Bot",
+  "设备类型": "Device type",
+  "请求头": "Request header"
 }
