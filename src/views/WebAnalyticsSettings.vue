@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { Check, CircleX, Copy, Plus, RotateCw, SquarePen, Trash2 } from '@lucide/vue'
 import { tr } from '@/i18n'
 import AppAlert from '@/components/AppAlert.vue'
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
@@ -472,9 +473,17 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </template>
-              <div v-else class="flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 font-mono text-sm">
+              <div v-else class="flex min-h-10 min-w-0 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 font-mono text-sm">
                 <template v-if="form.custom.attributes.length">
-                  <span v-for="(attr, index) in form.custom.attributes" :key="index" class="badge badge-ghost badge-sm font-mono">{{ attr.name }}="{{ attr.value }}"</span>
+                  <AutoTooltip
+                    v-for="(attr, index) in form.custom.attributes"
+                    :key="index"
+                    :content="`${attr.name}=&quot;${attr.value}&quot;`"
+                  >
+                    <span tabindex="0" class="badge badge-ghost badge-sm max-w-full min-w-0 cursor-help font-mono">
+                      <span class="block max-w-[16rem] truncate sm:max-w-[24rem]">{{ attr.name }}="{{ attr.value }}"</span>
+                    </span>
+                  </AutoTooltip>
                 </template>
                 <span v-else>—</span>
               </div>

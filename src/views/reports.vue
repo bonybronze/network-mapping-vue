@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch, useId, inject } from 
 import { useRouter } from 'vue-router'
 import { CircleX, RotateCw, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import http from '@/utils/http'
 import { useResourceEvents } from '@/composables/useResourceEvents.js'
@@ -369,11 +370,17 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
 
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend">{{ tr("飞书与 Telegram 通知渠道") }}</legend>
-                  <div class="flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
+                  <div class="flex min-h-10 min-w-0 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
                     <template v-if="plan.bot_channels.some((c) => c.selected)">
-                      <span v-for="channel in plan.bot_channels.filter((c) => c.selected)" :key="channel.id" class="badge badge-soft badge-success badge-sm">
-                        {{ channel.provider === 'feishu' ? tr("飞书") : 'Telegram' }} · {{ channel.name }}
-                      </span>
+                      <AutoTooltip
+                        v-for="channel in plan.bot_channels.filter((c) => c.selected)"
+                        :key="channel.id"
+                        :content="`${channel.provider === 'feishu' ? tr('飞书') : 'Telegram'} · ${channel.name}`"
+                      >
+                        <span tabindex="0" class="badge badge-soft badge-success badge-sm max-w-full min-w-0 cursor-help">
+                          <span class="block max-w-[14rem] truncate sm:max-w-[20rem]">{{ channel.provider === 'feishu' ? tr("飞书") : 'Telegram' }} · {{ channel.name }}</span>
+                        </span>
+                      </AutoTooltip>
                     </template>
                     <span v-else class="opacity-60">—</span>
                   </div>
@@ -381,9 +388,17 @@ onBeforeUnmount(() => { disposed = true; controller?.abort() })
 
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend">{{ tr("邮件默认收件用户（选填）") }}</legend>
-                  <div class="flex min-h-10 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
+                  <div class="flex min-h-10 min-w-0 w-full flex-wrap items-center gap-2 rounded-field bg-base-200 px-3 py-2 text-sm">
                     <template v-if="plan.recipient_ids.length">
-                      <span v-for="id in plan.recipient_ids" :key="id" class="badge badge-ghost badge-sm">{{ recipientLabel(id) }}</span>
+                      <AutoTooltip
+                        v-for="id in plan.recipient_ids"
+                        :key="id"
+                        :content="recipientLabel(id)"
+                      >
+                        <span tabindex="0" class="badge badge-ghost badge-sm max-w-full min-w-0 cursor-help">
+                          <span class="block max-w-[14rem] truncate sm:max-w-[20rem]">{{ recipientLabel(id) }}</span>
+                        </span>
+                      </AutoTooltip>
                     </template>
                     <span v-else class="opacity-60">—</span>
                   </div>
