@@ -59,6 +59,7 @@ const router = createRouter({
     { path: '/setting/cdn', component: () => import('../views/CdnSettings.vue'), meta: { title: 'CDN 识别' } },
     { path: '/setting/runtime', component: () => import('../views/RuntimeSettings.vue'), meta: { title: '运行策略' } },
     { path: '/setting/human-verification', component: () => import('../views/HumanVerificationSettings.vue'), meta: { title: '登录保护' } },
+    { path: '/setting/web-analytics', component: () => import('../views/WebAnalyticsSettings.vue'), meta: { title: '网站分析' } },
     { path: '/setting/sso', component: () => import('../views/SsoSettings.vue'), meta: { title: '单点登录' } },
     { path: '/setting/notifications', component: () => import('../views/Notifications.vue'), meta: { title: '通知渠道' } },
     { path: '/setting/notification-templates', alias: '/setting/mail-templates', component: () => import('../views/NotificationTemplates.vue'), meta: { title: '通知模板' } },

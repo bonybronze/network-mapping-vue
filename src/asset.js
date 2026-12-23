@@ -8,6 +8,7 @@ import './style.css'
 import { loadBrowserSession } from './utils/http'
 import { loginUrl } from './utils/loginRedirect.js'
 import { loadSystemPreferences, syncSystemPreferences } from './utils/systemPreferences'
+import { initWebAnalytics } from './utils/webAnalytics'
 
 async function start() {
   const root = document.querySelector('#asset')
@@ -19,6 +20,7 @@ async function start() {
     await loadSystemPreferences()
     createApp(AssetDetail).use(i18n).component('LanguageSelect', LanguageSelect).mount('#asset')
     syncSystemPreferences()
+    initWebAnalytics()
   } catch (error) {
     if (error.response?.status === 401) {
       window.location.replace(loginUrl())

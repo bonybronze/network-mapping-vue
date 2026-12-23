@@ -8,6 +8,7 @@
     "test:ui": "node --test src/composables/useUnsavedChanges.test.js",
     "test:auth": "node --test src/Login.test.js src/utils/loginRedirect.test.js src/utils/frontendDeployment.test.js",
     "test:human-verification": "node --test src/utils/humanVerification.test.js src/utils/humanVerificationSettings.test.js",
+    "test:web-analytics": "node --test src/utils/webAnalytics.test.js src/utils/webAnalyticsSettings.test.js",
     "dev": "vite",
     "build": "vite build",
     "test:time": "node --test src/utils/systemTime.test.js src/utils/reports.test.js src/i18n/time.test.js",

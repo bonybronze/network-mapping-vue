@@ -609,6 +609,11 @@ onMounted(() => {
         <p class="mt-2 text-sm opacity-60">{{ tr("配置可选人机验证、允许域名与验证密钥，保护新的密码登录。") }}</p>
         <router-link class="btn btn-neutral btn-sm mt-4 w-fit" to="/setting/human-verification">{{ tr("管理登录保护") }}</router-link>
       </div>
+      <div v-if="isAdmin" class="card bg-base-100 card-border border-base-300 p-4">
+        <h3 class="font-semibold">{{ tr("网站分析") }}</h3>
+        <p class="mt-2 text-sm opacity-60">{{ tr("配置前端注入的 Umami、Rybbit 或自定义网站分析脚本，并自动联动 CSP 策略。") }}</p>
+        <router-link class="btn btn-neutral btn-sm mt-4 w-fit" to="/setting/web-analytics">{{ tr("管理网站分析") }}</router-link>
+      </div>
       <div class="card bg-base-100 card-border border-base-300 p-4">
         <h3 class="font-semibold">{{ tr("通知渠道") }}</h3>
         <p class="mt-2 text-sm opacity-60">{{ tr("邮件、飞书、Telegram 的配置、启停和通知类型订阅已统一到通知渠道页面，可选择一种或同时开启。") }}</p>

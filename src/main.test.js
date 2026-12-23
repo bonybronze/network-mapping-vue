@@ -12,7 +12,7 @@ test('initial deep-link navigation completes before mounting account-based redir
     document: { querySelector: () => ({}) },
     window: { location: { replace: () => assert.fail('unexpected login redirect') } },
     loadBrowserSession: async () => true, loadSystemPreferences: async () => {},
-    syncSystemPreferences: () => { syncs++ }, createApp: () => app,
+    syncSystemPreferences: () => { syncs++ }, initWebAnalytics: () => {}, createApp: () => app,
     router: { isReady: () => initialNavigation }, i18n: {}, App: {},
     SystemDateTimeInput: {}, LanguageSelect: {}, StartupFailure: {},
   })

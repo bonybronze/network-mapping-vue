@@ -664,6 +664,11 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
                   </router-link>
                 </li>
                 <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/web-analytics">
+                    <span class="whitespace-nowrap">{{ tr("网站分析") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/sso">
                     <span class="whitespace-nowrap">{{ tr('单点登录') }}</span>
                   </router-link>
