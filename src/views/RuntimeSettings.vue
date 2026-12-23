@@ -3,7 +3,7 @@ import GroupValueInput from '@/components/GroupValueInput.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Info } from '@lucide/vue'
+import { CircleX, Info, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AutoTooltip from '@/components/AutoTooltip.vue'
@@ -113,6 +113,7 @@ const defaults = {
 defaults.monitor = normalizeMonitor(defaults.monitor)
 
 const alerts = ref([])
+const editing = reactive(Object.fromEntries(namespaces.map(({ key }) => [key, false])))
 const pendingGroups = ref(0)
 // Keep uncommitted text outside the keyed category panel and the saved document.
 const groupDrafts = reactive({ automatic_target: {}, dns_follow_up: {}, domain_discovery: {} })
@@ -248,7 +249,22 @@ function applyDocument(namespace, document, revision) {
     ? { ...clone(document), ...settings[namespace] }
     : documentFor(namespace)
   changeReasons[namespace] = ''
+  editing[namespace] = false
   delete conflicts[namespace]
+}
+
+function toggleEdit(namespace) {
+  if (loading[namespace] || saving[namespace] || !revisions[namespace] || previewNamespace.value !== null) return
+  if (editing[namespace]) {
+    if (savedDocuments[namespace]) loadDraft(namespace, savedDocuments[namespace])
+    changeReasons[namespace] = ''
+    if (groupDrafts[namespace]) {
+      for (const field of Object.keys(groupDrafts[namespace])) groupDrafts[namespace][field] = ''
+    }
+    editing[namespace] = false
+    return
+  }
+  editing[namespace] = true
 }
 
 function isDirty(namespace) {
@@ -413,6 +429,7 @@ function restoreVersion(item) {
   const namespace = activeTab.value
   loadDraft(namespace, item.document)
   changeReasons[namespace] = tr("恢复历史版本 #{0}", [item.revision])
+  editing[namespace] = true
   pushAlert('info', tr("历史配置已载入草稿"), tr("请检查差异后保存，保存将生成新版本。"))
 }
 
@@ -520,12 +537,19 @@ onMounted(loadAll)
       </nav>
 
       <section v-if="activeItem" :key="activeItem.key" aria-labelledby="active-policy-title" class="card card-border min-w-0 border-base-300 bg-base-100 p-4 sm:p-5">
-        <div class="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-base-300 pb-4">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
           <div class="min-w-0">
-            <h3 id="active-policy-title" class="font-semibold">{{ activeItem.title }}</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="active-policy-title" class="text-lg font-semibold">{{ activeItem.title }}</h3>
+              <span class="badge badge-ghost badge-sm shrink-0">{{ tr("已保存版本 #") }}{{ revisions[activeItem.key] || '—' }}</span>
+            </div>
             <p class="mt-1 text-xs opacity-60">{{ activeItem.description }}</p>
           </div>
-          <span class="badge badge-ghost badge-sm shrink-0">{{ tr("已保存版本 #") }}{{ revisions[activeItem.key] || '—' }}</span>
+          <button type="button" class="btn btn-ghost btn-sm shrink-0" :disabled="loading[activeItem.key] || saving[activeItem.key] || !revisions[activeItem.key] || previewNamespace !== null" @click="toggleEdit(activeItem.key)">
+            <CircleX v-if="editing[activeItem.key]" :size="15" aria-hidden="true" />
+            <SquarePen v-else :size="15" aria-hidden="true" />
+            {{ tr(editing[activeItem.key] ? '取消编辑' : '编辑配置') }}
+          </button>
         </div>
 
         <div v-if="loading[activeItem.key]" class="flex items-center gap-2 py-8 text-sm opacity-60" role="status"><span class="loading loading-spinner loading-sm"></span>{{ tr("正在读取策略...") }}</div>
@@ -535,7 +559,7 @@ onMounted(loadAll)
         </div>
         <div v-if="!loading[activeItem.key] && !revisions[activeItem.key]" class="alert alert-error mb-4" role="alert">{{ tr("策略尚未成功加载，请点击底部的“重新加载”后编辑。") }}</div>
 
-        <fieldset v-if="!loading[activeItem.key]" :disabled="saving[activeItem.key] || !revisions[activeItem.key] || previewNamespace !== null" class="runtime-fields min-w-0 w-full space-y-5">
+        <fieldset v-if="!loading[activeItem.key]" :disabled="!editing[activeItem.key] || saving[activeItem.key] || !revisions[activeItem.key] || previewNamespace !== null" class="runtime-fields min-w-0 w-full space-y-5" :class="{ 'runtime-readonly': !editing[activeItem.key] }">
           <template v-if="activeItem.key === 'requests'">
             <div class="grid gap-3 md:grid-cols-2">
               <section class="space-y-3 rounded-lg border border-base-300 p-4">
@@ -700,11 +724,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticAuthorized">{{ tr("授权 IPv4 CIDR") }}</label></legend>
-                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" v-model:draft="groupDrafts.automatic_target.automaticAuthorized" kind="ip" family="ipv4" :disabled="navigationDisabled" />
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticAuthorized" v-model="cidrText.automaticAuthorized" v-model:draft="groupDrafts.automatic_target.automaticAuthorized" kind="ip" family="ipv4" :disabled="navigationDisabled || !editing[activeItem.key]" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticExcluded">{{ tr("排除 IPv4 CIDR") }}</label></legend>
-                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" v-model:draft="groupDrafts.automatic_target.automaticExcluded" kind="ip" family="ipv4" :disabled="navigationDisabled" />
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticExcluded" v-model="cidrText.automaticExcluded" v-model:draft="groupDrafts.automatic_target.automaticExcluded" kind="ip" family="ipv4" :disabled="navigationDisabled || !editing[activeItem.key]" />
                   </fieldset>
                 </div>
               </section>
@@ -734,11 +758,11 @@ onMounted(loadAll)
                 <div class="grid gap-3 md:grid-cols-2">
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Authorized">{{ tr("授权 IPv6 CIDR") }}</label></legend>
-                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" v-model:draft="groupDrafts.automatic_target.automaticIpv6Authorized" kind="ip" family="ipv6" :disabled="navigationDisabled" />
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Authorized" v-model="cidrText.automaticIpv6Authorized" v-model:draft="groupDrafts.automatic_target.automaticIpv6Authorized" kind="ip" family="ipv6" :disabled="navigationDisabled || !editing[activeItem.key]" />
                   </fieldset>
                   <fieldset class="fieldset min-w-0">
                     <legend class="fieldset-legend"><label for="policy-cidrText-automaticIpv6Excluded">{{ tr("排除 IPv6 CIDR") }}</label></legend>
-                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" v-model:draft="groupDrafts.automatic_target.automaticIpv6Excluded" kind="ip" family="ipv6" :disabled="navigationDisabled" />
+                    <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-automaticIpv6Excluded" v-model="cidrText.automaticIpv6Excluded" v-model:draft="groupDrafts.automatic_target.automaticIpv6Excluded" kind="ip" family="ipv6" :disabled="navigationDisabled || !editing[activeItem.key]" />
                   </fieldset>
                 </div>
               </section>
@@ -751,7 +775,7 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-settings-automatic-target-common-ports">{{ tr("常用端口") }}</label></legend>
-                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" v-model:draft="groupDrafts.automatic_target.common_ports" kind="port" :disabled="navigationDisabled" />
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-settings-automatic-target-common-ports" v-model="settings.automatic_target.common_ports" v-model:draft="groupDrafts.automatic_target.common_ports" kind="port" :disabled="navigationDisabled || !editing[activeItem.key]" />
                   <p class="label whitespace-normal opacity-60">{{ tr("以逗号分隔，可使用范围，例如 8000-8100。") }}</p>
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
@@ -821,7 +845,7 @@ onMounted(loadAll)
           <template v-else-if="activeItem.key === 'dns_follow_up'">
             <fieldset class="fieldset rounded-lg border border-base-300 p-4">
               <legend class="fieldset-legend"><label for="dns-excluded-domains">{{ tr("DNS 域名排除（每行一条）") }}</label></legend>
-              <GroupValueInput @pending="pendingGroups += $event" input-id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" v-model:draft="groupDrafts.dns_follow_up.dnsExcludedDomains" kind="domain" :maximum="256" :disabled="navigationDisabled" />
+              <GroupValueInput @pending="pendingGroups += $event" input-id="dns-excluded-domains" v-model="cidrText.dnsExcludedDomains" v-model:draft="groupDrafts.dns_follow_up.dnsExcludedDomains" kind="domain" :maximum="256" :disabled="navigationDisabled || !editing[activeItem.key]" />
               <p class="text-xs opacity-60">{{ tr("最多 256 条；普通域名精确排除，*.example.com 排除所有层级子域但不包含根域。适用于搜索、手工及 OpenAPI DNS 任务，与下方解析后扫描开关独立。已排队目标会被阻止，运行中任务在心跳时收到取消指令。") }}</p>
             </fieldset>
             <div class="alert alert-warning alert-soft text-sm" role="status">{{ tr("此策略允许 DNS 解析结果创建端口扫描任务。必须将范围限制在已授权的 CIDR 内，排除项优先。") }}</div>
@@ -849,11 +873,11 @@ onMounted(loadAll)
               <div class="grid gap-3 md:grid-cols-2">
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsAuthorized">{{ tr("授权 CIDR") }}</label></legend>
-                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" v-model:draft="groupDrafts.dns_follow_up.dnsAuthorized" :maximum="256" kind="ip" :disabled="navigationDisabled" />
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsAuthorized" v-model="cidrText.dnsAuthorized" v-model:draft="groupDrafts.dns_follow_up.dnsAuthorized" :maximum="256" kind="ip" :disabled="navigationDisabled || !editing[activeItem.key]" />
                 </fieldset>
                 <fieldset class="fieldset min-w-0">
                   <legend class="fieldset-legend"><label for="policy-cidrText-dnsExcluded">{{ tr("排除 CIDR") }}</label></legend>
-                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" v-model:draft="groupDrafts.dns_follow_up.dnsExcluded" :maximum="256" kind="ip" :disabled="navigationDisabled" />
+                  <GroupValueInput @pending="pendingGroups += $event" input-id="policy-cidrText-dnsExcluded" v-model="cidrText.dnsExcluded" v-model:draft="groupDrafts.dns_follow_up.dnsExcluded" :maximum="256" kind="ip" :disabled="navigationDisabled || !editing[activeItem.key]" />
                 </fieldset>
               </div>
             </section>
@@ -912,7 +936,7 @@ onMounted(loadAll)
             </div>
             <fieldset class="fieldset">
               <legend class="fieldset-legend"><label for="domain-runtime-shared">{{ tr('共享基础设施排除表（追加）') }}</label></legend>
-              <GroupValueInput @pending="pendingGroups += $event" input-id="domain-runtime-shared" v-model="cidrText.domainShared" v-model:draft="groupDrafts.domain_discovery.domainShared" :maximum="1000" kind="domain" :disabled="navigationDisabled" />
+              <GroupValueInput @pending="pendingGroups += $event" input-id="domain-runtime-shared" v-model="cidrText.domainShared" v-model:draft="groupDrafts.domain_discovery.domainShared" :maximum="1000" kind="domain" :disabled="navigationDisabled || !editing[activeItem.key]" />
               <p class="label">{{ tr('每行一个小写域名。属于这些域名的关联根域不会被自动纳入（内置的 CDN、云厂商、邮件与 DNS 托管等域名始终生效）。') }}</p>
             </fieldset>
             <p v-if="validationError('domain_discovery')" class="text-sm text-error" role="alert">{{ validationError('domain_discovery') }}</p>
@@ -1037,9 +1061,11 @@ onMounted(loadAll)
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-ghost btn-sm rounded-lg" :disabled="loading[activeItem.key] || navigationDisabled" @click="loadNamespace(activeItem.key)">{{ tr("重新加载") }}</button>
-            <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || hasDraft(activeItem.key) || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
-              <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
-            </button>
+            <Transition name="edit-bar">
+              <button v-if="editing[activeItem.key]" type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="pendingGroups > 0 || hasDraft(activeItem.key) || !isDirty(activeItem.key) || !revisions[activeItem.key] || loading[activeItem.key] || navigationDisabled" @click="requestSave(activeItem.key)">
+                <span v-if="saving[activeItem.key]" class="loading loading-spinner loading-xs"></span>{{ saving[activeItem.key] ? tr("保存中") : policyNamespace ? tr("预览并保存") : tr("保存更改") }}
+              </button>
+            </Transition>
           </div>
         </div>
 
@@ -1096,5 +1122,26 @@ onMounted(loadAll)
 
 .runtime-fields .fieldset > :is(.input, .select, .textarea, .join) {
   width: 100%;
+}
+
+.runtime-fields :deep(:is(.input, .select, .textarea)) {
+  transition: background-color 200ms ease-out, border-color 200ms ease-out, box-shadow 200ms ease-out, color 200ms ease-out;
+}
+
+.runtime-readonly :deep(:is(.input, .select, .textarea)) {
+  background-color: var(--color-base-200);
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-base-content);
+  opacity: 1;
+  cursor: default;
+}
+
+.runtime-readonly :deep(:is(.toggle, .checkbox, .range)) {
+  cursor: default;
+}
+
+.runtime-readonly :deep(label.cursor-pointer) {
+  cursor: default;
 }
 </style>

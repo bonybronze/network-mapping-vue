@@ -9,6 +9,7 @@ import { loadBrowserSession } from './utils/http'
 import { loginUrl } from './utils/loginRedirect.js'
 import SystemDateTimeInput from './components/SystemDateTimeInput.vue'
 import { loadSystemPreferences, syncSystemPreferences } from './utils/systemPreferences'
+import { initWebAnalytics } from './utils/webAnalytics'
 
 async function start() {
   const root = document.querySelector('#app')
@@ -25,6 +26,7 @@ async function start() {
     await router.isReady()
     app.mount('#app')
     syncSystemPreferences()
+    initWebAnalytics()
   } catch (error) {
     if (error.response?.status === 401) {
       window.location.replace(loginUrl())
