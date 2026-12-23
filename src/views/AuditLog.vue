@@ -5,6 +5,7 @@ import { tr } from '../i18n/index.js'
 import { formatDateTime as formatSystemDateTime, localToIso } from '../i18n/time.js'
 import { inject, onMounted, ref, watch } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
+import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import http from '@/utils/http'
 import { withAccountVerification } from '@/utils/accountVerification.js'
@@ -310,6 +311,7 @@ onMounted(loadEvents)
               <th>{{ tr("资源") }}</th>
               <th>{{ tr("请求 ID") }}</th>
               <th>{{ tr("来源 IP") }}</th>
+              <th>{{ tr("设备") }}</th>
               <th>{{ tr("结果") }}</th>
               <th></th>
             </tr>
@@ -328,6 +330,7 @@ onMounted(loadEvents)
                 <span v-else class="text-base-content/40">--</span>
               </td>
               <td class="font-mono text-xs"><AutoTooltip :content="String(event.source_ip || '')" :disabled="!(event.source_ip)"><span class="block truncate" :tabindex="(event.source_ip) ? 0 : undefined">{{ event.source_ip || '--' }}</span></AutoTooltip></td>
+              <td class="max-w-56"><DeviceInfoBadge :device="event.device" :user-agent="event.user_agent || ''" /></td>
               <td><span class="badge badge-sm" :class="resultClass(event.outcome)">{{ resultLabel(event.outcome) }}</span></td>
               <td><button class="btn btn-ghost btn-xs" @click="selectedEvent = event">{{ tr("详情") }}</button></td>
             </tr>
@@ -358,7 +361,8 @@ onMounted(loadEvents)
           <div><span class="text-base-content/50">{{ tr("响应状态") }}</span><div>{{ selectedEvent.response_status || '--' }}</div></div>
           <div><span class="text-base-content/50">{{ tr("事件触发者 IP") }}</span><div class="font-mono text-xs">{{ selectedEvent.source_ip || '--' }}</div></div>
           <div><span class="text-base-content/50">{{ tr("请求") }}</span><div>{{ selectedEvent.http_method || '--' }} {{ selectedEvent.request_path || '--' }}</div></div>
-          <div><span class="text-base-content/50">User-Agent</span><div class="break-all">{{ selectedEvent.user_agent || '--' }}</div></div>
+          <div><span class="text-base-content/50">{{ tr("设备") }}</span><div class="mt-0.5"><DeviceInfoBadge :device="selectedEvent.device" :user-agent="selectedEvent.user_agent || ''" /></div></div>
+          <div class="md:col-span-2"><span class="text-base-content/50">User-Agent</span><div class="break-all font-mono text-xs">{{ selectedEvent.user_agent || '--' }}</div></div>
         </div>
         <div class="mt-4">
           <div class="text-sm text-base-content/50">{{ tr("变更内容") }}</div>
