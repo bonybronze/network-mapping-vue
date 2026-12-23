@@ -3,9 +3,11 @@ import { tr } from './i18n/index.js'
 
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppAlert from './components/AppAlert.vue'
+import CapsLockIndicator from '@/components/CapsLockIndicator.vue'
 import OtpCodeInput from '@/components/OtpCodeInput.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import HumanVerificationWidget from '@/components/HumanVerificationWidget.vue'
+import { useCapsLock } from '@/composables/useCapsLock'
 import { useTheme } from '@/composables/useTheme'
 import { loginProof, parseHumanVerificationConfig, requiresHumanVerification } from './utils/humanVerification.js'
 import http, { clearSessionToken } from './utils/http'
@@ -14,6 +16,7 @@ import { loginDestination, safeReturnPath } from './utils/loginRedirect.js'
 
 const username = ref('')
 const password = ref('')
+const { focusField: focusCapsLockField, updateCapsLock, clearCapsLock, isCapsLockActive } = useCapsLock()
 const oidc = ref(null)
 const oidcRedirect = ref('')
 const registrationInvitation = ref('')
@@ -287,8 +290,14 @@ function backToLogin() {
                   required
                   class="grow"
                   :placeholder="tr(&quot;请输入密码&quot;)"
+                  @focus="focusCapsLockField('password')"
+                  @keydown="updateCapsLock($event, 'password')"
+                  @keyup="updateCapsLock($event, 'password')"
+                  @mousedown="updateCapsLock($event, 'password')"
+                  @blur="clearCapsLock('password')"
                   @keyup.enter="handleLogin"
                 >
+                <CapsLockIndicator :visible="isCapsLockActive('password')" />
               </label>
             </div>
 

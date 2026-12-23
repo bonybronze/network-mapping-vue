@@ -18,6 +18,7 @@ function loginPage({ totp = false, access = { role: 3, read_results: true }, acc
   const page = vm.runInNewContext(`${source}\n;({handleLogin,handleTotpVerify,isTotpRequired,showLoginError,verificationConfig,verificationLoading})`, {
     ref, computed, onMounted: () => {}, nextTick: callback => callback(),
     tr: value => value, useTheme: () => ({ resolvedTheme: ref('light') }),
+    useCapsLock: () => ({ focusField: () => {}, updateCapsLock: () => {}, clearCapsLock: () => {}, isCapsLockActive: () => false }),
     requiresHumanVerification: () => false, loginProof: () => ({}), clearSessionToken: () => {},
     loginDestination: policy => loginDestination(policy, location),
     window: { location: { replace: target => destinations.push(target) } },

@@ -6698,5 +6698,6 @@
   "自动化": "Bot",
   "设备类型": "Device type",
   "请求头": "Request header",
-  "设备": "Device"
+  "设备": "Device",
+  "大写锁定已开启": "Caps Lock is on"
 }
