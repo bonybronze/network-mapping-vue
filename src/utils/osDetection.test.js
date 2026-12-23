@@ -2,7 +2,7 @@ import { i18n } from '../i18n/index.js'
 i18n.global.locale.value = 'zh-CN'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { osLabel, osConfidence, osCsvHeaders, osCsvValues } from './osDetection.js'
+import { osLabel, osConfidence, osIconUrl, osCsvHeaders, osCsvValues } from './osDetection.js'
 
 test('pending and conflicting evidence are not displayed as an identified system', () => {
   for (const [status, label] of [['pending', '识别中'], ['conflict', '证据冲突'], ['unknown', '未知']]) {
@@ -24,4 +24,21 @@ test('exports retain evidence time, scope and staleness independently of labels'
   assert.equal(osLabel(os), 'Linux · Ubuntu')
   assert.equal(osConfidence(os), '中')
   assert.deepEqual(osCsvValues(os, (time) => `time:${time}`), ['linux', 'ubuntu', '', 'identified', 'medium', 'service_environment', 'time:123', '是'])
+})
+
+test('osIconUrl maps known distributions and families, and omits unknown icons', () => {
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'ubuntu' }), '/assets/client-devices/os/ubuntu.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'alpine' }), '/assets/client-devices/os/alpinelinux.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'rocky' }), '/assets/client-devices/os/rockylinux.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'rhel' }), '/assets/client-devices/os/rhel.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux', distribution: 'kali' }), '/assets/client-devices/os/kalilinux.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'bsd', distribution: 'freebsd' }), '/assets/client-devices/os/freebsd.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'windows' }), '/assets/client-devices/os/windows.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'macos' }), '/assets/client-devices/os/apple.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'linux' }), '/assets/client-devices/os/linux.svg')
+  assert.equal(osIconUrl({ status: 'identified', family: 'unix' }), '')
+  assert.equal(osIconUrl({ status: 'identified', family: 'bsd' }), '')
+  assert.equal(osIconUrl({ status: 'conflict', family: 'windows' }), '')
+  assert.equal(osIconUrl({ status: 'pending', family: 'linux' }), '')
+  assert.equal(osIconUrl(null), '')
 })

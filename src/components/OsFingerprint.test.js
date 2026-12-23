@@ -27,12 +27,13 @@ test('system evidence renders as escaped text and conflict summaries remain expl
     const html = await renderToString(createSSRApp(component, { value }))
     assert.match(html, /Linux/)
     assert.match(html, /证据可能过期/)
+    assert.match(html, /\/assets\/client-devices\/os\/linux\.svg/)
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
-    assert.doesNotMatch(html, /<img/)
+    assert.doesNotMatch(html, /<img[^>]+onerror=/)
     const conflict = await renderToString(createSSRApp(component, { value: { ...value, status: 'conflict', family: 'windows' } }))
     const summary = conflict.match(/<summary[^>]*>(.*?)<\/summary>/s)[1]
     assert.match(summary, /证据冲突/)
-    assert.doesNotMatch(summary, /Windows|置信度中/)
+    assert.doesNotMatch(summary, /Windows|置信度中|<img/)
     const empty = await renderToString(createSSRApp(component))
     assert.match(empty, /暂无识别结果/)
   } finally {

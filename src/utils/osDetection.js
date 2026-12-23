@@ -2,6 +2,48 @@ import { tr } from '../i18n/index.js'
 const families = { windows: 'Windows', linux: 'Linux', bsd: 'BSD', macos: 'macOS', unix: 'Unix' }
 const distributions = { ubuntu: 'Ubuntu', debian: 'Debian', centos: 'CentOS', freebsd: 'FreeBSD', openbsd: 'OpenBSD', netbsd: 'NetBSD' }
 
+const DISTRIBUTION_ICONS = {
+  almalinux: 'almalinux',
+  alpine: 'alpinelinux',
+  alpinelinux: 'alpinelinux',
+  arch: 'archlinux',
+  archlinux: 'archlinux',
+  centos: 'centos',
+  debian: 'debian',
+  fedora: 'fedora',
+  freebsd: 'freebsd',
+  kali: 'kalilinux',
+  kalilinux: 'kalilinux',
+  netbsd: 'netbsd',
+  openbsd: 'openbsd',
+  redhat: 'redhatlinux',
+  redhatlinux: 'redhatlinux',
+  rhel: 'rhel',
+  rocky: 'rockylinux',
+  rockylinux: 'rockylinux',
+  ubuntu: 'ubuntu',
+}
+
+const FAMILY_ICONS = {
+  windows: 'windows',
+  linux: 'linux',
+  macos: 'apple',
+  ios: 'apple',
+  ipados: 'apple',
+  android: 'android',
+  harmonyos: 'harmonyos',
+  chromeos: 'chromeos',
+}
+
+export function osIconUrl(os) {
+  if (!os || os.status !== 'identified') return ''
+  const distKey = typeof os.distribution === 'string' ? os.distribution.trim().toLowerCase() : ''
+  const familyKey = typeof os.family === 'string' ? os.family.trim().toLowerCase() : ''
+  const file = (distKey && DISTRIBUTION_ICONS[distKey]) || (familyKey && FAMILY_ICONS[familyKey]) || ''
+  if (!file) return ''
+  return `${import.meta.env?.BASE_URL || '/'}assets/client-devices/os/${file}.svg`
+}
+
 export function osLabel(os) {
   if (!os) return tr("暂无识别结果")
   if (os.status === 'pending') return tr("识别中")

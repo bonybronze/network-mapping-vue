@@ -25,8 +25,15 @@ test('compact OS summary shows only an identified label or a dash', async () => 
       status: 'identified', family: 'linux', distribution: 'ubuntu', version: '22.04', confidence: 'medium',
     } })
     assert.match(identified, /Linux · Ubuntu · 22\.04/)
+    assert.match(identified, /\/assets\/client-devices\/os\/ubuntu\.svg/)
     assert.doesNotMatch(identified, /置信度/) // confidence lives in the hover tooltip, closed at rest
     assert.doesNotMatch(identified, /<details|<summary/)
+
+    const noIcon = await render({ compact: true, value: {
+      status: 'identified', family: 'unix', confidence: 'low',
+    } })
+    assert.match(noIcon, /Unix/)
+    assert.doesNotMatch(noIcon, /<img/)
 
     for (const value of [
       null,

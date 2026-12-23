@@ -1,12 +1,15 @@
 <script setup>
 import { tr } from '../i18n/index.js'
 
-import { computed } from 'vue'
-import { osLabel, osConfidence } from '@/utils/osDetection'
+import { computed, ref } from 'vue'
+import { osLabel, osConfidence, osIconUrl } from '@/utils/osDetection'
 import { formatDateTime } from '../i18n/time.js'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 
 const props = defineProps({ value: { type: Object, default: null }, compact: { type: Boolean, default: false } })
+const failedIcon = ref('')
+const rawIcon = computed(() => osIconUrl(props.value))
+const iconSrc = computed(() => (rawIcon.value && failedIcon.value !== rawIcon.value ? rawIcon.value : ''))
 const label = computed(() => osLabel(props.value))
 const confidence = computed(() => osConfidence(props.value))
 const compactLabel = computed(() => props.value?.status === 'identified' && props.value?.family ? osLabel(props.value) : '-')
@@ -18,13 +21,39 @@ const evidenceTime = computed(() => props.value?.observed_at == null ? '' : form
 <template>
   <template v-if="compact">
     <AutoTooltip v-if="compactLabel !== '-'" :content="compactTitle">
-      <span class="block truncate text-xs">{{ compactLabel }}</span>
+      <span class="inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs">
+        <img
+          v-if="iconSrc"
+          :src="iconSrc"
+          alt=""
+          aria-hidden="true"
+          width="14"
+          height="14"
+          class="size-3.5 shrink-0 object-contain"
+          decoding="async"
+          @error="failedIcon = rawIcon"
+        />
+        <span class="block truncate">{{ compactLabel }}</span>
+      </span>
     </AutoTooltip>
     <span v-else class="block text-xs opacity-50">-</span>
   </template>
   <details v-else-if="value" class="min-w-28 text-xs">
     <summary class="cursor-pointer leading-6" :class="value.status === 'conflict' ? 'text-warning' : ''">
-      <span>{{ label }}</span>
+      <span class="inline-flex items-center gap-1.5 align-middle">
+        <img
+          v-if="iconSrc"
+          :src="iconSrc"
+          alt=""
+          aria-hidden="true"
+          width="16"
+          height="16"
+          class="size-4 shrink-0 object-contain"
+          decoding="async"
+          @error="failedIcon = rawIcon"
+        />
+        <span>{{ label }}</span>
+      </span>
       <span v-if="confidence" class="ml-1 opacity-60">{{ tr("置信度") }}{{ confidence }}</span>
       <span v-if="value.stale" class="ml-1 text-warning">{{ tr("证据可能过期") }}</span>
     </summary>

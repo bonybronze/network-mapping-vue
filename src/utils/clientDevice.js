@@ -1,7 +1,8 @@
 import { tr } from '../i18n/index.js'
 
 export const OS_ICONS = new Set([
-  'windows', 'apple', 'linux', 'ubuntu', 'debian', 'fedora', 'android', 'harmonyos', 'chromeos', 'unknown',
+  'windows', 'apple', 'linux', 'ubuntu', 'debian', 'fedora', 'archlinux', 'freebsd', 'openbsd', 'netbsd',
+  'android', 'harmonyos', 'chromeos', 'unknown',
 ])
 export const BROWSER_ICONS = new Set([
   'chrome', 'edge', 'firefox', 'safari', 'opera', 'brave', 'vivaldi', 'samsung', 'wechat', 'terminal', 'bot', 'unknown',
@@ -11,6 +12,10 @@ const OS_NAME_ICON_OVERRIDES = {
   ubuntu: 'ubuntu',
   debian: 'debian',
   fedora: 'fedora',
+  'arch linux': 'archlinux',
+  freebsd: 'freebsd',
+  openbsd: 'openbsd',
+  netbsd: 'netbsd',
 }
 
 function assetBase() {
