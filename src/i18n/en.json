@@ -6770,5 +6770,12 @@
   "用户信息": "User Info",
   "查看该用户的账号资料、登录记录与搜索历史。": "View this user's account details, login records, and search history.",
   "用户信息加载失败": "Failed to load user information",
-  "2FA 状态": "2FA Status"
+  "2FA 状态": "2FA Status",
+  "触发 IP": "Source IP",
+  "触发设备": "Device",
+  "到期时间": "Expires At",
+  "全部系统权限": "Full System Access",
+  "管理员拥有全部功能与数据访问权限。": "Administrators have access to all features and data.",
+  "旧版默认权限": "Legacy Default Access",
+  "暂无额外操作权限": "No additional permissions"
 }

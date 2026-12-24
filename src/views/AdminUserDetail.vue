@@ -8,6 +8,7 @@ import AppAlert from '@/components/AppAlert.vue'
 import CellText from '@/components/CellText.vue'
 import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import UserPermissionsSummary from '@/components/UserPermissionsSummary.vue'
 import UserSearchHistoryCard from '@/components/UserSearchHistoryCard.vue'
 import http from '@/utils/http'
 
@@ -310,6 +311,12 @@ onBeforeUnmount(() => {
             <legend class="fieldset-legend">{{ tr('最后一次登录 IP') }}</legend>
             <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ userDetail.lastLoginIp || '--' }}</div>
           </fieldset>
+
+          <UserPermissionsSummary
+            :role="userDetail.role"
+            :policy="userDetail.accessPolicy"
+            :legacy-user="Boolean(userDetail.legacyUser)"
+          />
         </div>
       </div>
 
@@ -368,6 +375,7 @@ onBeforeUnmount(() => {
         v-if="searchHistoryEndpoint"
         ref="searchHistoryCard"
         :endpoint="searchHistoryEndpoint"
+        :show-admin-fields="true"
         @error="(title, description) => pushAlert('error', title, description, 7000)"
       />
     </template>
