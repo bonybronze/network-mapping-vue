@@ -6749,5 +6749,10 @@
   "请选择目标标签。": "Please select a target tag.",
   "请至少填写一项匹配规则。": "Please enter at least one match value.",
   "请输入要测试的 IP 地址。": "Please enter an IP address to test.",
-  "每行一项，支持精确后缀、单标签通配符 *（不跨段，.gov.* 不匹配 .gov.example.cn）或 ??（两位国家顶级域），例如：\n.gov.*\n.edu.??\nexample.com": "One per line. Supports exact suffixes, single-label wildcard * (non-greedy: .gov.* does not match .gov.example.cn), or ?? (2-letter ccTLD), e.g.:\n.gov.*\n.edu.??\nexample.com"
+  "每行一项，支持精确后缀、单标签通配符 *（不跨段，.gov.* 不匹配 .gov.example.cn）或 ??（两位国家顶级域），例如：\n.gov.*\n.edu.??\nexample.com": "One per line. Supports exact suffixes, single-label wildcard * (non-greedy: .gov.* does not match .gov.example.cn), or ?? (2-letter ccTLD), e.g.:\n.gov.*\n.edu.??\nexample.com",
+  "端口 / 协议": "Port / Proto",
+  "复制 IP": "Copy IP",
+  "显示列": "Columns",
+  "第 {0} / {1} 页 · 第 {2}–{3} 条": "Page {0} / {1} · Items {2}–{3}",
+  "首页": "First"
 }

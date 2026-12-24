@@ -1,5 +1,6 @@
 <script setup>
 import { tr, uiText } from './i18n/index.js'
+import { Bolt } from '@lucide/vue'
 
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
@@ -87,6 +88,27 @@ const errorSpan = ref(null)
 const searchResult = ref(null)
 const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
+const resultsTableRef = ref(null)
+const hasActiveView = computed(() => Boolean(searchResult.value || activeSearch.value || loading.value))
+const cappedTotal = computed(() => Math.min(searchResult.value?.total || 0, MAX_RESULT_WINDOW))
+const totalPages = computed(() => Math.max(1, Math.ceil(cappedTotal.value / PAGE_SIZE)))
+const currentPage = computed(() => Math.floor(offset.value / PAGE_SIZE) + 1)
+const pageStart = computed(() => (searchResult.value?.items?.length ? offset.value + 1 : 0))
+const pageEnd = computed(() => offset.value + (searchResult.value?.items?.length || 0))
+const visiblePageNumbers = computed(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) return Array.from({ length: total }, (_, idx) => idx + 1)
+  const pages = new Set([1, total, current - 1, current, current + 1])
+  if (current <= 3) { pages.add(2); pages.add(3); pages.add(4) }
+  if (current >= total - 2) { pages.add(total - 1); pages.add(total - 2); pages.add(total - 3) }
+  return [...pages].filter(p => p >= 1 && p <= total).sort((a, b) => a - b)
+})
+function goToPage(page) {
+  const target = Math.max(1, Math.min(totalPages.value, page))
+  const nextOffset = (target - 1) * PAGE_SIZE
+  if (nextOffset !== offset.value) runSearch(nextOffset)
+}
 const searchMode = ref(loadSearchMode())
 const statisticsGroup = ref('service')
 const statisticsResult = ref(null)
@@ -474,9 +496,9 @@ onBeforeUnmount(() => {
     <a class="link" target="_blank" rel="noopener noreferrer" :href="searchDocsUrl">{{ tr("搜索文档") }}</a>
   </nav>
 
-  <main class="bg-base-200 min-h-screen px-4 py-24">
+  <main class="bg-base-200 min-h-screen px-4 transition-[padding] duration-200" :class="hasActiveView ? 'pt-14 pb-12' : 'py-24'">
     <div class="mx-auto w-full max-w-[1600px]">
-      <h1 class="mb-5 text-center text-3xl font-semibold md:text-4xl">Cyberspace Mapping Search <span class="badge badge-warning badge-sm">{{ tr("实验性") }}</span></h1>
+      <h1 class="text-center font-semibold transition-all duration-200" :class="hasActiveView ? 'mb-4 text-2xl md:text-3xl' : 'mb-5 text-3xl md:text-4xl'">Cyberspace Mapping Search <span class="badge badge-warning badge-sm">{{ tr("实验性") }}</span></h1>
 
       <div ref="searchBoxRef" class="relative mx-auto max-w-2xl">
         <div class="join w-full">
@@ -608,10 +630,26 @@ onBeforeUnmount(() => {
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
-      <section v-if="searchResult" class="mt-10 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+      <section v-if="loading && !searchResult && searchMode === 'mapping'" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="skeleton h-6 w-36"></div>
+          <div class="flex items-center gap-2">
+            <div class="skeleton h-8 w-44"></div>
+            <div class="skeleton h-8 w-20"></div>
+          </div>
+        </div>
+        <div class="space-y-2.5">
+          <div v-for="idx in 6" :key="idx" class="skeleton h-10 w-full rounded-lg"></div>
+        </div>
+      </section>
+
+      <section v-if="searchResult" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
-          <div class="flex min-w-0 flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
+            <span v-if="loading" class="loading loading-spinner loading-xs opacity-60" :aria-label="tr('搜索中')"></span>
+          </div>
+          <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
             <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
             <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
               <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
@@ -626,17 +664,47 @@ onBeforeUnmount(() => {
                 <option value="asc">{{ tr("升序") }}</option>
               </select>
             </div>
+            <button
+              v-if="searchResult.items.length > 0"
+              type="button"
+              class="btn btn-outline btn-sm gap-1"
+              :disabled="loading"
+              :title="tr('管理显示列')"
+              @click="resultsTableRef?.openSettings()"
+            >
+              <Bolt class="size-3.5" aria-hidden="true" />
+              <span>{{ tr("显示列") }}</span>
+            </button>
             <button class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
               {{ tr("导出") }}
             </button>
           </div>
         </div>
         <div v-if="searchResult.items.length === 0" class="py-12 text-center opacity-60">{{ tr("没有匹配的资产。") }}</div>
-        <SearchResultsTable v-else :items="searchResult.items" />
-        <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-end gap-2">
-          <span v-if="searchResult.total > MAX_RESULT_WINDOW" class="mr-auto text-xs opacity-60">{{ tr("最多可浏览前") }} {{ MAX_RESULT_WINDOW }} {{ tr("条结果。") }}</span>
-          <button class="btn btn-sm" :disabled="loading || offset === 0" @click="previousPage">{{ tr("上一页") }}</button>
-          <button class="btn btn-sm" :disabled="loading || offset + PAGE_SIZE >= Math.min(searchResult.total, MAX_RESULT_WINDOW)" @click="nextPage">{{ tr("下一页") }}</button>
+        <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
+          <SearchResultsTable ref="resultsTableRef" :items="searchResult.items" />
+        </div>
+        <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
+            <span>{{ tr('第 {0} / {1} 页 · 第 {2}–{3} 条', [currentPage, totalPages, pageStart, pageEnd]) }}</span>
+            <span v-if="searchResult.total > MAX_RESULT_WINDOW">（{{ tr("最多可浏览前") }} {{ MAX_RESULT_WINDOW }} {{ tr("条结果。") }}）</span>
+          </div>
+          <div class="join">
+            <button type="button" class="btn btn-sm join-item" :disabled="loading || currentPage === 1" @click="goToPage(1)">{{ tr("首页") }}</button>
+            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset === 0" @click="previousPage">{{ tr("上一页") }}</button>
+            <template v-for="(page, index) in visiblePageNumbers" :key="page">
+              <span v-if="index > 0 && page - visiblePageNumbers[index - 1] > 1" class="btn btn-sm btn-disabled join-item px-2">…</span>
+              <button
+                type="button"
+                class="btn btn-sm join-item"
+                :class="page === currentPage ? 'btn-neutral' : ''"
+                :disabled="loading"
+                :aria-current="page === currentPage ? 'page' : undefined"
+                @click="goToPage(page)"
+              >{{ page }}</button>
+            </template>
+            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= cappedTotal" @click="nextPage">{{ tr("下一页") }}</button>
+          </div>
         </div>
       </section>
     </div>
