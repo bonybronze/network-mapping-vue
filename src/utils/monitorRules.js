@@ -51,9 +51,19 @@ export function operationKey(item) {
 
 export function effectiveRule(document, operation) {
   const override = document.operation_rules?.find((item) => operationKey(item) === operationKey(operation))
+  if (override) {
+    return {
+      mode: 'override',
+      defaultExcluded: false,
+      rule: override.rule,
+    }
+  }
+  const baseRule = document.service_defaults?.[operation.service]
+  const defaultExcluded = operation.default_enabled === false
   return {
-    mode: override ? 'override' : 'inherit',
-    rule: override?.rule || document.service_defaults?.[operation.service],
+    mode: 'inherit',
+    defaultExcluded,
+    rule: defaultExcluded && baseRule ? { ...baseRule, enabled: false } : baseRule,
   }
 }
 

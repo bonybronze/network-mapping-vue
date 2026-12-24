@@ -79,6 +79,7 @@ const actionLabels = {
   get 'backup.check'() { return tr("执行归档检查") },
   get 'backup.es.query'() { return tr("查询 ES 备份") },
   get 'backup.es.snapshot.create'() { return tr("创建 ES 快照") },
+  get 'backup.es.snapshot.restore'() { return tr("在线恢复 ES 快照") },
   get 'backup.es.repository.verify'() { return tr("校验 ES 快照仓库") },
   get 'backup.es.restore_mode.enter'() { return tr("进入 ES 备份恢复模式") },
   get 'backup.es.restore_mode.exit'() { return tr("退出 ES 备份恢复模式") },

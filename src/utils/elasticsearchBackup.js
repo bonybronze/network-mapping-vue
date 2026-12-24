@@ -41,8 +41,63 @@ export function esJobOperationInfo(operation) {
       return { label: tr('创建快照'), class: 'badge-primary' }
     case 'verify':
       return { label: tr('仓库校验'), class: 'badge-info' }
+    case 'restore':
+      return { label: tr('在线恢复'), class: 'badge-warning' }
     default:
       return { label: operation || tr('未知'), class: 'badge-ghost' }
+  }
+}
+
+export function restoreModeStrategyLabel(mode) {
+  switch (mode) {
+    case 'close_and_restore':
+      return tr('关闭索引后恢复')
+    case 'rename_restore':
+      return tr('重命名恢复')
+    default:
+      return mode || '--'
+  }
+}
+
+export function recoveryStageInfo(stage) {
+  const normalized = String(stage || '').toUpperCase()
+  switch (normalized) {
+    case 'DONE':
+      return { label: tr('已完成'), class: 'badge-success' }
+    case 'INDEX':
+      return { label: tr('索引文件恢复中'), class: 'badge-info' }
+    case 'VERIFY_INDEX':
+      return { label: tr('校验索引'), class: 'badge-info' }
+    case 'TRANSLOG':
+      return { label: tr('重放事务日志'), class: 'badge-warning' }
+    case 'FINALIZE':
+      return { label: tr('收尾完成中'), class: 'badge-accent' }
+    case 'INIT':
+      return { label: tr('初始化'), class: 'badge-ghost' }
+    default:
+      return { label: stage || tr('未知'), class: 'badge-ghost' }
+  }
+}
+
+export function clusterHealthClass(status) {
+  switch (String(status || '').toLowerCase()) {
+    case 'green':
+      return 'badge-success'
+    case 'yellow':
+      return 'badge-warning'
+    case 'red':
+      return 'badge-error'
+    default:
+      return 'badge-ghost'
+  }
+}
+
+export function previewRenamedIndex(name, pattern, replacement) {
+  if (!name || !pattern || !replacement) return ''
+  try {
+    return name.replace(new RegExp(pattern, 'g'), replacement)
+  } catch {
+    return ''
   }
 }
 

@@ -60,3 +60,27 @@ test('scanner online and alert times must preserve their ordering', () => {
   const rows = policyDiff('scanner_health', scannerHealthDefaults, { ...scannerHealthDefaults, alert_after_seconds: 180 })
   assert.deepEqual(rows, [{ label: '掉线告警时间', before: '90 秒', after: '180 秒', effect: '直接修改' }])
 })
+
+test('default-excluded ES backup operations stay disabled until explicitly overridden', () => {
+  const esBackupOp = {
+    service: 'web_api',
+    operation: 'GET /api/admin/backups/elasticsearch/summary',
+    label: '读取 ES 备份状态汇总',
+    default_enabled: false
+  }
+  const document = normalizeMonitor(legacy)
+  const inherited = effectiveRule(document, esBackupOp)
+  assert.equal(inherited.mode, 'inherit')
+  assert.equal(inherited.defaultExcluded, true)
+  assert.equal(inherited.rule.enabled, false)
+
+  document.operation_rules.push({
+    service: 'web_api',
+    operation: esBackupOp.operation,
+    rule: { ...document.service_defaults.web_api, enabled: true }
+  })
+  const overridden = effectiveRule(document, esBackupOp)
+  assert.equal(overridden.mode, 'override')
+  assert.equal(overridden.defaultExcluded, false)
+  assert.equal(overridden.rule.enabled, true)
+})
