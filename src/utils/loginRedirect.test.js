@@ -62,7 +62,8 @@ test('each role lands on a page it can access without a return address', () => {
 })
 
 test('non-admins cannot restore or directly render system pages, including legacy accounts', () => {
-  const systemPages = ['/admin/users', '/admin/tags', '/admin/intel', '/admin/backups', '/setting',
+  const systemPages = ['/admin/users', '/admin/tags', '/admin/intel', '/admin/backups',
+    '/data/backups/postgresql', '/data/backups/elasticsearch', '/setting',
     '/setting/scan', '/setting/notifications', '/setting/notification-templates', '/scanner',
     '/scanner/example/configuration', '/llm/basic', '/data/export', '/logs/syslog', '/requests',
     '/health', '/analysis/performance']
@@ -76,6 +77,8 @@ test('non-admins cannot restore or directly render system pages, including legac
   for (const path of systemPages) assert.equal(canAccessPage(admin, path), true, path)
   assert.equal(canAccessPage({ ...admin, backup_management: false }, '/admin/backups'), false)
   assert.equal(canAccessPage({ ...admin, backup_management: false }, '/admin/backups/'), false)
+  assert.equal(canAccessPage({ ...admin, backup_management: false }, '/data/backups/postgresql'), false)
+  assert.equal(canAccessPage({ ...admin, backup_management: false }, '/data/backups/elasticsearch'), true)
   assert.equal(canAccessPage(reader, '/analysis/performance/'), false)
   assert.equal(canAccessPage(personal, '/user/info/'), true)
 })

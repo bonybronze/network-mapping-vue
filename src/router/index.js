@@ -22,6 +22,9 @@ const router = createRouter({
     { path: '/data/export/settings', component: () => import('../views/DataExportSettings.vue'), meta: { title: '导出设置' } },
     { path: '/data/export/settings/s3', component: () => import('../views/DataExportS3.vue'), meta: { title: 'S3 存储管理' } },
     { path: '/data/federation', component: () => import('../views/DataFederation.vue'), meta: { title: '联测' } },
+    { path: '/data/backups', redirect: '/data/backups/postgresql' },
+    { name: 'postgresql-backup-management', path: '/data/backups/postgresql', component: () => import('../views/BackupManagement.vue'), meta: { title: 'PostgreSQL 备份' } },
+    { name: 'elasticsearch-backup-management', path: '/data/backups/elasticsearch', component: () => import('../views/ElasticsearchBackupManagement.vue'), meta: { title: 'Elasticsearch 备份' } },
     {
       path: '/analysis',
       component: () => import('../views/AnalysisLayout.vue'),
@@ -48,7 +51,7 @@ const router = createRouter({
     { path: '/llm/providers', component: () => import('../views/LlmProviders.vue'), meta: { title: 'LLM 供应商' } },
     { name: 'intel-report-review', path: '/admin/intel/articles/:articleId/review', component: () => import('../views/IntelReportReview.vue'), meta: { title: '审核报告' } },
     { path: '/admin/intel', component: () => import('../views/ThreatIntelligence.vue'), meta: { title: '威胁情报与自动标记' } },
-    { name: 'backup-management', path: '/admin/backups', component: () => import('../views/BackupManagement.vue'), meta: { title: '数据备份' } },
+    { name: 'backup-management', path: '/admin/backups', redirect: '/data/backups/postgresql' },
     { path: '/open-source', component: () => import('../views/open-source.vue'), meta: { title: '开源项目' } },
     { path: '/open-platform/:section?', component: () => import('../views/OpenPlatform.vue'), meta: { title: '开放平台' } },
     { path: '/developer/open-api', component: () => import('../views/OpenPlatform.vue'), meta: { title: '开发者控制台' } },

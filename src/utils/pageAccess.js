@@ -10,7 +10,7 @@ export function defaultPage(access) {
 export function canAccessPage(access, path) {
   if (!access) return false
   path = path.replace(/\/+$/, '') || '/'
-  if (path === '/admin/backups') return access.role === 1 && access.backup_management !== false
+  if (path === '/admin/backups' || path === '/data/backups/postgresql') return access.role === 1 && access.backup_management !== false
   if (access.role === 1) return true
   if (['/admin', '/setting', '/scanner', '/llm', '/data', '/logs', '/requests', '/health']
     .some(prefix => path === prefix || path.startsWith(`${prefix}/`))) return false

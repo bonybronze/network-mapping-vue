@@ -77,6 +77,13 @@ const actionLabels = {
   get 'backup.job.complete'() { return tr("备份任务完成") },
   get 'backup.run'() { return tr("执行数据备份") },
   get 'backup.check'() { return tr("执行归档检查") },
+  get 'backup.es.query'() { return tr("查询 ES 备份") },
+  get 'backup.es.snapshot.create'() { return tr("创建 ES 快照") },
+  get 'backup.es.repository.verify'() { return tr("校验 ES 快照仓库") },
+  get 'backup.es.restore_mode.enter'() { return tr("进入 ES 备份恢复模式") },
+  get 'backup.es.restore_mode.exit'() { return tr("退出 ES 备份恢复模式") },
+  get 'cli.backup.es.restore_mode.enter'() { return tr("CLI 进入 ES 备份恢复模式") },
+  get 'cli.backup.es.restore_mode.exit'() { return tr("CLI 退出 ES 备份恢复模式") },
   get 'audit.query'() { return tr("查询审计日志") },
   get 'audit.export'() { return tr("导出审计日志") }
 }
