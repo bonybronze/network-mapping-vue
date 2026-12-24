@@ -1,7 +1,7 @@
 <script setup>
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, ref, watch } from 'vue'
-import { Bolt, Check, ChevronDown, ChevronsUpDown, ChevronUp, Copy } from '@lucide/vue'
+import { Check, ChevronDown, ChevronsUpDown, ChevronUp, Copy } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 import { formatDate, timeSettings, timezoneOffsetLabel } from '../i18n/time.js'
 import { formatLocation } from '@/utils/location'
@@ -34,9 +34,9 @@ const props = defineProps({
 // sparse ones stay compact. Every minimum fits the header label plus chevron.
 // computed 而非 setup 常量：tr() 读取响应式 locale，语言切换时表头随页面更新。
 const columns = computed(() => [
-  { key: 'ip', label: 'IP', default: 185, min: 150 },
-  { key: 'domains', label: tr('域名'), default: 205, min: 150 },
-  { key: 'port', label: tr("端口 / 协议"), default: 104, min: 96, natural: true },
+  { key: 'ip', label: 'IP', default: 204, min: 184, natural: true },
+  { key: 'domains', label: tr('域名'), default: 215, min: 160 },
+  { key: 'port', label: tr("端口"), default: 96, min: 88, natural: true },
   { key: 'service', label: tr("服务"), default: 110, min: 96 },
   { key: 'banner', label: 'Banner', default: 160, min: 110 },
   { key: 'os', label: tr("系统线索"), default: 140, min: 112 },
@@ -136,7 +136,7 @@ const columnHelp = {
               :class="column.key === 'ip' ? 'sticky left-0 z-20 bg-base-100' : ''"
               :aria-sort="ariaSort(column.key)"
             >
-              <button type="button" class="flex w-full items-center gap-1 overflow-hidden" :class="column.key === lastVisibleKey ? 'pr-7' : ''" @click="toggleSort(column.key)">
+              <button type="button" class="flex w-full items-center gap-1 overflow-hidden" @click="toggleSort(column.key)">
                 <HelpTooltip v-if="columnHelp[column.key]" :content="tr(columnHelp[column.key])">{{ column.label }}</HelpTooltip>
                 <span v-else class="truncate">{{ column.label }}</span>
                 <Transition name="sort-chevron" mode="out-in">
@@ -153,17 +153,6 @@ const columnHelp = {
                 @dblclick="resetColumn(column.key)"
                 @keydown="onKeydown($event, column.key)"
               ></span>
-              <button
-                v-if="column.key === lastVisibleKey"
-                type="button"
-                class="btn btn-ghost btn-xs btn-square absolute right-2 top-1/2 -translate-y-1/2"
-                :aria-label="tr(&quot;管理显示列&quot;)"
-                :title="tr(&quot;管理显示列&quot;)"
-                :aria-expanded="settingsOpen"
-                @click="openSettings"
-              >
-                <Bolt class="size-4 transition-transform duration-300 ease-out" :class="settingsOpen ? 'rotate-180' : ''" aria-hidden="true" />
-              </button>
             </th>
           </tr>
         </thead>
@@ -176,13 +165,13 @@ const columnHelp = {
                 :class="[rowIndex % 2 === 1 ? 'bg-base-200' : 'bg-base-100', needsScroll ? 'border-r border-base-300/80' : '']"
               >
                 <div class="space-y-1">
-                  <div class="flex items-center gap-1">
+                  <div class="flex items-center gap-0.5">
                     <AutoTooltip :content="item.ip_address" class="min-w-0 flex-1">
                       <a class="link block truncate font-mono" :href="`/asset.html?ip=${encodeURIComponent(item.ip_address)}`" target="_blank" rel="noopener noreferrer">{{ item.ip_address }}</a>
                     </AutoTooltip>
                     <button
                       type="button"
-                      class="btn btn-ghost btn-xs btn-square shrink-0 opacity-0 transition-opacity group-hover:opacity-75 focus-visible:opacity-100 hover:!opacity-100"
+                      class="m-0 inline-flex shrink-0 cursor-pointer items-center justify-center rounded p-0.5 opacity-0 transition-opacity hover:bg-base-300/60 group-hover:opacity-75 focus-visible:opacity-100 hover:!opacity-100"
                       :aria-label="tr('复制 IP')"
                       :title="copiedIp === item.ip_address ? tr('已复制') : tr('复制 IP')"
                       @click.stop="copyIp(item.ip_address)"

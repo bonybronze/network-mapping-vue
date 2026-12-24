@@ -22,7 +22,6 @@ const STORAGE_KEY = 'network_mapping_search_history'
 const SEARCH_MODE_KEY = 'network_mapping_search_mode'
 const MAX_HISTORY = 12
 const PAGE_SIZE = 50
-const MAX_RESULT_WINDOW = 10000
 
 const searchParams = new URLSearchParams(window.location.search)
 const initialQuery = searchParams.get('q')?.trim() || ''
@@ -90,8 +89,8 @@ const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
 const resultsTableRef = ref(null)
 const hasActiveView = computed(() => Boolean(searchResult.value || activeSearch.value || loading.value))
-const cappedTotal = computed(() => Math.min(searchResult.value?.total || 0, MAX_RESULT_WINDOW))
-const totalPages = computed(() => Math.max(1, Math.ceil(cappedTotal.value / PAGE_SIZE)))
+const totalResults = computed(() => searchResult.value?.total || 0)
+const totalPages = computed(() => Math.max(1, Math.ceil(totalResults.value / PAGE_SIZE)))
 const currentPage = computed(() => Math.floor(offset.value / PAGE_SIZE) + 1)
 const pageStart = computed(() => (searchResult.value?.items?.length ? offset.value + 1 : 0))
 const pageEnd = computed(() => offset.value + (searchResult.value?.items?.length || 0))
@@ -435,7 +434,7 @@ function previousPage() {
 }
 
 function nextPage() {
-  if (searchResult.value && offset.value + PAGE_SIZE < Math.min(searchResult.value.total, MAX_RESULT_WINDOW)) runSearch(offset.value + PAGE_SIZE)
+  if (searchResult.value && offset.value + PAGE_SIZE < searchResult.value.total) runSearch(offset.value + PAGE_SIZE)
 }
 
 function changeSortField() {
@@ -687,7 +686,6 @@ onBeforeUnmount(() => {
         <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
             <span>{{ tr('第 {0} / {1} 页 · 第 {2}–{3} 条', [currentPage, totalPages, pageStart, pageEnd]) }}</span>
-            <span v-if="searchResult.total > MAX_RESULT_WINDOW">（{{ tr("最多可浏览前") }} {{ MAX_RESULT_WINDOW }} {{ tr("条结果。") }}）</span>
           </div>
           <div class="join">
             <button type="button" class="btn btn-sm join-item" :disabled="loading || currentPage === 1" @click="goToPage(1)">{{ tr("首页") }}</button>
@@ -703,7 +701,7 @@ onBeforeUnmount(() => {
                 @click="goToPage(page)"
               >{{ page }}</button>
             </template>
-            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= cappedTotal" @click="nextPage">{{ tr("下一页") }}</button>
+            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= totalResults" @click="nextPage">{{ tr("下一页") }}</button>
           </div>
         </div>
       </section>
