@@ -3,6 +3,7 @@ import { tr } from '../i18n/index.js'
 
 import { computed, onMounted, ref, useId } from 'vue'
 import AssetTags from '../components/AssetTags.vue'
+import AutoTagRulesPanel from '../components/AutoTagRulesPanel.vue'
 import { isTagExpired, tagTooltip } from '../utils/assetTags.js'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import http from '../utils/http'
@@ -365,6 +366,8 @@ onMounted(loadCatalog)
           <p v-else class="py-10 text-center text-sm opacity-60">{{ tr("没有符合条件的标签。") }}</p>
         </div>
       </section>
+
+      <AutoTagRulesPanel v-if="canManage" :tags="tags" :categories="categories" />
 
       <section class="card border border-base-300 bg-base-100 shadow-sm">
         <div class="card-body gap-4">
