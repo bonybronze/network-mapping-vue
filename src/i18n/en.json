@@ -6749,6 +6749,8 @@
   "请选择目标标签。": "Please select a target tag.",
   "请至少填写一项匹配规则。": "Please enter at least one match value.",
   "请输入要测试的 IP 地址。": "Please enter an IP address to test.",
+  "每行一项，支持 CIDR、单 IP 或 IP 区间，例如：\n10.20.0.0/16\n198.51.100.1-198.51.100.50\n2001:db8::/32": "One per line. Supports CIDR, single IP, or IP range, e.g.:\n10.20.0.0/16\n198.51.100.1-198.51.100.50\n2001:db8::/32",
+  "每行一项，支持单个 ASN 或区间，例如：\nAS4134\nAS400000-AS409999": "One per line. Supports single ASN or ASN range, e.g.:\nAS4134\nAS400000-AS409999",
   "每行一项，支持精确后缀、单标签通配符 *（不跨段，.gov.* 不匹配 .gov.example.cn）或 ??（两位国家顶级域），例如：\n.gov.*\n.edu.??\nexample.com": "One per line. Supports exact suffixes, single-label wildcard * (non-greedy: .gov.* does not match .gov.example.cn), or ?? (2-letter ccTLD), e.g.:\n.gov.*\n.edu.??\nexample.com",
   "端口 / 协议": "Port / Proto",
   "复制 IP": "Copy IP",

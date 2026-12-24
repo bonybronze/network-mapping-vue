@@ -62,9 +62,9 @@ function matchKindLabel(kind) {
 }
 
 function matchPlaceholder(kind) {
-  if (kind === 'ip_cidr') return tr('每行一项，支持 CIDR、单 IP 或 IP 区间，例如：\n10.20.0.0/16\n198.51.100.1-198.51.100.50\n2001:db8::/32')
-  if (kind === 'asn_range') return tr('每行一项，支持单个 ASN 或区间，例如：\nAS4134\nAS400000-AS409999')
-  return tr('每行一项，支持精确后缀、单标签通配符 *（不跨段，.gov.* 不匹配 .gov.example.cn）或 ??（两位国家顶级域），例如：\n.gov.*\n.edu.??\nexample.com')
+  if (kind === 'ip_cidr') return tr("每行一项，支持 CIDR、单 IP 或 IP 区间，例如：\n10.20.0.0/16\n198.51.100.1-198.51.100.50\n2001:db8::/32")
+  if (kind === 'asn_range') return tr("每行一项，支持单个 ASN 或区间，例如：\nAS4134\nAS400000-AS409999")
+  return tr("每行一项，支持精确后缀、单标签通配符 *（不跨段，.gov.* 不匹配 .gov.example.cn）或 ??（两位国家顶级域），例如：\n.gov.*\n.edu.??\nexample.com")
 }
 
 function apiMessage(error, fallback) {
