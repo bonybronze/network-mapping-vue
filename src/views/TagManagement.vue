@@ -3,6 +3,7 @@ import { tr } from '../i18n/index.js'
 
 import { computed, onMounted, ref, useId } from 'vue'
 import AssetTags from '../components/AssetTags.vue'
+import { isTagExpired, tagTooltip } from '../utils/assetTags.js'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import http from '../utils/http'
 
@@ -310,12 +311,12 @@ onMounted(loadCatalog)
                     :key="tag.id"
                     type="button"
                     class="btn btn-sm"
-                    :class="tag.kind === 'malicious' ? 'btn-error' : tag.kind === 'benign' ? 'btn-success' : 'btn-info'"
+                    :class="[tag.kind === 'malicious' ? 'btn-error' : tag.kind === 'benign' ? 'btn-success' : 'btn-info', isTagExpired(tag) ? 'btn-outline border-dashed opacity-75' : '']"
                     :disabled="assetLoading || !canManage"
-                    :title="tr(&quot;{0} · 点击解绑&quot;, [tag.category_name || &#39;未分类&#39;])"
+                    :title="`${tag.category_name || tr('未分类')} · ${tagTooltip(tag)}`"
                     @click="removeAssetTag(tag)"
                   >
-                    {{ tag.name }} ×
+                    {{ tag.name }}<span v-if="isTagExpired(tag)" class="opacity-80">({{ tr('已过期') }})</span> ×
                   </button>
                   <span v-if="assignedTags.length === 0" class="text-sm opacity-60">{{ tr("暂无标签") }}</span>
                 </div>

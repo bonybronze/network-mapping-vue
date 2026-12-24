@@ -8,6 +8,7 @@ import { computed, markRaw, onMounted, ref, watch } from 'vue'
 import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
 import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
+import { isTagExpired, tagTooltip } from '../utils/assetTags.js'
 import IntelEvidence from '../components/IntelEvidence.vue'
 import WebTechnologies from '@/components/WebTechnologies.vue'
 import WebTechnologyTrademarkNotice from '@/components/WebTechnologyTrademarkNotice.vue'
@@ -895,12 +896,12 @@ const columnHelp = {
               :key="tag.id"
               type="button"
               class="btn btn-sm"
-              :class="tag.kind === 'malicious' ? 'btn-error' : tag.kind === 'benign' ? 'btn-success' : 'btn-info'"
+              :class="[tag.kind === 'malicious' ? 'btn-error' : tag.kind === 'benign' ? 'btn-success' : 'btn-info', isTagExpired(tag) ? 'btn-outline border-dashed opacity-75' : '']"
               :disabled="tagActionLoading"
-              :title="tr(&quot;{0} · {1}（点击移除）&quot;, [tag.category_name || &#39;未分类&#39;, tag.description || tag.name])"
+              :title="`${tag.category_name || tr('未分类')} · ${tagTooltip(tag)} (${tr('点击移除')})`"
               @click="removeTag(tag)"
             >
-              {{ tag.name }} ×
+              {{ tag.name }}<span v-if="isTagExpired(tag)" class="opacity-80">({{ tr('已过期') }})</span> ×
             </button>
           </div>
           <p v-else class="mt-2 text-sm opacity-60">{{ tr("该 IP 暂无标签。") }}</p>

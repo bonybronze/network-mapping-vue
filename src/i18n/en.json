@@ -6699,5 +6699,8 @@
   "设备类型": "Device type",
   "请求头": "Request header",
   "设备": "Device",
-  "大写锁定已开启": "Caps Lock is on"
+  "大写锁定已开启": "Caps Lock is on",
+  "打标时间：{0}": "Tagged at: {0}",
+  "过期时间：{0}": "Expires at: {0}",
+  "点击移除": "Click to remove"
 }
