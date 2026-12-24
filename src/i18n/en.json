@@ -6755,5 +6755,20 @@
   "复制域名": "Copy domain",
   "显示列": "Columns",
   "第 {0} / {1} 页 · 第 {2}–{3} 条": "Page {0} / {1} · Items {2}–{3}",
-  "首页": "First"
+  "首页": "First",
+  "查看账号近期执行的搜索语句和结果概览。": "View recent search queries and result summaries for this account.",
+  "资产搜索": "Asset Search",
+  "IP 搜索": "IP Search",
+  "网段搜索": "Network Search",
+  "端口搜索": "Port Search",
+  "服务搜索": "Service Search",
+  "Banner 搜索": "Banner Search",
+  "搜索历史加载失败": "Failed to load search history",
+  "筛选搜索语句": "Filter search query",
+  "结果数": "Results",
+  "重新搜索": "Search again",
+  "用户信息": "User Info",
+  "查看该用户的账号资料、登录记录与搜索历史。": "View this user's account details, login records, and search history.",
+  "用户信息加载失败": "Failed to load user information",
+  "2FA 状态": "2FA Status"
 }

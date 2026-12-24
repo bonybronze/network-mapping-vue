@@ -10,6 +10,7 @@ import { withAccountVerification } from '@/utils/accountVerification.js'
 import CellText from '@/components/CellText.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
+import UserSearchHistoryCard from '@/components/UserSearchHistoryCard.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
@@ -36,6 +37,7 @@ const loginRecordsLoading = ref(false)
 const loginRecordsFailed = ref(false)
 const loginOutcome = ref('')
 const loginPagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 1 })
+const searchHistoryCard = ref(null)
 const copiedKey = ref('')
 let copyTimer = null
 
@@ -189,6 +191,7 @@ async function reloadAll() {
   })) return
   fetchUserInfo()
   fetchLoginRecords(loginPagination.value.page)
+  searchHistoryCard.value?.reload()
 }
 
 async function saveUserInfo() {
@@ -409,5 +412,11 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <UserSearchHistoryCard
+      ref="searchHistoryCard"
+      endpoint="/api/user/search-history"
+      @error="(title, description) => pushAlert('error', title, description, 7000)"
+    />
   </div>
 </template>

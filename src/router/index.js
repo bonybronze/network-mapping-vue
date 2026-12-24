@@ -40,6 +40,7 @@ const router = createRouter({
     { path: '/health', component: () => import('../views/Health.vue'), meta: { title: '健康告警' } },
     { path: '/notifications', component: () => import('../views/NotificationInbox.vue'), meta: { title: '站内通知' } },
     { path: '/admin/users/create', component: () => import('../views/UserCreate.vue'), meta: { title: '创建用户' } },
+    { path: '/admin/users/:userId(\\d+)', component: () => import('../views/AdminUserDetail.vue'), meta: { title: '用户信息' } },
     { path: '/admin/users', component: () => import('../views/UserManagement.vue'), meta: { title: '用户管理' } },
     { path: '/admin/tags', component: () => import('../views/TagManagement.vue'), meta: { title: '标签管理' } },
     { path: '/llm', redirect: '/llm/basic' },

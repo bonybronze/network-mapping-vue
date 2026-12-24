@@ -420,7 +420,15 @@ onMounted(() => loadUsers({ page: 1 }))
           <tbody>
             <tr v-for="managedUser in users" :key="managedUser.id">
               <td>
-                <div class="font-medium">{{ managedUser.username }} <span v-if="managedUser.isSelf" class="badge badge-outline badge-xs">{{ tr("当前账号") }}</span></div>
+                <div class="font-medium">
+                  <RouterLink
+                    :to="`/admin/users/${managedUser.id}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="no-underline hover:underline active:underline"
+                  >{{ managedUser.username }}</RouterLink>
+                  <span v-if="managedUser.isSelf" class="badge badge-outline badge-xs ml-1">{{ tr("当前账号") }}</span>
+                </div>
                 <div class="mt-1 max-w-52 truncate text-xs opacity-60">{{ managedUser.email || tr("未设置邮箱") }}</div>
               </td>
               <td><span class="badge badge-ghost">{{ tr(roles.find(role => role.id === managedUser.role)?.label || "未知") }}</span></td>
