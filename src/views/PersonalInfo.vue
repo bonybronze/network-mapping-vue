@@ -9,6 +9,7 @@ import AccessVerification from '@/components/AccessVerification.vue'
 import { withAccountVerification } from '@/utils/accountVerification.js'
 import CellText from '@/components/CellText.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
@@ -385,7 +386,7 @@ onBeforeUnmount(() => {
               <th>{{ tr("认证方式") }}</th>
               <th>{{ tr("来源 IP") }}</th>
               <th>{{ tr("说明") }}</th>
-              <th>{{ tr("客户端") }}</th>
+              <th>{{ tr("登录设备") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -395,7 +396,7 @@ onBeforeUnmount(() => {
               <td>{{ loginMethodLabel(record.authMethod) }}</td>
               <td class="max-w-40 font-mono text-xs"><CellText :text="record.sourceIp || '--'" /></td>
               <td>{{ loginReasonLabel(record.reasonCode) }}</td>
-              <td class="max-w-72 truncate text-xs" :title="record.userAgent || ''">{{ record.userAgent || '--' }}</td>
+              <td class="max-w-72"><DeviceInfoBadge :device="record.device" :user-agent="record.userAgent" /></td>
             </tr>
           </tbody>
         </table>

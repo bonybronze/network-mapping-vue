@@ -2,6 +2,8 @@
 import { tr } from '../i18n/index.js'
 
 import { computed } from 'vue'
+import { ExternalLink } from '@lucide/vue'
+import AutoTooltip from '@/components/AutoTooltip.vue'
 import { nativeEvidence, serviceLabel } from '@/utils/serviceDetection'
 import ServiceProducts from './ServiceProducts.vue'
 const props = defineProps({
@@ -10,6 +12,7 @@ const props = defineProps({
   products: { type: Array, default: () => [] },
   identification: { type: Object, default: null },
   productOverflowTooltip: Boolean,
+  jumpUrl: { type: String, default: '' },
 })
 const evidence = computed(() => nativeEvidence(props.data))
 const incomplete = computed(() => props.data?.service_detection_status === 'incomplete')
@@ -17,7 +20,7 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
 
 <template>
   <details v-if="service && evidence.length" class="text-xs">
-    <summary class="cursor-pointer leading-6"><span class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span></summary>
+    <summary class="cursor-pointer leading-6"><span>{{ serviceLabel(service) }}</span></summary>
     <div class="my-2 min-w-48 space-y-2 rounded-lg border border-base-300 bg-base-200/50 p-3">
       <template v-for="item in evidence" :key="item.module">
         <p v-if="['opcua_pubsub','enip_io'].includes(item.module)">{{ serviceLabel(item.module) }} {{ tr("· 被动接收 ·") }} {{ item.result.confirmation }}{{ tr("；不代表源端口开放。") }}</p>
@@ -59,7 +62,20 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
       </template>
     </div>
   </details>
-  <span v-else-if="['dns','vnc','dot','doh','modbus','enip','s7','opcua','mqtt','mqtts','bacnet','ntp','stun','ldap','ldaps','amqp','amqps','snmp','coap','rpcbind','mssql','sql_browser','http3','quic','dtls','tftp','elasticsearch_transport','opcua_pubsub','enip_io'].includes(service)" class="badge badge-outline badge-sm">{{ serviceLabel(service) }}</span>
+  <AutoTooltip v-else-if="service && jumpUrl" :copyable="false">
+    <span tabindex="0" class="cursor-pointer underline decoration-dotted underline-offset-4">{{ serviceLabel(service) }}</span>
+    <template #content>
+      <a
+        :href="jumpUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="link link-hover inline-flex items-center gap-1.5 font-mono text-xs leading-none"
+      >
+        <span class="break-all leading-tight">{{ jumpUrl }}</span>
+        <ExternalLink :size="13" class="shrink-0 -translate-y-px" aria-hidden="true" />
+      </a>
+    </template>
+  </AutoTooltip>
   <span v-else-if="service || !incomplete">{{ serviceLabel(service) }}</span>
   <span v-if="incomplete" class="badge badge-warning badge-outline badge-sm">{{ tr("识别未完成") }}</span>
   <ServiceProducts

@@ -1,8 +1,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { tr } from '../i18n/index.js'
+import CapsLockIndicator from './CapsLockIndicator.vue'
 import OtpCodeInput from './OtpCodeInput.vue'
+import { useCapsLock } from '@/composables/useCapsLock'
 import http from '@/utils/http'
+
+const { focusField: focusCapsLockField, updateCapsLock, clearCapsLock, isCapsLockActive } = useCapsLock()
 
 const fieldId = useId()
 const dialog = ref(null)
@@ -153,7 +157,28 @@ defineExpose({ verify })
       <p v-if="methods && !method" class="mt-4 text-sm">{{ tr('当前账户没有可用的二次验证方式，请联系管理员。') }}</p>
       <fieldset v-if="methods && method" class="fieldset mt-4">
         <label class="fieldset-legend" :for="fieldId" @click="method !== 'password' && ($event.preventDefault(), otpInput?.focus())">{{ tr(labels[method]) }}</label>
-        <input v-if="method === 'password'" :id="fieldId" ref="input" v-model="credential" class="input input-bordered w-full" type="password" autocomplete="current-password" required maxlength="256" :disabled="saving" />
+        <div v-if="method === 'password'" class="relative">
+          <input
+            :id="fieldId"
+            ref="input"
+            v-model="credential"
+            class="input input-bordered w-full pr-10"
+            type="password"
+            autocomplete="current-password"
+            required
+            maxlength="256"
+            :disabled="saving"
+            @focus="focusCapsLockField('verify')"
+            @keydown="updateCapsLock($event, 'verify')"
+            @keyup="updateCapsLock($event, 'verify')"
+            @mousedown="updateCapsLock($event, 'verify')"
+            @blur="clearCapsLock('verify')"
+          />
+          <CapsLockIndicator
+            :visible="isCapsLockActive('verify')"
+            class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+          />
+        </div>
         <OtpCodeInput
           v-else
           :id="fieldId"

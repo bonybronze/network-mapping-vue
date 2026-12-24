@@ -5,15 +5,18 @@ import { computed, inject, onMounted, ref, useId } from 'vue'
 import { useRoute } from 'vue-router'
 import VueQrcode from 'vue-qrcode'
 import AppAlert from '@/components/AppAlert.vue'
+import CapsLockIndicator from '@/components/CapsLockIndicator.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import IpGroupInput from '@/components/IpGroupInput.vue'
 import { ipValues } from '@/utils/ipEntries'
+import { useCapsLock } from '@/composables/useCapsLock'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http, { clearSessionToken } from '@/utils/http'
 import AccessVerification from '@/components/AccessVerification.vue'
 import { withAccountVerification } from '@/utils/accountVerification.js'
 
 const verification = ref(null)
+const { focusField: focusCapsLockField, updateCapsLock, clearCapsLock, isCapsLockActive } = useCapsLock()
 const isAdmin = inject('isAdmin', ref(false))
 const route = useRoute()
 const oidcInvitation = computed(() => typeof route.query.oidc_invitation === 'string' ? route.query.oidc_invitation : '')
@@ -563,15 +566,73 @@ onMounted(() => {
       <div class="space-y-4">
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("当前密码") }}</label></legend>
-          <input :id="`${formFieldId}-1`" v-model="currentPassword" type="password" autocomplete="current-password" class="input input-bordered w-full" required />
+          <div class="relative">
+            <input
+              :id="`${formFieldId}-1`"
+              v-model="currentPassword"
+              type="password"
+              autocomplete="current-password"
+              class="input input-bordered w-full pr-10"
+              required
+              @focus="focusCapsLockField('current')"
+              @keydown="updateCapsLock($event, 'current')"
+              @keyup="updateCapsLock($event, 'current')"
+              @mousedown="updateCapsLock($event, 'current')"
+              @blur="clearCapsLock('current')"
+            />
+            <CapsLockIndicator
+              :visible="isCapsLockActive('current')"
+              class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            />
+          </div>
         </fieldset>
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("新密码") }}</label></legend>
-          <input :id="`${formFieldId}-2`" v-model="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" class="input input-bordered w-full" required />
+          <div class="relative">
+            <input
+              :id="`${formFieldId}-2`"
+              v-model="newPassword"
+              type="password"
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              class="input input-bordered w-full pr-10"
+              required
+              @focus="focusCapsLockField('new')"
+              @keydown="updateCapsLock($event, 'new')"
+              @keyup="updateCapsLock($event, 'new')"
+              @mousedown="updateCapsLock($event, 'new')"
+              @blur="clearCapsLock('new')"
+            />
+            <CapsLockIndicator
+              :visible="isCapsLockActive('new')"
+              class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            />
+          </div>
         </fieldset>
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-3`">{{ tr("确认新密码") }}</label></legend>
-          <input :id="`${formFieldId}-3`" v-model="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" class="input input-bordered w-full" required />
+          <div class="relative">
+            <input
+              :id="`${formFieldId}-3`"
+              v-model="confirmPassword"
+              type="password"
+              autocomplete="new-password"
+              minlength="12"
+              maxlength="128"
+              class="input input-bordered w-full pr-10"
+              required
+              @focus="focusCapsLockField('confirm')"
+              @keydown="updateCapsLock($event, 'confirm')"
+              @keyup="updateCapsLock($event, 'confirm')"
+              @mousedown="updateCapsLock($event, 'confirm')"
+              @blur="clearCapsLock('confirm')"
+            />
+            <CapsLockIndicator
+              :visible="isCapsLockActive('confirm')"
+              class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            />
+          </div>
         </fieldset>
       </div>
 

@@ -31,8 +31,26 @@ const dirty = computed(() => editing.value && !!form.value && JSON.stringify(for
 const problem = computed(() => (form.value ? validateSettings(form.value) : ''))
 
 function providerLabel(provider) {
-  return provider === 'turnstile' ? 'Cloudflare Turnstile' : tr('未启用')
+  if (provider === 'turnstile') return 'Cloudflare Turnstile'
+  if (provider === 'recaptcha') return 'Google reCAPTCHA'
+  if (provider === 'geetest') return tr('极验 Geetest v4')
+  return tr('未启用')
 }
+
+const isGeetest = computed(() => form.value?.provider === 'geetest')
+const publicKeyLabel = computed(() => (isGeetest.value ? 'Captcha ID' : 'Site Key'))
+const secretKeyLabel = computed(() => (isGeetest.value ? 'Captcha Key' : 'Secret Key'))
+const siteKeyPlaceholder = computed(() => {
+  if (form.value?.provider === 'recaptcha') return tr('填写 Google reCAPTCHA Site Key')
+  if (form.value?.provider === 'geetest') return tr('填写极验 Geetest Captcha ID')
+  return tr('填写 Turnstile Site Key')
+})
+const secretKeyPlaceholder = computed(() => {
+  if (form.value?.secret_key_configured) return tr('留空保留当前 Secret')
+  if (form.value?.provider === 'recaptcha') return tr('填写 Google reCAPTCHA Secret Key')
+  if (form.value?.provider === 'geetest') return tr('填写极验 Geetest Captcha Key')
+  return tr('填写 Turnstile Secret Key')
+})
 
 let disposed = false
 let readController
@@ -192,7 +210,7 @@ onBeforeUnmount(() => {
             <dd class="mt-1 text-2xl font-semibold tabular-nums">{{ form.revision }}</dd>
           </div>
           <div class="sm:pl-5">
-            <dt class="text-xs opacity-60">Secret Key</dt>
+            <dt class="text-xs opacity-60">{{ secretKeyLabel }}</dt>
             <dd class="mt-1 text-base font-semibold" :class="savedSecretConfigured ? 'text-success' : 'opacity-70'">{{ savedSecretConfigured ? tr('已配置') : tr('未配置') }}</dd>
           </div>
         </dl>
@@ -203,7 +221,7 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-lg font-semibold">{{ tr('人机验证') }}</h2>
-            <span class="badge badge-sm" :class="savedProvider === 'none' ? 'badge-ghost' : 'badge-soft badge-success'">{{ savedProvider === 'none' ? tr('当前未启用') : tr('当前已启用 Turnstile') }}</span>
+            <span class="badge badge-sm" :class="savedProvider === 'none' ? 'badge-ghost' : 'badge-soft badge-success'">{{ savedProvider === 'none' ? tr('当前未启用') : `${tr('当前已启用')} ${providerLabel(savedProvider)}` }}</span>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" :disabled="saving" @click="toggleEdit">
             <CircleX v-if="editing" :size="15" aria-hidden="true" />
@@ -223,6 +241,8 @@ onBeforeUnmount(() => {
             <select v-if="editing" :id="`${fieldId}-provider`" v-model="form.provider" class="select select-bordered w-full">
               <option value="none">{{ tr('关闭') }}</option>
               <option value="turnstile">Cloudflare Turnstile</option>
+              <option value="recaptcha">Google reCAPTCHA</option>
+              <option value="geetest">{{ tr('极验 Geetest v4') }}</option>
             </select>
             <div v-else :id="`${fieldId}-provider`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ providerLabel(form.provider) }}</div>
           </fieldset>
@@ -230,10 +250,10 @@ onBeforeUnmount(() => {
           <fieldset class="fieldset min-w-0">
             <legend class="fieldset-legend">
               <HelpTooltip :content="tr('用于登录页小组件的公开密钥。')">
-                <label :for="`${fieldId}-site-key`" class="cursor-help">Site Key</label>
+                <label :for="`${fieldId}-site-key`" class="cursor-help">{{ publicKeyLabel }}</label>
               </HelpTooltip>
             </legend>
-            <input v-if="editing" :id="`${fieldId}-site-key`" v-model="form.site_key" class="input input-bordered w-full font-mono" autocomplete="off" maxlength="256" :placeholder="tr('填写 Turnstile Site Key')" />
+            <input v-if="editing" :id="`${fieldId}-site-key`" v-model="form.site_key" class="input input-bordered w-full font-mono" autocomplete="off" maxlength="256" :placeholder="siteKeyPlaceholder" />
             <div v-else :id="`${fieldId}-site-key`" class="flex min-h-10 w-full items-center gap-2 rounded-field bg-base-200 px-3 text-sm" :class="form.site_key ? 'py-1.5 pr-1.5' : 'py-2'">
               <span class="min-w-0 flex-1 break-all font-mono" :class="form.site_key ? 'select-all' : ''">{{ form.site_key || '—' }}</span>
               <button v-if="form.site_key" type="button" class="btn btn-ghost btn-xs btn-square shrink-0" :aria-label="tr(copiedKey === 'site-key' ? '已复制' : '复制')" :title="tr(copiedKey === 'site-key' ? '已复制' : '复制')" @click="copyValue(form.site_key, 'site-key')">
@@ -246,12 +266,12 @@ onBeforeUnmount(() => {
           <fieldset class="fieldset min-w-0">
             <legend class="fieldset-legend w-full justify-between">
               <HelpTooltip :content="tr('仅用于服务端验证，加密保存，保存后不会回显。')">
-                <label :for="`${fieldId}-secret`" class="cursor-help">Secret Key</label>
+                <label :for="`${fieldId}-secret`" class="cursor-help">{{ secretKeyLabel }}</label>
               </HelpTooltip>
               <span class="badge badge-sm badge-ghost">{{ form.secret_key_configured ? tr('已配置') : tr('未配置') }}</span>
             </legend>
             <template v-if="editing">
-              <input :id="`${fieldId}-secret`" v-model="form.secret_key" type="password" class="input input-bordered w-full" autocomplete="new-password" maxlength="2048" :disabled="form.clear_secret" :placeholder="form.secret_key_configured ? tr('留空保留当前 Secret') : tr('填写 Turnstile Secret Key')" />
+              <input :id="`${fieldId}-secret`" v-model="form.secret_key" type="password" class="input input-bordered w-full" autocomplete="new-password" maxlength="2048" :disabled="form.clear_secret" :placeholder="secretKeyPlaceholder" />
               <label v-if="form.secret_key_configured" class="mt-2 flex cursor-pointer items-center gap-2 text-sm">
                 <input v-model="form.clear_secret" type="checkbox" class="checkbox checkbox-sm" :disabled="!!form.secret_key" />
                 {{ tr('清除已保存的 Secret') }}
@@ -262,9 +282,9 @@ onBeforeUnmount(() => {
             </div>
           </fieldset>
 
-          <fieldset class="fieldset min-w-0">
+          <fieldset v-if="!isGeetest" class="fieldset min-w-0">
             <legend class="fieldset-legend">
-              <HelpTooltip :content="tr('每行一个，最多 32 个；包含所填域名及其各级子域名。不含协议、路径、端口或通配符。需与 Cloudflare widget 域名设置一致。')">
+              <HelpTooltip :content="tr('每行一个，最多 32 个；包含所填域名及其各级子域名。不含协议、路径、端口或通配符。需与验证服务控制台域名设置一致。')">
                 <label :for="`${fieldId}-hosts`" class="cursor-help">{{ tr('允许域名') }}</label>
               </HelpTooltip>
             </legend>

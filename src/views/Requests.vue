@@ -9,6 +9,7 @@ import { computed, onMounted, ref, useId } from 'vue'
 import { defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import AppAlert from '@/components/AppAlert.vue'
+import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SystemMaintenanceTooltip from '@/components/SystemMaintenanceTooltip.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
@@ -508,6 +509,7 @@ onMounted(loadAll)
               <th>{{ tr("状态") }}</th>
               <th>{{ tr("耗时") }}</th>
               <th>{{ tr("来源 IP") }}</th>
+              <th>{{ tr("设备") }}</th>
               <th>{{ tr("操作者") }}</th>
               <th>{{ tr("请求 ID") }}</th>
               <th>{{ tr("错误类型") }}</th>
@@ -522,6 +524,7 @@ onMounted(loadAll)
               <td><span class="badge badge-sm" :class="statusClass(item.status_code)">{{ item.status_code }}</span></td>
               <td class="font-mono text-xs">{{ formatDuration(item.duration_ms) }}</td>
               <td class="font-mono text-xs"><AutoTooltip :content="String(item.client_ip || '')" :disabled="!(item.client_ip)"><span class="block truncate" :tabindex="(item.client_ip) ? 0 : undefined">{{ item.client_ip || '--' }}</span></AutoTooltip></td>
+              <td class="max-w-56"><DeviceInfoBadge :device="item.device" :user-agent="item.user_agent || ''" /></td>
               <td>{{ item.actor_name || '--' }}</td>
               <td class="max-w-48">
                 <AutoTooltip :content="String(item.request_id || '')" :disabled="!(item.request_id)"><span class="block truncate font-mono text-xs" :tabindex="(item.request_id) ? 0 : undefined">{{ item.request_id }}</span></AutoTooltip>

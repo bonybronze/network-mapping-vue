@@ -3,10 +3,14 @@ i18n.global.locale.value = 'zh-CN'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loginProof, parseHumanVerificationConfig, verificationAdapter } from './humanVerification.js'
+import { createGeetestLoader, createGeetestWidget } from './humanVerification/geetest.js'
+import { createRecaptchaLoader, createRecaptchaWidget } from './humanVerification/recaptcha.js'
 import { createTurnstileLoader, createTurnstileWidget } from './humanVerification/turnstile.js'
 
 const disabled = { schema_version: 1, provider: 'none', actions: [], widget: null }
 const enabled = { schema_version: 1, provider: 'turnstile', actions: ['login'], widget: { site_key: 'public-fixture' } }
+const recaptchaEnabled = { schema_version: 1, provider: 'recaptcha', actions: ['login'], widget: { site_key: 'recaptcha-site-key' } }
+const geetestEnabled = { schema_version: 1, provider: 'geetest', actions: ['login'], widget: { site_key: 'geetest-captcha-id' } }
 
 test('only an explicit supported policy allows login; failed or unknown policy cannot disable protection', () => {
   assert.deepEqual(parseHumanVerificationConfig(disabled), disabled)
@@ -121,4 +125,67 @@ test('widget expiration refreshes proof, removed callbacks are ignored, and JSON
   assert.equal(events.length, count)
   assert.equal(removals, 1)
   assert.equal(resets, 2)
+})
+
+test('recaptcha and geetest policies, loaders, and proof shapes work as expected', async () => {
+  assert.equal(parseHumanVerificationConfig(recaptchaEnabled).provider, 'recaptcha')
+  assert.equal(verificationAdapter(recaptchaEnabled), createRecaptchaWidget)
+  assert.deepEqual(loginProof(recaptchaEnabled, 'rc-token'), { human_verification: { token: 'rc-token' } })
+
+  assert.equal(parseHumanVerificationConfig(geetestEnabled).provider, 'geetest')
+  assert.equal(verificationAdapter(geetestEnabled), createGeetestWidget)
+  assert.throws(() => loginProof(geetestEnabled, 'plain-string'))
+  const gtProof = {
+    lot_number: 'lot-1',
+    captcha_output: 'out-1',
+    pass_token: 'pass-1',
+    gen_time: '1734900000',
+  }
+  assert.deepEqual(loginProof(geetestEnabled, gtProof), { human_verification: gtProof })
+
+  const rcWin = {}
+  const rcDoc = fakeDocument()
+  const loadRc = createRecaptchaLoader(rcWin, rcDoc)
+  const rcPromise = loadRc()
+  assert.equal(rcDoc.scripts[0].src, 'https://www.google.com/recaptcha/api.js?render=explicit')
+  rcWin.grecaptcha = { render() {}, reset() {} }
+  rcDoc.scripts[0].onload()
+  assert.equal(await rcPromise, rcWin.grecaptcha)
+
+  const gtWin = {}
+  const gtDoc = fakeDocument()
+  const loadGt = createGeetestLoader(gtWin, gtDoc)
+  const gtPromise = loadGt()
+  assert.equal(gtDoc.scripts[0].src, 'https://static.geetest.com/v4/gt4.js')
+  gtWin.initGeetest4 = () => {}
+  gtDoc.scripts[0].onload()
+  assert.equal(await gtPromise, gtWin.initGeetest4)
+
+  const events = []
+  let onSuccessCb
+  let destroyed = 0
+  let resetCalls = 0
+  const ctrl = await createGeetestWidget({}, { siteKey: 'geetest-captcha-id', language: 'zh-cn' }, {
+    token: (value) => events.push(['token', value]),
+    invalidated: (reason) => events.push(['invalidated', reason]),
+    error: (msg) => events.push(['error', msg]),
+  }, () => true, async () => (opts, cb) => {
+    assert.equal(opts.captchaId, 'geetest-captcha-id')
+    assert.equal(opts.language, 'zho')
+    cb({
+      appendTo() {},
+      onSuccess(fn) { onSuccessCb = fn },
+      onError() {},
+      onClose() {},
+      getValidate() { return gtProof },
+      reset() { resetCalls += 1 },
+      destroy() { destroyed += 1 },
+    })
+  })
+  onSuccessCb()
+  assert.deepEqual(events.at(-1), ['token', gtProof])
+  ctrl.reset()
+  assert.equal(resetCalls, 1)
+  ctrl.remove()
+  assert.equal(destroyed, 1)
 })
