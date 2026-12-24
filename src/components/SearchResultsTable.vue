@@ -13,6 +13,7 @@ import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import ColumnSettingsModal from '@/components/ColumnSettingsModal.vue'
 import ServiceLabel from '@/components/ServiceLabel.vue'
 import AssetTags from '@/components/AssetTags.vue'
+import CountryFlag from '@/components/CountryFlag.vue'
 import IntelEvidence from '@/components/IntelEvidence.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
 import TechStackCell from '@/components/TechStackCell.vue'
@@ -196,7 +197,12 @@ const columnHelp = {
                 <span v-else>-</span>
               </td>
               <td v-else-if="column.key === 'asn'"><CellText :text="formatNetworkOwner(item)" /></td>
-              <td v-else-if="column.key === 'location'"><CellText :text="formatLocation(item)" /></td>
+              <td v-else-if="column.key === 'location'">
+                <span class="inline-flex max-w-full items-center gap-1.5">
+                  <CountryFlag :code="item.country_code" />
+                  <CellText :text="formatLocation(item)" />
+                </span>
+              </td>
               <td v-else-if="column.key === 'scan_time'" class="whitespace-nowrap">
                 <span v-if="item.scan_time" class="inline-flex items-center gap-1">
                   {{ formatDate(item.scan_time) }}

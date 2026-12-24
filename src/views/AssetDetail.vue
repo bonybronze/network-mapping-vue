@@ -8,6 +8,7 @@ import { computed, markRaw, onMounted, ref, watch } from 'vue'
 import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
 import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
+import CountryFlag from '../components/CountryFlag.vue'
 import { isTagExpired, tagTooltip } from '../utils/assetTags.js'
 import IntelEvidence from '../components/IntelEvidence.vue'
 import WebTechnologies from '@/components/WebTechnologies.vue'
@@ -635,7 +636,10 @@ const columnHelp = {
                   <p class="mt-1 text-sm opacity-60">{{ mapPoint?.precision || tr("未提供可用的地理位置") }}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <span v-if="mapPoint" class="badge badge-outline">{{ location }}</span>
+                  <span v-if="mapPoint" class="badge badge-outline gap-1.5">
+                    <CountryFlag :code="summary.country_code" />
+                    {{ location }}
+                  </span>
                   <ChartCsvExport
                     :filename="`asset-${summary.ip}-location`"
                     :data="mapCsvData"
@@ -666,7 +670,11 @@ const columnHelp = {
               <dl class="mt-4 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3 text-sm">
                 <dt class="opacity-60">{{ tr("ASN / AS 组织") }}</dt><dd class="break-words">{{ networkOwner }}</dd>
                 <dt class="opacity-60">ISP</dt><dd class="break-words">{{ summary.isp || '-' }}</dd>
-                <dt class="opacity-60">{{ tr("地理位置") }}</dt><dd>{{ location }}</dd>
+                <dt class="opacity-60">{{ tr("地理位置") }}</dt>
+                <dd class="inline-flex items-center gap-1.5">
+                  <CountryFlag :code="summary.country_code" />
+                  <span>{{ location }}</span>
+                </dd>
               </dl>
               <div class="my-5 border-t border-base-300"></div>
               <h3 class="font-semibold">{{ tr("发现时间") }}</h3>

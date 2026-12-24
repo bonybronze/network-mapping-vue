@@ -54,6 +54,7 @@
     "axios": "^1.22.0",
     "codemirror": "^6.0.2",
     "dompurify": "^3.5.1",
+    "flag-icons": "^7.8.0",
     "pnpm": "^12.29.0",
     "vue": "^3.5.47",
     "vue-apexmaps": "^1.2.0",

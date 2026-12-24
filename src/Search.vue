@@ -86,6 +86,7 @@ const errorMessage = ref('')
 const errorSpan = ref(null)
 const searchResult = ref(null)
 const currentAccess = ref(null)
+const isAdmin = computed(() => currentAccess.value?.role === 1)
 const searchMode = ref(loadSearchMode())
 const statisticsGroup = ref('service')
 const statisticsResult = ref(null)
@@ -447,7 +448,12 @@ function onDocumentClick(event) {
 onMounted(() => {
   loadHistory()
   loadTags()
-  http.get('/api/access').then(response => { currentAccess.value = response.data?.data || null }).catch(() => {})
+  http.get('/api/access').then(response => {
+    currentAccess.value = response.data?.data || null
+    if (currentAccess.value?.role !== 1 && searchMode.value === 'domains') {
+      searchMode.value = 'mapping'
+    }
+  }).catch(() => {})
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
   if (initialQuery) doSearch({ generateIfNeeded: searchParams.get('generate') !== '0' })
@@ -511,13 +517,7 @@ onBeforeUnmount(() => {
           </button>
         </div> -->
 
-        <div class="mt-3 flex items-center gap-3 text-xs">
-          <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1">
-            <template v-if="visibleTags.length">
-              <span class="shrink-0 opacity-60">{{ tr('标签：') }}</span>
-              <button v-for="tag in visibleTags" :key="tag.id" type="button" class="badge badge-outline shrink-0 cursor-pointer" :title="tr('添加标签条件：{0}', [tag.name])" @click="appendTag(tag)">{{ tag.name }}</button>
-            </template>
-          </div>
+        <div class="mt-3 flex items-center justify-end gap-3 text-xs">
           <div role="radiogroup" :aria-label="tr('搜索模式')" class="flex shrink-0 items-center gap-3">
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="mapping" />
@@ -527,7 +527,7 @@ onBeforeUnmount(() => {
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
               {{ tr('统计') }}
             </label>
-            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+            <label v-if="isAdmin" class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="domains" />
               {{ tr('域名资产') }}
             </label>
@@ -604,7 +604,7 @@ onBeforeUnmount(() => {
         @update:group="changeStatisticsGroup"
       />
 
-      <SearchDomainAssets v-if="searchMode === 'domains' && activeSearch" :query="activeSearch.query" :run="domainRun" />
+      <SearchDomainAssets v-if="isAdmin && searchMode === 'domains' && activeSearch" :query="activeSearch.query" :run="domainRun" />
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 

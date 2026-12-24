@@ -43,6 +43,9 @@ importers:
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
+      flag-icons:
+        specifier: ^7.8.0
+        version: 7.8.0
       pnpm:
         specifier: ^12.29.0
         version: 12.29.0
@@ -1243,6 +1246,9 @@ packages:
   find-up@4.1.0:
     resolution: {integrity: sha512-PpOwAdQ/YlXQ2vj8a3h8IipDuYRi3wceVQQGYWxNINccq40Anw7BlsEXCMbt1Zt+OLA6Fq9suIpIWD0OsnISlw==}
     engines: {node: '>=8'}
+
+  flag-icons@7.8.0:
+    resolution: {integrity: sha512-L0rpufvED300v7VkecumqIHAy9/tSKOzOIkg1QLkuhx+lZ2hCvmZwxAzdPO6pug4bXpYp0Eo0sWU/ztEk/CYhw==}
 
   follow-redirects@1.16.3:
     resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
@@ -2914,6 +2920,8 @@ snapshots:
     dependencies:
       locate-path: 5.0.0
       path-exists: 4.0.0
+
+  flag-icons@7.8.0: {}
 
   follow-redirects@1.16.3(debug@4.4.3):
     optionalDependencies:

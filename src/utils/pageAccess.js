@@ -20,10 +20,10 @@ export function canAccessPage(access, path) {
   if (path === '/create_scan') return Boolean(access.create_scan)
   if (path === '/audit') return Boolean(access.read_audit)
   if (path === '/') return false
-  if (path === '/domain-discovery' || path.startsWith('/domain-discovery/scopes/')) return Boolean(access.legacy_user || access.read_results)
+  if (path === '/domain-discovery' || path.startsWith('/domain-discovery/scopes/') || path.startsWith('/domains/')) return false
   if (path === '/task' || path.startsWith('/task/')
     || path === '/search.html' || path === '/asset' || path === '/asset.html') return Boolean(access.read_results)
-  return Boolean(access.legacy_user) && (['/domain-discovery', '/monitor', '/open-platform',
+  return Boolean(access.legacy_user) && (['/monitor', '/open-platform',
     '/developer/open-api', '/reports', '/open-source'].includes(path)
-    || path.startsWith('/domains/') || path.startsWith('/reports/') || path.startsWith('/open-platform/'))
+    || path.startsWith('/reports/') || path.startsWith('/open-platform/'))
 }
