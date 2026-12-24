@@ -20,6 +20,7 @@ import { aggregateIpIntel } from '@/utils/ipAggregation'
 import { ChevronDown, ChevronsUpDown, ChevronUp, Files } from '@lucide/vue'
 import { compareItems } from '@/utils/tableSort'
 import { formatLocation } from '@/utils/location'
+import CountryFlag from '@/components/CountryFlag.vue'
 import { routingLocation, routingSummary } from '@/utils/scanRouting'
 import { isProjectionPending, projectionMessage } from '@/utils/projectionStatus'
 
@@ -617,7 +618,10 @@ onBeforeUnmount(() => {
                 <span class="min-w-0 break-all font-medium">{{ row.ip }}</span>
                 <div class="min-w-0 text-right text-xs opacity-70">
                   <div class="break-words">{{ formatNetworkOwner(row) }}</div>
-                  <div class="break-words">{{ formatLocation(row) }}</div>
+                  <div class="inline-flex items-center justify-end gap-1.5 break-words">
+                    <CountryFlag :code="row.country_code" />
+                    <span>{{ formatLocation(row) }}</span>
+                  </div>
                 </div>
               </div>
               <div class="overflow-x-auto">

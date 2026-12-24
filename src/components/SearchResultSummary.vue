@@ -24,13 +24,15 @@ const rows = computed(() => {
 
 <template>
   <span
-    class="min-w-0 break-words text-sm opacity-70"
+    class="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 text-sm opacity-70"
     :title="result?.took_ms == null && result?.es_took_ms != null ? tr('Elasticsearch 查询耗时 {0} ms', [result.es_took_ms]) : null"
   >
-    <template v-if="count != null">“{{ query }}{{ tr('” · 共') }} {{ count }} {{ tr('条') }}</template>
-    <template v-else>“{{ query }}”</template>
+    <AutoTooltip :content="query" :copyable="false" prefer="bottom">
+      <span class="inline-block max-w-44 truncate align-bottom font-mono text-xs sm:max-w-72">“{{ query }}”</span>
+    </AutoTooltip>
+    <span v-if="count != null" class="whitespace-nowrap">· {{ tr('共') }} {{ count }} {{ tr('条') }}</span>
     <AutoTooltip v-if="result?.took_ms != null" :copyable="false" prefer="bottom">
-      <span class="whitespace-nowrap"> {{ tr('· 耗时') }} {{ result.took_ms }} ms</span>
+      <span class="whitespace-nowrap">· {{ tr('耗时') }} {{ result.took_ms }} ms</span>
       <template #content>
         <div class="space-y-0.5">
           <div v-for="row in rows" :key="row">{{ row }}</div>

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
+import CountryFlag from '@/components/CountryFlag.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
 import StatisticsChart from '@/components/StatisticsChart.vue'
 import { locale, tr } from '@/i18n/index.js'
@@ -99,7 +100,12 @@ const shareFormat = computed(() => new Intl.NumberFormat(locale.value, {
               </thead>
               <tbody>
                 <tr v-for="row in rows" :key="row.key === null ? 'missing' : 'bucket:' + row.key">
-                  <th scope="row" class="break-all font-normal">{{ row.label }}</th>
+                  <th scope="row" class="break-all font-normal">
+                    <span class="inline-flex items-center gap-1.5">
+                      <CountryFlag v-if="group === 'country' && row.key" :code="row.key" />
+                      <span>{{ row.label }}</span>
+                    </span>
+                  </th>
                   <td class="text-right tabular-nums">{{ countFormat.format(row.count) }}</td>
                   <td class="text-right tabular-nums">{{ shareFormat.format(row.count / data.total) }}</td>
                 </tr>

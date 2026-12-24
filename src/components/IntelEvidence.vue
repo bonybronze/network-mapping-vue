@@ -5,16 +5,21 @@ import { computed, ref } from 'vue'
 import IntelEvidenceQuote from './IntelEvidenceQuote.vue'
 import { originLabel, safeReference, attackLabel, roleLabel } from '../utils/threatIntel'
 import { formatDateTime } from '../i18n/time.js'
-const props = defineProps({ intel: { type: Object, default: null }, label: { type: String, get default() { return tr("情报") } } })
+const props = defineProps({
+  intel: { type: Object, default: null },
+  label: { type: String, get default() { return tr("情报") } },
+  size: { type: String, default: 'sm' },
+})
+const badgeSizeClass = computed(() => props.size === 'xs' ? 'badge-xs' : 'badge-sm')
 const dialog = ref(null)
 const matches = computed(() => [...(props.intel?.matches || []), ...(props.intel?.expired_matches || []), ...[...(props.intel?.asn_context?.matches || []), ...(props.intel?.asn_context?.expired_matches || [])].map(match => ({ ...match, asnContext: true }))])
 </script>
 
 <template>
   <span v-if="intel" class="inline-flex items-center gap-1">
-    <span v-if="!intel.available" class="badge badge-ghost badge-sm" :title="tr(&quot;情报存储暂时不可用，此状态不表示目标正常&quot;)">{{ tr("情报暂不可用") }}</span>
-    <button v-else-if="intel.risk || intel.expired_matches?.length" type="button" class="badge badge-sm cursor-pointer" :class="intel.risk === 'malicious' ? 'badge-error' : intel.risk ? 'badge-warning' : 'badge-ghost'" @click="dialog?.showModal()">{{ label }}：{{ intel.risk === 'malicious' ? tr("恶意") : intel.risk ? tr("可疑") : tr("已过期") }}</button>
-    <button v-if="intel.available && (intel.asn_context?.risk || intel.asn_context?.expired_matches?.length)" type="button" class="badge badge-outline badge-sm cursor-pointer" :class="intel.asn_context.risk ? 'badge-warning' : 'badge-ghost'" @click="dialog?.showModal()">{{ tr("所属 ASN：") }}{{ intel.asn_context.risk === 'malicious' ? tr("恶意报告") : intel.asn_context.risk ? tr("可疑报告") : tr("已过期") }}</button>
+    <span v-if="!intel.available" class="badge badge-ghost" :class="badgeSizeClass" :title="tr(&quot;情报存储暂时不可用，此状态不表示目标正常&quot;)">{{ tr("情报暂不可用") }}</span>
+    <button v-else-if="intel.risk || intel.expired_matches?.length" type="button" class="badge cursor-pointer" :class="[badgeSizeClass, intel.risk === 'malicious' ? 'badge-error' : intel.risk ? 'badge-warning' : 'badge-ghost']" @click="dialog?.showModal()">{{ label }}：{{ intel.risk === 'malicious' ? tr("恶意") : intel.risk ? tr("可疑") : tr("已过期") }}</button>
+    <button v-if="intel.available && (intel.asn_context?.risk || intel.asn_context?.expired_matches?.length)" type="button" class="badge badge-outline cursor-pointer" :class="[badgeSizeClass, intel.asn_context.risk ? 'badge-warning' : 'badge-ghost']" @click="dialog?.showModal()">{{ tr("所属 ASN：") }}{{ intel.asn_context.risk === 'malicious' ? tr("恶意报告") : intel.asn_context.risk ? tr("可疑报告") : tr("已过期") }}</button>
     <dialog ref="dialog" class="modal">
       <div class="modal-box w-11/12 max-w-3xl text-left whitespace-normal">
         <h2 class="text-lg font-semibold">{{ label }}{{ tr("命中证据") }}</h2>

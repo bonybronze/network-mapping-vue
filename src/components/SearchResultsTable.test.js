@@ -48,11 +48,16 @@ test('search results table renders fixed columns, compact cells and the tech bad
 
     // The settings button overlays the last header cell
     // instead of owning a column, so it costs the data columns no width.
-    assert.equal((html.match(/<col /g) || []).length, 12)
-    assert.equal((html.match(/aria-sort=/g) || []).length, 12)
+    assert.equal((html.match(/<col /g) || []).length, 11)
+    assert.equal((html.match(/aria-sort=/g) || []).length, 11)
     assert.match(html, /table-fixed/)
-    assert.match(html, /管理显示列/)
+    assert.match(html, /sticky left-0/)
+    assert.match(html, /复制 IP/)
+    assert.match(html, /复制域名/)
+    assert.doesNotMatch(html, /aria-label="管理显示列"/)
     assert.match(html, />域名<\/span>/)
+    assert.match(html, />端口<\/span>/)
+    assert.match(html, />443<\/span><span[^>]*>\/tcp<\/span>/)
     assert.doesNotMatch(html, /关联域名/)
     assert.match(html, /q=domain\+%3D\+%22host\.example\.com%22&amp;generate=0/)
     assert.doesNotMatch(html, /cert\.example\.com|provider\.example\.com/)

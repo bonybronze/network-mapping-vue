@@ -37,11 +37,17 @@ test('analysis access is independent from result access', () => {
   assert.ok(!rolePermissions(4).some(permission => permission.id === 'access_analysis'))
 })
 
-test('domain discovery scopes are readable with result access; quick lookup stays unrestricted', () => {
+test('domain discovery and domain assets are restricted to administrators', () => {
+  const admin = { role: 1 }
+  assert.equal(canAccessPage(admin, '/domain-discovery'), true)
+  assert.equal(canAccessPage(admin, '/domain-discovery/scopes/0190f0a0-0000-7000-8000-000000000000'), true)
+  assert.equal(canAccessPage(admin, '/domains/example.com'), true)
+
   const reader = { role: 3, read_results: true }
-  assert.equal(canAccessPage(reader, '/domain-discovery'), true)
-  assert.equal(canAccessPage(reader, '/domain-discovery/scopes/0190f0a0-0000-7000-8000-000000000000'), true)
+  assert.equal(canAccessPage(reader, '/domain-discovery'), false)
+  assert.equal(canAccessPage(reader, '/domain-discovery/scopes/0190f0a0-0000-7000-8000-000000000000'), false)
   assert.equal(canAccessPage(reader, '/domains/example.com'), false)
   assert.equal(canAccessPage({ role: 3, access_analysis: true }, '/domain-discovery'), false)
-  assert.equal(canAccessPage({ role: 2, legacy_user: true }, '/domain-discovery/scopes/x'), true)
+  assert.equal(canAccessPage({ role: 2, legacy_user: true }, '/domain-discovery/scopes/x'), false)
+  assert.equal(canAccessPage({ role: 2, legacy_user: true }, '/domains/example.com'), false)
 })

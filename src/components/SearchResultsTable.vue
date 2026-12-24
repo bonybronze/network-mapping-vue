@@ -1,7 +1,7 @@
 <script setup>
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, ref, watch } from 'vue'
-import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
+import { Check, ChevronDown, ChevronsUpDown, ChevronUp, Copy } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 import { formatDate, timeSettings, timezoneOffsetLabel } from '../i18n/time.js'
 import { formatLocation } from '@/utils/location'
@@ -13,6 +13,7 @@ import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import ColumnSettingsModal from '@/components/ColumnSettingsModal.vue'
 import ServiceLabel from '@/components/ServiceLabel.vue'
 import AssetTags from '@/components/AssetTags.vue'
+import CountryFlag from '@/components/CountryFlag.vue'
 import IntelEvidence from '@/components/IntelEvidence.vue'
 import OsFingerprint from '@/components/OsFingerprint.vue'
 import TechStackCell from '@/components/TechStackCell.vue'
@@ -33,17 +34,16 @@ const props = defineProps({
 // sparse ones stay compact. Every minimum fits the header label plus chevron.
 // computed 而非 setup 常量：tr() 读取响应式 locale，语言切换时表头随页面更新。
 const columns = computed(() => [
-  { key: 'ip', label: 'IP', default: 170, min: 140 },
-  { key: 'domains', label: tr('域名'), default: 205, min: 150 },
-  { key: 'port', label: tr("端口"), default: 80, min: 80, natural: true },
-  { key: 'protocol', label: tr("协议"), default: 84, min: 84, natural: true },
+  { key: 'ip', label: 'IP', default: 204, min: 184, natural: true },
+  { key: 'domains', label: tr('域名'), default: 215, min: 160 },
+  { key: 'port', label: tr("端口"), default: 96, min: 88, natural: true },
   { key: 'service', label: tr("服务"), default: 110, min: 96 },
   { key: 'banner', label: 'Banner', default: 160, min: 110 },
   { key: 'os', label: tr("系统线索"), default: 140, min: 112 },
   { key: 'tech', label: tr("技术栈"), default: 180, min: 160, natural: true },
   { key: 'web', label: tr("网页 / TLS"), default: 200, min: 130 },
   { key: 'asn', label: tr("ASN / AS 组织"), default: 160, min: 150 },
-  { key: 'location', label: tr("位置"), default: 130, min: 96 },
+  { key: 'location', label: tr("位置"), default: 136, min: 104 },
   { key: 'scan_time', label: tr("扫描时间"), default: 168, min: 160, natural: true },
 ])
 
@@ -54,6 +54,22 @@ const columnSettingsRef = ref(null)
 function openSettings() {
   settingsOpen.value = true
   columnSettingsRef.value?.open()
+}
+
+defineExpose({ openSettings })
+
+const copiedIp = ref('')
+let copiedTimer = null
+async function copyIp(ip) {
+  if (!ip) return
+  try {
+    await navigator.clipboard?.writeText(ip)
+    copiedIp.value = ip
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => { copiedIp.value = '' }, 1500)
+  } catch {
+    // Ignore clipboard permission failures.
+  }
 }
 
 // 设置按钮绝对定位嵌在最后一个表头单元格内，不单独占列宽，避免挤压数据列。
@@ -113,8 +129,14 @@ const columnHelp = {
         </colgroup>
         <thead>
           <tr>
-            <th v-for="column in visibleColumns" :key="column.key" class="relative" :aria-sort="ariaSort(column.key)">
-              <button type="button" class="flex w-full items-center gap-1 overflow-hidden" :class="column.key === lastVisibleKey ? 'pr-7' : ''" @click="toggleSort(column.key)">
+            <th
+              v-for="column in visibleColumns"
+              :key="column.key"
+              class="relative"
+              :class="column.key === 'ip' ? 'sticky left-0 z-20 bg-base-100' : ''"
+              :aria-sort="ariaSort(column.key)"
+            >
+              <button type="button" class="flex w-full items-center gap-1 overflow-hidden" @click="toggleSort(column.key)">
                 <HelpTooltip v-if="columnHelp[column.key]" :content="tr(columnHelp[column.key])">{{ column.label }}</HelpTooltip>
                 <span v-else class="truncate">{{ column.label }}</span>
                 <Transition name="sort-chevron" mode="out-in">
@@ -131,39 +153,48 @@ const columnHelp = {
                 @dblclick="resetColumn(column.key)"
                 @keydown="onKeydown($event, column.key)"
               ></span>
-              <button
-                v-if="column.key === lastVisibleKey"
-                type="button"
-                class="btn btn-ghost btn-xs btn-square absolute right-2 top-1/2 -translate-y-1/2"
-                :aria-label="tr(&quot;管理显示列&quot;)"
-                :title="tr(&quot;管理显示列&quot;)"
-                :aria-expanded="settingsOpen"
-                @click="openSettings"
-              >
-                <Bolt class="size-4 transition-transform duration-300 ease-out" :class="settingsOpen ? 'rotate-180' : ''" aria-hidden="true" />
-              </button>
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in displayItems" :key="rowKey(item)">
+          <tr v-for="(item, rowIndex) in displayItems" :key="rowKey(item)" class="group">
             <template v-for="column in visibleColumns" :key="column.key">
-              <td v-if="column.key === 'ip'">
+              <td
+                v-if="column.key === 'ip'"
+                class="sticky left-0 z-10"
+                :class="[rowIndex % 2 === 1 ? 'bg-base-200' : 'bg-base-100', needsScroll ? 'border-r border-base-300/80' : '']"
+              >
                 <div class="space-y-1">
-                  <AutoTooltip :content="item.ip_address">
-                    <a class="link block truncate font-mono" :href="`/asset.html?ip=${encodeURIComponent(item.ip_address)}`" target="_blank" rel="noopener noreferrer">{{ item.ip_address }}</a>
-                  </AutoTooltip>
+                  <div class="flex items-center gap-0.5">
+                    <AutoTooltip :content="item.ip_address" class="min-w-0 flex-1">
+                      <a class="link block truncate font-mono" :href="`/asset.html?ip=${encodeURIComponent(item.ip_address)}`" target="_blank" rel="noopener noreferrer">{{ item.ip_address }}</a>
+                    </AutoTooltip>
+                    <button
+                      type="button"
+                      class="m-0 inline-flex shrink-0 cursor-pointer items-center justify-center rounded p-0.5 opacity-0 transition-opacity hover:bg-base-300/60 group-hover:opacity-75 focus-visible:opacity-100 hover:!opacity-100"
+                      :aria-label="tr('复制 IP')"
+                      :title="copiedIp === item.ip_address ? tr('已复制') : tr('复制 IP')"
+                      @click.stop="copyIp(item.ip_address)"
+                    >
+                      <Check v-if="copiedIp === item.ip_address" class="size-3 text-success" aria-hidden="true" />
+                      <Copy v-else class="size-3" aria-hidden="true" />
+                    </button>
+                  </div>
                   <div v-if="(item.tags || []).length || item.intel || originLabel(item) || item.cdn?.is_cdn || item.cdn?.status === 'suspected'" class="flex flex-wrap items-center gap-1">
                     <CdnBadge :cdn="item.cdn" compact />
                     <AssetTags :tags="item.tags || []" :limit="2" size="xs" />
-                    <IntelEvidence :intel="item.intel" :label="tr(&quot;端点情报&quot;)" />
+                    <IntelEvidence :intel="item.intel" :label="tr(&quot;端点情报&quot;)" size="xs" />
                     <span v-if="originLabel(item)" class="badge badge-outline badge-xs" :title="(item.federation_sources || []).join(', ')">{{ originLabel(item) }}</span>
                   </div>
                 </div>
               </td>
               <td v-else-if="column.key === 'domains'"><AssetDomains :domains="item.domains" compact /></td>
-              <td v-else-if="column.key === 'port'">{{ item.port ?? '-' }}</td>
-              <td v-else-if="column.key === 'protocol'">{{ item.protocol ?? '-' }}</td>
+              <td v-else-if="column.key === 'port'" class="whitespace-nowrap font-mono text-xs">
+                <template v-if="item.port != null">
+                  <span>{{ item.port }}</span><span v-if="item.protocol" class="opacity-60">/{{ item.protocol }}</span>
+                </template>
+                <span v-else>-</span>
+              </td>
               <td v-else-if="column.key === 'service'" class="service-cell">
                 <ServiceLabel
                   :service="item.service"
@@ -196,7 +227,12 @@ const columnHelp = {
                 <span v-else>-</span>
               </td>
               <td v-else-if="column.key === 'asn'"><CellText :text="formatNetworkOwner(item)" /></td>
-              <td v-else-if="column.key === 'location'"><CellText :text="formatLocation(item)" /></td>
+              <td v-else-if="column.key === 'location'">
+                <span class="inline-flex max-w-full items-center gap-1.5">
+                  <CountryFlag :code="item.country_code" />
+                  <CellText class="min-w-0 flex-1" :text="formatLocation(item)" />
+                </span>
+              </td>
               <td v-else-if="column.key === 'scan_time'" class="whitespace-nowrap">
                 <span v-if="item.scan_time" class="inline-flex items-center gap-1">
                   {{ formatDate(item.scan_time) }}

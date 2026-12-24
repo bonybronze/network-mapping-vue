@@ -10,6 +10,8 @@ import { withAccountVerification } from '@/utils/accountVerification.js'
 import CellText from '@/components/CellText.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
+import UserPermissionsSummary from '@/components/UserPermissionsSummary.vue'
+import UserSearchHistoryCard from '@/components/UserSearchHistoryCard.vue'
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 
@@ -19,6 +21,7 @@ const alerts = ref([])
 const userInfo = ref({
   username: '',
   email: '',
+  role: null,
   userType: '--',
   createdAt: '--',
   updatedAt: '--',
@@ -26,6 +29,7 @@ const userInfo = ref({
   lastLoginIp: '--',
   loginRestricted: false
 })
+const currentAccess = ref(null)
 
 const savedUserInfo = ref({ ...userInfo.value })
 const editing = ref(false)
@@ -36,6 +40,7 @@ const loginRecordsLoading = ref(false)
 const loginRecordsFailed = ref(false)
 const loginOutcome = ref('')
 const loginPagination = ref({ page: 1, pageSize: 10, total: 0, totalPages: 1 })
+const searchHistoryCard = ref(null)
 const copiedKey = ref('')
 let copyTimer = null
 
@@ -69,6 +74,7 @@ function normalizeUserInfo(rawUserInfo) {
   return {
     username: rawUserInfo?.username || '',
     email: rawUserInfo?.email || '',
+    role: rawUserInfo?.role ?? null,
     ssoOnly: Boolean(rawUserInfo?.sso_only),
     userType: ({ 1: tr("管理员"), 2: tr("普通用户"), 3: tr("只读用户"), 4: tr("审计用户") })[rawUserInfo?.role] || tr("未知"),
     createdAt: rawUserInfo?.create_time,
@@ -166,11 +172,15 @@ async function fetchLoginRecords(page = 1) {
 async function fetchUserInfo() {
   loadingUserInfo.value = true
   try {
-    const response = await http.get('/api/userinfo/get')
+    const [response, accessResponse] = await Promise.all([
+      http.get('/api/userinfo/get'),
+      http.get('/api/access').catch(() => null),
+    ])
     const rawUserInfo = Array.isArray(response.data) ? response.data[0] : response.data
     const normalizedUserInfo = normalizeUserInfo(rawUserInfo)
     userInfo.value = normalizedUserInfo
     savedUserInfo.value = { ...normalizedUserInfo }
+    currentAccess.value = accessResponse?.data?.data || null
     editing.value = false
   } catch (error) {
     console.error('fetch user info failed', error)
@@ -189,6 +199,7 @@ async function reloadAll() {
   })) return
   fetchUserInfo()
   fetchLoginRecords(loginPagination.value.page)
+  searchHistoryCard.value?.reload()
 }
 
 async function saveUserInfo() {
@@ -345,6 +356,12 @@ onBeforeUnmount(() => {
           <legend class="fieldset-legend">{{ tr("最后一次登录 IP") }}</legend>
           <div class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ userInfo.lastLoginIp }}</div>
         </fieldset>
+
+        <UserPermissionsSummary
+          :role="currentAccess?.role ?? userInfo.role"
+          :access="currentAccess"
+          :legacy-user="Boolean(currentAccess?.legacy_user)"
+        />
       </fieldset>
       </Transition>
 
@@ -409,5 +426,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <UserSearchHistoryCard
+      ref="searchHistoryCard"
+      endpoint="/api/user/search-history"
+      :show-admin-fields="(currentAccess?.role ?? userInfo.role) === 1"
+      @error="(title, description) => pushAlert('error', title, description, 7000)"
+    />
   </div>
 </template>
