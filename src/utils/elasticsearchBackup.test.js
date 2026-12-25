@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { tr } from '../i18n/index.js'
 import {
   buildRestoreExampleCommands,
   clusterHealthClass,
@@ -37,7 +38,7 @@ test('formats snapshot states, job statuses, sizes and durations consistently', 
   assert.equal(slmOperationModeInfo('STOPPED').class, 'badge-error')
   assert.equal(slmOperationModeInfo('STOPPING').class, 'badge-warning')
   assert.match(formatSlmRetention({ expire_after: '30d', min_count: 5, max_count: 50 }), /30d/)
-  assert.equal(formatSlmRetention(null), '未配置自动清理')
+  assert.equal(formatSlmRetention(null), tr('未配置自动清理'))
   assert.deepEqual(slmPolicyIndicesList({ config: { indices: ['idx-a', 'idx-b'] } }), ['idx-a', 'idx-b'])
   assert.deepEqual(slmPolicyIndicesList({ config: { indices: 'idx-a, idx-b' } }), ['idx-a', 'idx-b'])
   assert.equal(slmSchedulePresets().length, 4)
