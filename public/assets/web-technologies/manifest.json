@@ -1264,6 +1264,127 @@
       "license": "CC0-1.0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
       "changes": "Added root fill #24A1C1; original paths unchanged."
+    },
+    "adminer": {
+      "file": "adminer.svg",
+      "kind": "brand",
+      "title": "Adminer",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/adminer.svg",
+      "originalSource": "https://www.adminer.org/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "alertmanager": {
+      "file": "alertmanager.svg",
+      "kind": "brand",
+      "title": "Prometheus Alertmanager",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/alertmanager.svg",
+      "originalSource": "https://prometheus.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "Added viewBox=\"0 0 115.333 114\" matching width/height; original paths unchanged."
+    },
+    "clickhouse": {
+      "file": "clickhouse.svg",
+      "kind": "brand",
+      "title": "ClickHouse",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/clickhouse.svg",
+      "originalSource": "https://clickhouse.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "consul": {
+      "file": "consul.svg",
+      "kind": "brand",
+      "title": "HashiCorp Consul",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/consul.svg",
+      "originalSource": "https://www.consul.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "jaeger": {
+      "file": "jaeger.svg",
+      "kind": "brand",
+      "title": "Jaeger",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/jaeger.svg",
+      "originalSource": "https://www.jaegertracing.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "meilisearch": {
+      "file": "meilisearch.svg",
+      "kind": "brand",
+      "title": "Meilisearch",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/meilisearch.svg",
+      "originalSource": "https://www.meilisearch.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "nats": {
+      "file": "nats.svg",
+      "kind": "brand",
+      "title": "NATS",
+      "provider": "Simple Icons (via Dashboard Icons MCP)",
+      "source": "https://cdn.simpleicons.org/natsdotio/27AAE1",
+      "originalSource": "https://nats.io/",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "changes": "None."
+    },
+    "qdrant": {
+      "file": "qdrant.svg",
+      "kind": "brand",
+      "title": "Qdrant",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/qdrant.svg",
+      "originalSource": "https://qdrant.tech/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "rabbitmq-management": {
+      "file": "rabbitmq-management.svg",
+      "kind": "family",
+      "title": "RabbitMQ",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rabbitmq.svg",
+      "originalSource": "https://www.rabbitmq.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "vault": {
+      "file": "vault.svg",
+      "kind": "brand",
+      "title": "HashiCorp Vault",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/vault.svg",
+      "originalSource": "https://www.vaultproject.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "victoriametrics": {
+      "file": "victoriametrics.svg",
+      "kind": "brand",
+      "title": "VictoriaMetrics",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/victoriametrics.svg",
+      "originalSource": "https://victoriametrics.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
     }
   }
 }

@@ -68,7 +68,9 @@ test('Web evidence renders safely and partial results retain their limits', asyn
     assert.match(databaseConflict, /证据不完整/)
     assert.match(databaseConflict, /证据可能过期/)
     const addedIds = ['blazor', 'discourse', 'fastapi', 'haproxy-stats', 'jupyterhub', 'keycloak', 'mediawiki', 'moodle',
-      'opensearch', 'phoenix-liveview', 'shiny', 'spring-boot-actuator', 'traefik-dashboard']
+      'opensearch', 'phoenix-liveview', 'shiny', 'spring-boot-actuator', 'traefik-dashboard',
+      'adminer', 'alertmanager', 'clickhouse', 'consul', 'jaeger', 'meilisearch', 'nats', 'qdrant',
+      'rabbitmq-management', 'vault', 'victoriametrics']
     const expandedCatalog = await renderToString(createSSRApp(component, { value: {
       status: 'identified', ruleset_version: '2026-12-06.8',
       technologies: [
