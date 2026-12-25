@@ -24,6 +24,7 @@ import CountryFlag from '@/components/CountryFlag.vue'
 import { routingLocation, routingSummary } from '@/utils/scanRouting'
 import { isProjectionPending, projectionMessage } from '@/utils/projectionStatus'
 import { scanProfileLabel } from '@/utils/scanProfiles'
+import { buildTaskTimeline } from '@/utils/taskTimeline'
 
 const access = inject('access')
 const canReadWeb = computed(() => access?.value?.read_web_detection !== false)
@@ -212,17 +213,31 @@ function portAriaSort(ip, key) {
   if (!state || state.key !== key) return 'none'
   return state.direction === 1 ? 'ascending' : 'descending'
 }
-const timelineSteps = computed(() => {
-  if (!task.value) return []
-  const steps = [{ time: formatTime(task.value.task_create_time), get label() { return tr("创建扫描任务") } }]
-  if (task.value.task_start_time) steps.push({ time: formatTime(task.value.task_start_time), get label() { return tr("扫描器开始执行") } })
-  if (task.value.task_end_time) steps.push({
-    time: formatTime(task.value.task_end_time),
-    label: currentExecution.value?.status === 'failed' ? tr("扫描失败：{0}", [task.value.failure_reason || '未知原因']) : tr("扫描结束")
-  })
-  return steps
-})
-const activeStepIndex = computed(() => timelineSteps.value.length - 1)
+const timelineSteps = computed(() => buildTaskTimeline(task.value, currentExecution.value, {
+  formatTime,
+  canReadWeb: canReadWeb.value
+}))
+function timelineNodeClass(state) {
+  if (state === 'error') return 'text-error'
+  if (state === 'warning') return 'text-warning'
+  if (state === 'active') return 'text-info'
+  if (state === 'done') return 'text-success'
+  return 'opacity-40'
+}
+function timelineBadgeClass(state) {
+  if (state === 'error') return 'badge-error badge-soft'
+  if (state === 'warning') return 'badge-warning badge-soft'
+  if (state === 'active') return 'badge-info badge-soft'
+  return 'badge-ghost'
+}
+function timelineLineClass(index) {
+  const prev = timelineSteps.value[index - 1]?.state
+  const curr = timelineSteps.value[index]?.state
+  if (curr === 'error') return 'bg-error/60'
+  if (curr === 'warning') return 'bg-warning/60'
+  if (prev === 'done' && ['done', 'active', 'warning', 'error'].includes(curr)) return 'bg-base-content/50'
+  return ''
+}
 // IP 情报：连续且 ASN/组织/ISP/地区完全相同的 IPv4 行合并为最小覆盖网段。
 const ipIntelRows = computed(() => aggregateIpIntel(task.value?.results || []))
 const INTEL_PAGE_SIZE = 10
@@ -311,18 +326,6 @@ async function changePage(nextPage) {
   if (nextPage < 1 || nextPage > totalPages || loading.value) return
   page.value = nextPage
   await loadTask()
-}
-
-function isNodeActive(index) {
-  return index <= activeStepIndex.value
-}
-
-function isPrevLineActive(index) {
-  return index > 0 && index <= activeStepIndex.value
-}
-
-function isNextLineActive(index) {
-  return index < timelineSteps.value.length - 1 && index < activeStepIndex.value
 }
 
 async function copyTaskId() {
@@ -660,27 +663,46 @@ onBeforeUnmount(() => {
           <div class="divider my-3">Timeline</div>
 
           <div class="min-w-0">
-            <ul class="timeline timeline-vertical w-full [&>li]:min-w-0 [&>li]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-              <li v-for="(step, index) in timelineSteps" :key="step.label">
-                <hr v-if="index > 0" :class="isPrevLineActive(index) ? 'bg-base-content' : ''" />
-                <div class="timeline-start min-w-0 text-xs opacity-70">{{ step.time }}</div>
+            <ul class="timeline timeline-vertical timeline-compact timeline-snap-icon w-full">
+              <li v-for="(step, index) in timelineSteps" :key="step.key">
+                <hr v-if="index > 0" :class="timelineLineClass(index)" />
                 <div class="timeline-middle">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 20 20"
                     fill="currentColor"
-                    class="h-5 w-5"
-                    :class="isNodeActive(index) ? 'text-base-content' : 'opacity-40'"
+                    class="h-4 w-4"
+                    :class="timelineNodeClass(step.state)"
                   >
                     <path
+                      v-if="step.state === 'error'"
+                      fill-rule="evenodd"
+                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
+                      clip-rule="evenodd"
+                    />
+                    <path
+                      v-else-if="step.state === 'warning'"
+                      fill-rule="evenodd"
+                      d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z"
+                      clip-rule="evenodd"
+                    />
+                    <path
+                      v-else
                       fill-rule="evenodd"
                       d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"
                       clip-rule="evenodd"
                     />
                   </svg>
                 </div>
-                <div class="timeline-end timeline-box min-w-0 break-words text-sm">{{ step.label }}</div>
-                <hr v-if="index < timelineSteps.length - 1" :class="isNextLineActive(index) ? 'bg-base-content' : ''" />
+                <div class="timeline-end timeline-box mb-2 w-full min-w-0 break-words px-3 py-2 text-sm">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <span class="font-medium">{{ step.label }}</span>
+                    <span v-if="step.badge" class="badge badge-xs shrink-0" :class="timelineBadgeClass(step.state)">{{ step.badge }}</span>
+                  </div>
+                  <div class="mt-0.5 font-mono text-[11px] opacity-60">{{ step.time }}</div>
+                  <p v-if="step.detail" class="mt-1 text-xs leading-relaxed opacity-75">{{ step.detail }}</p>
+                </div>
+                <hr v-if="index < timelineSteps.length - 1" :class="timelineLineClass(index + 1)" />
               </li>
             </ul>
           </div>

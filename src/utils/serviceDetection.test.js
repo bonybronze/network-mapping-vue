@@ -4,7 +4,10 @@ import { automaticProbeOptions, automaticServiceRequirements, nativeEvidence, se
 test('service inventory is automatic and UDP requirements follow the transport profile', () => {
   assert.deepEqual(automaticServiceRequirements('service_inventory'), [])
   assert.deepEqual(automaticServiceRequirements('vulnerability_scan'), [])
-  assert.deepEqual(automaticServiceRequirements('udp_inventory'), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
+  assert.deepEqual(automaticServiceRequirements('udp_inventory'), [
+    'dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp',
+    'sql_browser', 'http3', 'quic', 'dtls', 'tftp', 'nbns', 'sip', 'memcached_udp'
+  ])
   // The retired passive profile has no automatic requirements anymore.
   assert.deepEqual(automaticServiceRequirements('udp_passive'), [])
 })

@@ -177,7 +177,7 @@ test('UDP-only service identification uses its default service ports and preserv
   assert.equal(p.requests[0].payload.inventory, undefined)
 })
 
-test('UDP preview and creation default to the 11 standard non-optIn services', async () => {
+test('UDP preview and creation default to all 16 UDP services', async () => {
   const p = page()
   p.scanProfile.value = 'service_inventory'
   p.tcpEnabled.value = false
@@ -190,6 +190,7 @@ test('UDP preview and creation default to the 11 standard non-optIn services', a
   assert.equal(await p.submitTask(), true)
   assert.equal(p.requests.length, 2)
   for (const {payload} of p.requests) {
+    assert.equal(payload.required_services.length, 16)
     assert.deepEqual(payload.required_services, services.defaultUdpServiceValues)
     assert.equal(payload.port, '53,8443')
     assert.deepEqual(payload.service_probe_options, {server_name: 'web.example'})

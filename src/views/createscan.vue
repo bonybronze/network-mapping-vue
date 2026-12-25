@@ -89,7 +89,7 @@ const placement = ref(null)
 const placementLoading = ref(false)
 let placementRequest = 0
 
-// P0-1: align default UDP selection with backend DEFAULT_UDP_SERVICES (11 standard protocols).
+// Default UDP selection includes all 16 supported UDP protocols.
 const defaultUdpServices = [...defaultUdpServiceValues]
 const selectedUdpServices = ref([...defaultUdpServices])
 const defaultTcpServices = tcpServiceChoices.map(service => service.value)
@@ -866,7 +866,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                     :items="udpServices"
                     :default-values="defaultUdpServices"
                     :show-port="true"
-                    :hint="tr('默认勾选 11 种标准 UDP 协议；标有“按需”的协议可按需启用。')"
+                    :hint="tr('默认全选全部 16 种 UDP 协议，可按需取消勾选。')"
                   />
                 </div>
               </details>

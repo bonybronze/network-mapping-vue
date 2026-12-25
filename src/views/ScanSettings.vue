@@ -551,7 +551,7 @@ onMounted(fetchSettings)
             :items="udpServices"
             :default-values="defaultUdpServiceValues"
             :show-port="true"
-            :hint="tr('默认勾选 11 种标准 UDP 协议；标有“按需”的协议（NTP/STUN/NBNS/SIP/Memcached UDP）可按需勾选。')"
+            :hint="tr('默认全选全部 16 种 UDP 协议，可按需取消勾选。')"
           />
           <label v-if="editor.protocolType === 'both'" class="label mt-1 cursor-pointer justify-start gap-2">
             <input v-model="editor.skipOpenTcp" type="checkbox" class="checkbox checkbox-xs" />

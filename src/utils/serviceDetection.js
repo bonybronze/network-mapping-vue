@@ -62,8 +62,8 @@ export const udpServices = [
   { value: 'dns_udp', label: 'DNS UDP', port: 53, category: 'network' },
   { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818, category: 'industrial' },
   { value: 'bacnet', label: 'BACnet/IP', port: 47808, category: 'industrial' },
-  { value: 'ntp', label: 'NTP', port: 123, optIn: true, category: 'network' },
-  { value: 'stun', label: 'STUN', port: 3478, optIn: true, category: 'network' },
+  { value: 'ntp', label: 'NTP', port: 123, category: 'network' },
+  { value: 'stun', label: 'STUN', port: 3478, category: 'network' },
   { value: 'snmp', label: 'SNMPv3', port: 161, category: 'network' },
   { value: 'coap', label: 'CoAP', port: 5683, category: 'messaging' },
   { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111, category: 'network' },
@@ -72,14 +72,12 @@ export const udpServices = [
   { value: 'quic', label: 'QUIC', port: 853, tls: true, category: 'web' },
   { value: 'dtls', label: 'DTLS', port: 5684, tls: true, category: 'web' },
   { value: 'tftp', label: 'TFTP', port: 69, category: 'remote' },
-  { value: 'nbns', label: 'NBNS', port: 137, optIn: true, category: 'network' },
-  { value: 'sip', label: 'SIP', port: 5060, optIn: true, category: 'network' },
-  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, optIn: true, category: 'database' }
+  { value: 'nbns', label: 'NBNS', port: 137, category: 'network' },
+  { value: 'sip', label: 'SIP', port: 5060, category: 'network' },
+  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, category: 'database' }
 ]
 
-export const defaultUdpServiceValues = udpServices
-  .filter(service => !service.optIn)
-  .map(service => service.value)
+export const defaultUdpServiceValues = udpServices.map(service => service.value)
 
 export const serviceCategoryOrder = [
   'web',

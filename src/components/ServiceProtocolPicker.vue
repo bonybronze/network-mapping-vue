@@ -127,7 +127,6 @@ function resetDefault() {
             <span class="text-xs">
               {{ item.label }}<template v-if="showPort && item.port"> · {{ item.port }}</template>
             </span>
-            <span v-if="item.optIn" class="badge badge-outline badge-xs opacity-70">{{ tr('按需') }}</span>
           </label>
         </div>
       </div>
