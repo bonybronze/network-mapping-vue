@@ -1,6 +1,7 @@
 <script setup>
 import { versionRepositories } from './utils/versionUpdates.js'
 import { useResourceEvents } from '@/composables/useResourceEvents'
+import { createSessionKeepaliveController } from '@/composables/useSessionKeepalive'
 import { tr } from './i18n/index.js'
 
 import { computed, onBeforeUnmount, onMounted, provide, readonly, ref, watch } from 'vue'
@@ -94,6 +95,7 @@ async function loadServerVersion() {
 }
 
 let disposed = false, roleVersion = 0, maintenanceVersion = 0, esRestoreVersion = 0
+const sessionKeepalive = createSessionKeepaliveController()
 
 async function loadCurrentRole() {
   if (disposed) return
@@ -102,6 +104,7 @@ async function loadCurrentRole() {
     const response = await http.get('/api/access')
     if (disposed || version !== roleVersion) return
     access.value = response.data?.data || null
+    if (access.value) sessionKeepalive.start()
     if (isAdmin.value) {
       await Promise.all([loadMaintenanceStatus(), loadEsRestoreModeStatus()])
       if (!serverVersion.value) await loadServerVersion()
@@ -118,6 +121,7 @@ async function loadCurrentRole() {
     console.error('load current role failed', error)
     if (error?.response?.status === 401) {
       access.value = null
+      sessionKeepalive.stop()
       inboxNotifications.stop()
     }
   }
@@ -148,6 +152,7 @@ async function loadEsRestoreModeStatus() {
 }
 
 function onSessionExpired() {
+  sessionKeepalive.stop()
   reLoginModalRef.value?.open()
 }
 
@@ -213,12 +218,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true; roleVersion++; maintenanceVersion++; esRestoreVersion++
   window.removeEventListener('session-expired', onSessionExpired)
+  sessionKeepalive.stop()
   inboxNotifications.dispose()
 })
 
 async function handleLogout() {
   if (logoutLoading.value) return
   logoutLoading.value = true
+  sessionKeepalive.stop()
   try {
     let response = await http.post('/api/auth/logout', null, {
       validateStatus: () => true,

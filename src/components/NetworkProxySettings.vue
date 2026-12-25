@@ -2,6 +2,7 @@
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { tr } from '../i18n/index.js'
 import { computed, onMounted, ref, useId, watch } from 'vue'
+import { CircleX, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { formatDateTime } from '../i18n/time.js'
@@ -14,6 +15,7 @@ const loading = ref(false)
 const saving = ref(false)
 const testing = ref(false)
 const clearing = ref(false)
+const editing = ref(false)
 const alert = ref(null)
 const testUrl = ref('https://example.com/')
 const form = ref({
@@ -51,11 +53,16 @@ const proxyErrors = {
 function proxyReason(code) { return proxyErrors[code] || tr("操作失败，请稍后重试。") }
 function showAlert(type, title, description = '') { alert.value = { type, title, description } }
 
-const hasUnsavedChanges = computed(() => form.value.proxy_mode !== savedMode.value
-  || (form.value.proxy_mode === 'custom' && form.value.proxy_url.trim() !== ''))
+const hasUnsavedChanges = computed(() => editing.value && (form.value.proxy_mode !== savedMode.value
+  || (form.value.proxy_mode === 'custom' && form.value.proxy_url.trim() !== '')))
 const customUrlRequired = computed(() => form.value.proxy_mode === 'custom' && !form.value.proxy_configured && !form.value.proxy_url.trim())
 const canSave = computed(() => hasUnsavedChanges.value && !saving.value && !loading.value && !customUrlRequired.value)
 const canTest = computed(() => !testing.value && !loading.value && !saving.value && !clearing.value && !customUrlRequired.value)
+const proxyModeLabel = computed(() => ({
+  system: tr("沿用系统环境代理（HTTPS_PROXY 等）"),
+  direct: tr("直接连接"),
+  custom: tr("指定代理")
+}[form.value.proxy_mode] || form.value.proxy_mode))
 
 watch(hasUnsavedChanges, (value) => emit('dirty', value), { immediate: true })
 
@@ -71,6 +78,18 @@ function applySettings(data) {
     config_error: data?.error || null
   }
   savedMode.value = form.value.proxy_mode
+  editing.value = false
+}
+
+function toggleEdit() {
+  if (loading.value || saving.value || clearing.value) return
+  if (editing.value) {
+    form.value.proxy_mode = savedMode.value
+    form.value.proxy_url = ''
+    editing.value = false
+    return
+  }
+  editing.value = true
 }
 
 async function load() {
@@ -173,18 +192,19 @@ onMounted(load)
 <template>
   <div class="card bg-base-100 card-border border-base-300 p-4">
     <ConfirmDialog ref="confirmDialog" />
-    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3 border-b border-base-300 pb-3">
       <div>
         <h3 class="font-semibold">{{ tr("网络") }}</h3>
         <p class="mt-1 text-xs opacity-60">{{ tr("配置服务器访问外部服务时使用的全局代理。模块内的局部代理可覆盖此设置。") }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button class="btn btn-ghost btn-sm rounded-lg" :disabled="!canTest" @click="test">
+        <button type="button" class="btn btn-ghost btn-sm rounded-lg" :disabled="!canTest" @click="test">
           <span v-if="testing" class="loading loading-spinner loading-xs"></span>
           {{ testing ? tr("测试中…") : tr("测试连接") }}
         </button>
         <button
-          v-if="form.proxy_configured"
+          v-if="editing && form.proxy_configured"
+          type="button"
           class="btn btn-ghost btn-sm rounded-lg"
           :disabled="clearing || saving"
           @click="clearCredentials"
@@ -192,14 +212,10 @@ onMounted(load)
           <span v-if="clearing" class="loading loading-spinner loading-xs"></span>
           {{ clearing ? tr("清除中…") : tr("清除代理") }}
         </button>
-        <button
-          class="btn btn-neutral btn-sm rounded-lg"
-          :class="hasUnsavedChanges ? 'visible' : 'invisible'"
-          :disabled="!canSave"
-          @click="save"
-        >
-          <span v-if="saving" class="loading loading-spinner loading-xs"></span>
-          {{ saving ? tr("保存中") : tr("保存") }}
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || saving || clearing" @click="toggleEdit">
+          <CircleX v-if="editing" :size="15" aria-hidden="true" />
+          <SquarePen v-else :size="15" aria-hidden="true" />
+          {{ tr(editing ? "取消编辑" : "编辑配置") }}
         </button>
       </div>
     </div>
@@ -215,33 +231,37 @@ onMounted(load)
     <fieldset v-else class="space-y-4" :disabled="saving || clearing">
       <fieldset class="fieldset min-w-0 w-full">
         <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`"><HelpTooltip :content="tr('决定出站连接使用直连、系统代理还是自定义代理。')">{{ tr("代理方式") }}</HelpTooltip></label></legend>
-        <select :id="`${formFieldId}-mode`" v-model="form.proxy_mode" class="select select-bordered w-full">
+        <select v-if="editing" :id="`${formFieldId}-mode`" v-model="form.proxy_mode" class="select select-bordered w-full">
           <option value="system">{{ tr("沿用系统环境代理（HTTPS_PROXY 等）") }}</option>
           <option value="direct">{{ tr("直接连接") }}</option>
           <option value="custom">{{ tr("指定代理") }}</option>
         </select>
+        <div v-else :id="`${formFieldId}-mode`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ proxyModeLabel }}</div>
       </fieldset>
 
       <fieldset v-if="form.proxy_mode === 'custom'" class="fieldset min-w-0 w-full">
         <legend class="fieldset-legend">
-          <label :for="`${formFieldId}-url`">{{ tr("代理地址") }}{{ form.proxy_configured ? tr("（留空保留）") : '' }}</label>
+          <label :for="`${formFieldId}-url`">{{ tr("代理地址") }}{{ editing && form.proxy_configured ? tr("（留空保留）") : '' }}</label>
         </legend>
-        <input
-          :id="`${formFieldId}-url`"
-          v-model="form.proxy_url"
-          type="text"
-          autocomplete="off"
-          maxlength="2048"
-          class="input input-bordered w-full"
-          :placeholder="tr('socks5h://用户名:密码@代理主机:1080')"
-        />
-        <span v-if="form.proxy_configured" class="label-text-alt break-all opacity-60">{{ tr("已配置：") }}{{ form.proxy_endpoint }}{{ tr("（认证信息不回显）") }}</span>
-        <span class="label-text-alt opacity-60">{{ tr("支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H；SOCKS5H 由代理解析目标域名。") }}</span>
+        <template v-if="editing">
+          <input
+            :id="`${formFieldId}-url`"
+            v-model="form.proxy_url"
+            type="text"
+            autocomplete="off"
+            maxlength="2048"
+            class="input input-bordered w-full"
+            :placeholder="tr('socks5h://用户名:密码@代理主机:1080')"
+          />
+          <span v-if="form.proxy_configured" class="label-text-alt break-all opacity-60">{{ tr("已配置：") }}{{ form.proxy_endpoint }}{{ tr("（认证信息不回显）") }}</span>
+          <span class="label-text-alt opacity-60">{{ tr("支持 HTTP、HTTPS、SOCKS5 和 SOCKS5H；SOCKS5H 由代理解析目标域名。") }}</span>
+        </template>
+        <div v-else :id="`${formFieldId}-url`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm break-all">{{ form.proxy_configured ? form.proxy_endpoint : '—' }}</div>
       </fieldset>
       <p v-else-if="form.proxy_configured" class="text-xs break-all opacity-60">{{ tr("已保存代理地址（当前未使用）：") }}{{ form.proxy_endpoint }}</p>
-      <p v-if="customUrlRequired" class="text-xs text-warning">{{ tr("指定代理模式需要填写代理地址。") }}</p>
+      <p v-if="editing && customUrlRequired" class="text-xs text-warning">{{ tr("指定代理模式需要填写代理地址。") }}</p>
 
-      <fieldset class="fieldset min-w-0 w-full">
+      <fieldset v-if="editing" class="fieldset min-w-0 w-full">
         <legend class="fieldset-legend"><label :for="`${formFieldId}-test`"><HelpTooltip :content="tr('仅用于测试连接，不保存。支持 HTTP 和 HTTPS 地址。')">{{ tr("测试目标") }}</HelpTooltip></label></legend>
         <input
           :id="`${formFieldId}-test`"
@@ -257,6 +277,13 @@ onMounted(load)
 
       <p class="text-xs opacity-60">{{ tr("局部“指定代理”或“直接连接”会覆盖全局；局部“沿用系统”表示跟随全局。保存只对之后领取的任务生效。") }}</p>
       <p v-if="form.updated_at" class="text-xs opacity-60">{{ tr("当前版本 #{0}，更新于 {1}", [form.revision, formatDateTime(form.updated_at)]) }}</p>
+
+      <div v-if="editing">
+        <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="!canSave" @click="save">
+          <span v-if="saving" class="loading loading-spinner loading-xs"></span>
+          {{ saving ? tr("保存中") : tr("保存配置") }}
+        </button>
+      </div>
     </fieldset>
   </div>
 </template>

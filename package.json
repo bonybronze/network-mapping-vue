@@ -6,7 +6,7 @@
   "scripts": {
     "test:groups": "node --test src/utils/configGroups.test.js src/components/GroupSelect.test.js src/components/GroupAsnPicker.test.js src/utils/pageAccess.test.js src/main.test.js src/utils/ipEntries.test.js src/components/IpGroupInput.test.js src/components/GroupValueInput.test.js src/components/TagSearchInput.test.js",
     "test:ui": "node --test src/composables/useUnsavedChanges.test.js",
-    "test:auth": "node --test src/Login.test.js src/utils/loginRedirect.test.js src/utils/frontendDeployment.test.js",
+    "test:auth": "node --test src/Login.test.js src/utils/loginRedirect.test.js src/utils/frontendDeployment.test.js src/utils/sessionKeepalive.test.js",
     "test:human-verification": "node --test src/utils/humanVerification.test.js src/utils/humanVerificationSettings.test.js",
     "test:client-device": "node --test src/utils/clientDevice.test.js",
     "test:web-analytics": "node --test src/utils/webAnalytics.test.js src/utils/webAnalyticsSettings.test.js",

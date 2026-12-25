@@ -2,6 +2,7 @@
 import { tr } from '../i18n/index.js'
 
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { CircleX, SquarePen } from '@lucide/vue'
 import AppAlert from '@/components/AppAlert.vue'
 import http from '@/utils/http'
 import { applyTimeSettings, offsetLabel } from '../i18n/time.js'
@@ -22,10 +23,11 @@ const timezoneListId = `timezone-list-${useId()}`
 const loading = ref(true)
 const failed = ref(false)
 const saving = ref(false)
+const editing = ref(false)
 const alert = ref(null)
 const now = ref(Date.now())
 let clockTimer
-const dirty = computed(() => saved.value !== null && JSON.stringify(document.value) !== JSON.stringify(saved.value))
+const dirty = computed(() => editing.value && saved.value !== null && JSON.stringify(document.value) !== JSON.stringify(saved.value))
 watch(dirty, (value) => emit('dirty', value))
 const labels = { get 'Asia/Shanghai'() { return tr("中国大陆") }, get 'Asia/Hong_Kong'() { return tr("中国香港") }, get 'Asia/Macau'() { return tr("中国澳门") }, get 'Asia/Taipei'() { return tr("中国台湾") }, get UTC() { return tr("协调世界时") }, get 'Asia/Tokyo'() { return tr("日本") }, get 'Asia/Singapore'() { return tr("新加坡") }, get 'America/New_York'() { return tr("美国纽约") }, get 'Europe/London'() { return tr("英国伦敦") } }
 function label(zone) {
@@ -115,6 +117,18 @@ function apply(data) {
   document.value = { ...data.document }
   saved.value = { ...data.document }
   revision.value = data.revision
+  editing.value = false
+  closeTimezone()
+}
+function toggleEdit() {
+  if (loading.value || saving.value || failed.value) return
+  if (editing.value) {
+    if (saved.value) document.value = { ...saved.value }
+    closeTimezone()
+    editing.value = false
+    return
+  }
+  editing.value = true
 }
 async function load() {
   loading.value = true
@@ -161,9 +175,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="card bg-base-100 card-border border-base-300 p-4">
-    <div class="mb-3 flex items-start justify-between gap-3">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3 border-b border-base-300 pb-3">
       <div><h3 class="font-semibold">{{ tr("时区设置") }}</h3><p class="mt-1 text-xs opacity-60">{{ tr("统一系统时间显示、统计周期、邮件时间和报告计划。") }}</p></div>
-      <button class="btn btn-neutral btn-sm rounded-lg" :class="dirty ? 'visible' : 'invisible'" :disabled="!dirty || loading || saving || failed" @click="save"><span v-if="saving" class="loading loading-spinner loading-xs" />{{ saving ? tr("保存中") : tr("保存") }}</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="loading || saving || failed" @click="toggleEdit">
+        <CircleX v-if="editing" :size="15" aria-hidden="true" />
+        <SquarePen v-else :size="15" aria-hidden="true" />
+        {{ tr(editing ? "取消编辑" : "编辑配置") }}
+      </button>
     </div>
     <AppAlert v-if="alert" v-bind="alert" @close="alert = null" />
     <div v-if="loading" class="flex items-center gap-2 py-3 text-sm opacity-60"><span class="loading loading-spinner loading-sm" />{{ tr("正在读取时区设置...") }}</div>
@@ -171,7 +189,7 @@ onBeforeUnmount(() => {
     <fieldset v-else :disabled="saving" class="grid gap-4 md:grid-cols-2">
       <fieldset class="fieldset min-w-0 w-full md:col-span-2">
         <legend class="fieldset-legend"><label :for="`${timezoneListId}-trigger`">{{ tr("系统时区") }}</label></legend>
-        <div ref="timezoneDropdown" class="dropdown w-full" :class="timezoneOpen ? 'dropdown-open' : 'dropdown-close'" @focusout="timezoneFocusout">
+        <div v-if="editing" ref="timezoneDropdown" class="dropdown w-full" :class="timezoneOpen ? 'dropdown-open' : 'dropdown-close'" @focusout="timezoneFocusout">
           <button
             :id="`${timezoneListId}-trigger`"
             ref="timezoneTrigger"
@@ -219,9 +237,18 @@ onBeforeUnmount(() => {
             <p v-if="!options.length" role="status" class="px-3 py-4 text-sm text-base-content/60">{{ tr("没有匹配的时区，请尝试其他关键词。") }}</p>
           </div>
         </div>
+        <div v-else :id="`${timezoneListId}-trigger`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm break-words">{{ selected ? label(selected) : document.timezone }}</div>
       </fieldset>
-      <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("时间制式") }}</label></legend><select :id="`${formFieldId}-1`" v-model="document.hourCycle" class="select select-bordered w-full"><option value="24">{{ tr("24 小时制") }}</option><option value="12">{{ tr("12 小时制") }}</option></select></fieldset>
-      <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("日期格式") }}</label></legend><select :id="`${formFieldId}-2`" v-model="document.dateFormat" class="select select-bordered w-full"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="YYYY/MM/DD">YYYY/MM/DD</option><option value="DD/MM/YYYY">DD/MM/YYYY</option></select></fieldset>
+      <fieldset class="fieldset min-w-0 w-full">
+        <legend class="fieldset-legend"><label :for="`${formFieldId}-1`">{{ tr("时间制式") }}</label></legend>
+        <select v-if="editing" :id="`${formFieldId}-1`" v-model="document.hourCycle" class="select select-bordered w-full"><option value="24">{{ tr("24 小时制") }}</option><option value="12">{{ tr("12 小时制") }}</option></select>
+        <div v-else :id="`${formFieldId}-1`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 text-sm">{{ document.hourCycle === '12' ? tr("12 小时制") : tr("24 小时制") }}</div>
+      </fieldset>
+      <fieldset class="fieldset min-w-0 w-full">
+        <legend class="fieldset-legend"><label :for="`${formFieldId}-2`">{{ tr("日期格式") }}</label></legend>
+        <select v-if="editing" :id="`${formFieldId}-2`" v-model="document.dateFormat" class="select select-bordered w-full"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="YYYY/MM/DD">YYYY/MM/DD</option><option value="DD/MM/YYYY">DD/MM/YYYY</option></select>
+        <div v-else :id="`${formFieldId}-2`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm">{{ document.dateFormat }}</div>
+      </fieldset>
       <div class="min-w-0 text-xs leading-5 opacity-60 md:col-span-2">
         <p class="flex flex-wrap items-center gap-x-1 gap-y-1 break-words">{{ tr("当前时间预览：") }}<span class="font-mono tabular-nums">{{ preview }} · {{ document.timezone }}</span>
           <Transition name="dst-badge">
@@ -230,6 +257,11 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="selected?.observesDst">{{ tr("此时区按日期自动处理夏令时；遇到重复时间时需选择 UTC 偏移。") }}</p>
         <p>{{ tr("偏移显示为当前日期的偏移。切换时区会重新安排未来报告计划；旧统计缺少原始观测时间时，需先重建分析快照。") }}</p>
+      </div>
+      <div v-if="editing" class="md:col-span-2">
+        <button type="button" class="btn btn-neutral btn-sm rounded-lg" :disabled="!dirty || loading || saving || failed" @click="save">
+          <span v-if="saving" class="loading loading-spinner loading-xs" />{{ saving ? tr("保存中") : tr("保存配置") }}
+        </button>
       </div>
     </fieldset>
   </div>
