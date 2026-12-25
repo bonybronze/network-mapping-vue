@@ -46,7 +46,9 @@ function updateDefault(service, field, value) {
 
 function overrideOperation(operation) {
   const document = clonePolicy(props.modelValue)
-  document.operation_rules.push({ service: operation.service, operation: operation.operation, rule: clonePolicy(operation.rule) })
+  const rule = clonePolicy(operation.rule)
+  if (operation.defaultExcluded) rule.enabled = true
+  document.operation_rules.push({ service: operation.service, operation: operation.operation, rule })
   emit('update:modelValue', document)
 }
 
@@ -137,8 +139,8 @@ function toggleDescription(row) {
               <td><input v-if="row.mode === 'override'" type="number" class="input input-bordered input-sm w-28" min="1" max="86400000" :aria-label="tr(&quot;{0}警告阈值&quot;, [row.operation])" :value="row.rule.warning_threshold_ms" @input="updateOperation(row, 'warning_threshold_ms', numeric($event))" /><span v-else>{{ row.rule.warning_threshold_ms }}</span></td>
               <td><input v-if="row.mode === 'override'" type="number" class="input input-bordered input-sm w-28" min="1" max="86400000" :placeholder="tr(&quot;未启用&quot;)" :aria-label="tr(&quot;{0}严重阈值&quot;, [row.operation])" :value="row.rule.critical_threshold_ms" @input="updateOperation(row, 'critical_threshold_ms', numeric($event, true))" /><span v-else>{{ row.rule.critical_threshold_ms ?? tr("未启用") }}</span></td>
               <td><input v-if="row.mode === 'override'" type="number" class="input input-bordered input-sm w-24" min="1" max="604800" :aria-label="tr(&quot;{0}冷却时间&quot;, [row.operation])" :value="row.rule.cooldown_seconds" @input="updateOperation(row, 'cooldown_seconds', numeric($event))" /><span v-else>{{ row.rule.cooldown_seconds }}</span></td>
-              <td class="min-w-32"><span class="block text-xs">{{ row.mode === 'override' ? tr("操作覆盖") : tr("继承{0}默认", [serviceLabel(row.service)]) }}</span><button v-if="row.mode === 'inherit'" type="button" class="btn btn-ghost btn-xs mt-1" @click="overrideOperation(row)">{{ tr("设置覆盖") }}</button><button v-else type="button" class="btn btn-ghost btn-xs mt-1" @click="restoreInheritance(row)">{{ tr("恢复继承") }}</button></td>
-              <td><label v-if="row.mode === 'override'" class="flex items-center gap-2 text-xs"><input type="checkbox" class="toggle toggle-sm" :aria-label="tr(&quot;{0}慢检测&quot;, [row.operation])" :checked="row.rule.enabled" @change="updateOperation(row, 'enabled', $event.target.checked)" />{{ row.rule.enabled ? tr("开启") : tr("关闭") }}</label><span v-else class="badge badge-sm" :class="row.rule.enabled ? 'badge-success' : 'badge-ghost'">{{ row.rule.enabled ? tr("开启") : tr("关闭") }} {{ tr("· 默认") }}</span></td>
+              <td class="min-w-32"><span class="block text-xs">{{ row.mode === 'override' ? tr("操作覆盖") : (row.defaultExcluded ? tr("默认排除") : tr("继承{0}默认", [serviceLabel(row.service)])) }}</span><button v-if="row.mode === 'inherit'" type="button" class="btn btn-ghost btn-xs mt-1" @click="overrideOperation(row)">{{ row.defaultExcluded ? tr("手动开启") : tr("设置覆盖") }}</button><button v-else type="button" class="btn btn-ghost btn-xs mt-1" @click="restoreInheritance(row)">{{ tr("恢复继承") }}</button></td>
+              <td><label v-if="row.mode === 'override'" class="flex items-center gap-2 text-xs"><input type="checkbox" class="toggle toggle-sm" :aria-label="tr(&quot;{0}慢检测&quot;, [row.operation])" :checked="row.rule.enabled" @change="updateOperation(row, 'enabled', $event.target.checked)" />{{ row.rule.enabled ? tr("开启") : tr("关闭") }}</label><span v-else class="badge badge-sm" :class="row.rule.enabled ? 'badge-success' : 'badge-ghost'">{{ row.rule.enabled ? tr("开启") : tr("关闭") }} {{ row.defaultExcluded ? tr("· 默认排除") : tr("· 默认") }}</span></td>
             </tr>
           </tbody>
         </table>

@@ -43,6 +43,7 @@ const canOpenPage = computed(() => canAccessPage(access.value, route.path))
 const frontendVersion = packageInfo.version
 const serverVersion = ref('')
 const maintenanceStatus = ref(null)
+const esRestoreModeStatus = ref(null)
 const activeMenuGroup = computed(() => {
   const path = route.path
   if (path === '/create_scan' || path === '/task' || path.startsWith('/task/')) return 'task'
@@ -55,6 +56,7 @@ const activeMenuGroup = computed(() => {
 })
 const taskMenuOpen = ref(activeMenuGroup.value === 'task')
 const dataMenuOpen = ref(activeMenuGroup.value === 'data')
+const backupMenuOpen = ref(route.path.startsWith('/data/backups'))
 const analysisMenuOpen = ref(activeMenuGroup.value === 'analysis')
 const logsMenuOpen = ref(activeMenuGroup.value === 'logs')
 const llmMenuOpen = ref(activeMenuGroup.value === 'llm')
@@ -66,9 +68,10 @@ const maintenancePhaseLabel = computed(() => (
 
 watch(
   () => route.path,
-  () => {
+  (path) => {
     if (activeMenuGroup.value === 'task') taskMenuOpen.value = true
     if (activeMenuGroup.value === 'data') dataMenuOpen.value = true
+    if (path.startsWith('/data/backups')) backupMenuOpen.value = true
     if (activeMenuGroup.value === 'analysis') analysisMenuOpen.value = true
     if (activeMenuGroup.value === 'logs') logsMenuOpen.value = true
     if (activeMenuGroup.value === 'llm') llmMenuOpen.value = true
@@ -90,7 +93,7 @@ async function loadServerVersion() {
   }
 }
 
-let disposed = false, roleVersion = 0, maintenanceVersion = 0
+let disposed = false, roleVersion = 0, maintenanceVersion = 0, esRestoreVersion = 0
 
 async function loadCurrentRole() {
   if (disposed) return
@@ -100,10 +103,13 @@ async function loadCurrentRole() {
     if (disposed || version !== roleVersion) return
     access.value = response.data?.data || null
     if (isAdmin.value) {
-      await loadMaintenanceStatus()
+      await Promise.all([loadMaintenanceStatus(), loadEsRestoreModeStatus()])
       if (!serverVersion.value) await loadServerVersion()
     }
-    else maintenanceStatus.value = null
+    else {
+      maintenanceStatus.value = null
+      esRestoreModeStatus.value = null
+    }
     if (disposed || version !== roleVersion) return
     if (canOpenInbox.value) inboxNotifications.start()
     else inboxNotifications.stop()
@@ -126,6 +132,18 @@ async function loadMaintenanceStatus() {
     maintenanceStatus.value = response.data?.data?.enabled ? response.data.data : null
   } catch (error) {
     console.error('load maintenance status failed', error)
+  }
+}
+
+async function loadEsRestoreModeStatus() {
+  if (disposed || !isAdmin.value) return
+  const version = ++esRestoreVersion
+  try {
+    const response = await http.get('/api/admin/backups/elasticsearch/restore-mode')
+    if (disposed || version !== esRestoreVersion || !isAdmin.value) return
+    esRestoreModeStatus.value = response.data?.data?.active ? response.data.data : null
+  } catch (error) {
+    console.error('load elasticsearch restore mode failed', error)
   }
 }
 
@@ -160,6 +178,10 @@ function toggleDataMenu() {
   dataMenuOpen.value = !dataMenuOpen.value
 }
 
+function toggleBackupMenu() {
+  backupMenuOpen.value = !backupMenuOpen.value
+}
+
 function toggleLogsMenu() {
   if (!drawerOpen.value) {
     drawerOpen.value = true
@@ -189,7 +211,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  disposed = true; roleVersion++; maintenanceVersion++
+  disposed = true; roleVersion++; maintenanceVersion++; esRestoreVersion++
   window.removeEventListener('session-expired', onSessionExpired)
   inboxNotifications.dispose()
 })
@@ -219,6 +241,7 @@ async function handleLogout() {
 }
 useResourceEvents('/api/access/events', loadCurrentRole)
 useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' : null, loadMaintenanceStatus)
+useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restore-mode/events' : null, loadEsRestoreModeStatus)
 </script>
 
 <template>
@@ -270,9 +293,19 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
         </div>
       </div>
 
+      <div v-if="esRestoreModeStatus" role="alert" class="alert alert-error rounded-none border-x-0 border-t-0">
+        <div class="flex min-w-0 flex-1 items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-medium">{{ tr("Elasticsearch 备份恢复模式中（所有 ES 操作已禁止）") }}</div>
+            <div class="truncate text-xs opacity-85">{{ esRestoreModeStatus.reason || tr("待退出备份恢复模式后恢复正常。") }}</div>
+          </div>
+          <router-link class="btn btn-sm btn-ghost shrink-0" to="/data/backups/elasticsearch">{{ tr("查看并管理") }}</router-link>
+        </div>
+      </div>
+
       <router-view v-if="canOpenPage" />
       <div v-else-if="access" class="page-shell">
-        <p class="alert alert-info">{{ isAdmin && route.name === 'backup-management' ? tr('当前部署不提供应用内备份管理。') : tr('当前账号未获授予此页面的权限。') }}</p>
+        <p class="alert alert-info">{{ isAdmin && (route.name === 'backup-management' || route.name === 'postgresql-backup-management') ? tr('当前部署不提供应用内备份管理。') : tr('当前账号未获授予此页面的权限。') }}</p>
       </div>
     </div>
 
@@ -479,13 +512,6 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
             </router-link>
           </li>
 
-          <li v-if="canManageBackups">
-            <router-link active-class="active" exact-active-class="active" class="is-drawer-close:tooltip is-drawer-close:tooltip-right" :data-tip="tr(&quot;数据备份&quot;)" to="/admin/backups">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="my-1.5 inline-block size-4"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 12a9 3 0 0 0 5 2.69"/><path d="M21 9.3V5"/><path d="M3 5v14a9 3 0 0 0 6.47 2.88"/><path d="M12 12v4h4"/><path d="M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16"/></svg>
-              <span class="is-drawer-close:hidden whitespace-nowrap">{{ tr("数据备份") }}</span>
-            </router-link>
-          </li>
-
           <li v-if="isAdmin">
             <button
               type="button"
@@ -529,6 +555,45 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/system-maintenance/events' :
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/data/federation">
                     <span class="whitespace-nowrap">{{ tr("联测") }}</span>
                   </router-link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    class="sidebar-submenu-item bg-transparent hover:bg-base-200 focus-visible:bg-base-200"
+                    :class="{ active: route.path.startsWith('/data/backups') && !backupMenuOpen }"
+                    :aria-expanded="backupMenuOpen"
+                    aria-controls="data-backup-submenu"
+                    @click="toggleBackupMenu"
+                  >
+                    <span class="whitespace-nowrap">{{ tr("数据备份") }}</span>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      class="ml-auto size-3.5 transition-transform duration-200 ease-out"
+                      :class="backupMenuOpen ? 'rotate-90' : 'rotate-0'"
+                    >
+                      <path d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+                  <Transition name="sidebar-submenu">
+                    <ul v-if="backupMenuOpen" id="data-backup-submenu" class="overflow-hidden py-1">
+                      <li v-if="canManageBackups">
+                        <router-link class="sidebar-submenu-item" exact-active-class="active" to="/data/backups/postgresql">
+                          <span class="whitespace-nowrap">PostgreSQL</span>
+                        </router-link>
+                      </li>
+                      <li>
+                        <router-link class="sidebar-submenu-item" exact-active-class="active" to="/data/backups/elasticsearch">
+                          <span class="whitespace-nowrap">Elasticsearch</span>
+                        </router-link>
+                      </li>
+                    </ul>
+                  </Transition>
                 </li>
               </ul>
             </Transition>
