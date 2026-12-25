@@ -7242,5 +7242,6 @@
   "访问所有测绘数据需要读取结果权限": "Accessing all mapping data requires reading results permission",
   "访问所有资产详情需要读取结果权限": "Accessing all asset details requires reading results permission",
   "当前账号未获授予查看技术识别权限": "This account is not granted permission to view technology identification",
-  "当前账号未获授予查看服务识别权限": "This account is not granted permission to view service identification"
+  "当前账号未获授予查看服务识别权限": "This account is not granted permission to view service identification",
+  "应答数": "Answers"
 }

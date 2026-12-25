@@ -43,6 +43,12 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
         <p v-else-if="item.module === 'quic'">QUIC · ALPN {{ item.result.alpn }}</p>
         <p v-else-if="item.module === 'dtls'">DTLS {{ item.result.version }} · {{ tr("证书已验证") }}</p>
         <p v-else-if="item.module === 'tftp'">TFTP · {{ tr("响应码：") }}{{ item.result.error_code }}</p>
+        <p v-else-if="item.module === 'nbns'">NBNS · RCODE {{ item.result.rcode }} · {{ tr("应答数") }} {{ item.result.answer_count }}</p>
+        <p v-else-if="item.module === 'sip'">SIP {{ item.result.sip_version }} · {{ tr("状态码") }} {{ item.result.status_code }}</p>
+        <p v-else-if="item.module === 'memcached_udp'">Memcached UDP · {{ item.result.server_version }}</p>
+        <p v-else-if="item.module === 'nats'">NATS {{ item.result.server_version }} · {{ tr("协议版本") }} {{ item.result.protocol_version }}</p>
+        <p v-else-if="item.module === 'socks5'">SOCKS5 · {{ item.result.auth_method }}</p>
+        <p v-else-if="item.module === 'rtsp'">RTSP {{ item.result.rtsp_version }} · {{ tr("状态码") }} {{ item.result.status_code }}</p>
         <p v-else-if="item.module === 'elasticsearch_transport'">{{ tr("传输协议版本") }} {{ item.result.transport_version }} · {{ item.result.transport }}</p>
         <p v-else-if="['ldap','ldaps'].includes(item.module)">
           Root DSE · {{ tr("响应码：") }}{{ item.result.result_code }}

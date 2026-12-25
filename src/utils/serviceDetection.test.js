@@ -31,6 +31,12 @@ test('native evidence excludes truncated and unknown schemas', () => {
   assert.deepEqual(nativeEvidence({schema_version: 2, evidence: [item]}), [item])
   assert.equal(serviceLabel('dns'), 'DNS')
   assert.equal(serviceLabel('ssh'), 'ssh')
+  assert.equal(serviceLabel('nats'), 'NATS')
+  assert.equal(serviceLabel('socks5'), 'SOCKS5')
+  assert.equal(serviceLabel('rtsp'), 'RTSP')
+  assert.equal(serviceLabel('nbns'), 'NBNS')
+  assert.equal(serviceLabel('sip'), 'SIP')
+  assert.equal(serviceLabel('memcached_udp'), 'Memcached UDP')
 })
 
 test('protocol selection respects the advertised probe budget',()=>{assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dns','vnc'],max_service_probes:1}},['dns','vnc']),false);assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dot','doh'],max_service_probes:2}},['dot','doh']),true)})
