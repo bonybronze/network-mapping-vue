@@ -32,9 +32,15 @@ test('analysis access is independent from result access', () => {
     assert.ok(!accessForm(role).permissions.includes('access_analysis'))
     assert.ok(rolePermissions(role).some(permission => permission.id === 'read_all_assets'))
     assert.ok(!accessForm(role).permissions.includes('read_all_assets'))
+    assert.ok(rolePermissions(role).some(permission => permission.id === 'read_web_detection'))
+    assert.ok(accessForm(role).permissions.includes('read_web_detection'))
+    assert.ok(rolePermissions(role).some(permission => permission.id === 'read_service_identification'))
+    assert.ok(accessForm(role).permissions.includes('read_service_identification'))
   }
   assert.equal(canAccessPage({ role: 1 }, '/analysis/performance'), true)
   assert.ok(!rolePermissions(4).some(permission => permission.id === 'access_analysis'))
+  assert.ok(!rolePermissions(4).some(permission => permission.id === 'read_web_detection'))
+  assert.ok(!rolePermissions(4).some(permission => permission.id === 'read_service_identification'))
 })
 
 test('domain discovery and domain assets are restricted to administrators', () => {

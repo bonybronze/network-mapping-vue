@@ -7234,5 +7234,13 @@
   "配置密码登录连续失败后的临时锁定策略与连接安全限制。": "Configure temporary account lockout after repeated failed password logins and connection limits.",
   "正在读取安全策略...": "Loading security policy...",
   "允许 {0}-{1} 分钟，连续登录失败达到上限后自动临时锁定账号。": "Allowed range: {0}-{1} minutes. Temporarily locks the account once failed logins reach the limit.",
-  "不限（0）": "Unlimited (0)"
+  "不限（0）": "Unlimited (0)",
+  "查看技术识别": "View technology identification",
+  "查看服务识别": "View service identification",
+  "查看技术识别需要读取结果权限": "Viewing technology identification requires reading results permission",
+  "查看服务识别需要读取结果或平台数据分析权限": "Viewing service identification requires reading results or platform analytics permission",
+  "访问所有测绘数据需要读取结果权限": "Accessing all mapping data requires reading results permission",
+  "访问所有资产详情需要读取结果权限": "Accessing all asset details requires reading results permission",
+  "当前账号未获授予查看技术识别权限": "This account is not granted permission to view technology identification",
+  "当前账号未获授予查看服务识别权限": "This account is not granted permission to view service identification"
 }

@@ -25,6 +25,8 @@ import { routingLocation, routingSummary } from '@/utils/scanRouting'
 import { isProjectionPending, projectionMessage } from '@/utils/projectionStatus'
 
 const access = inject('access')
+const canReadWeb = computed(() => access?.value?.read_web_detection !== false)
+const canReadService = computed(() => access?.value?.read_service_identification !== false)
 const route = useRoute()
 const router = useRouter()
 const taskId = computed(() => String(route.params.taskid || ''))
@@ -187,10 +189,12 @@ const resultByIp = computed(() => (task.value?.results || []).map((item) => ({
 const portColumns = computed(() => [
   { key: 'port', label: tr("端口") },
   { key: 'protocol', label: tr("协议") },
-  { key: 'service', label: tr("服务") },
-  { key: 'banner', label: 'Banner' },
+  ...(canReadService.value ? [
+    { key: 'service', label: tr("服务") },
+    { key: 'banner', label: 'Banner' },
+  ] : []),
   { key: 'os', label: tr("系统线索") },
-  { key: 'tech', label: tr("技术栈") },
+  ...(canReadWeb.value ? [{ key: 'tech', label: tr("技术栈") }] : []),
   { key: 'scan_time', label: tr("扫描时间") },
 ])
 const portSort = ref({})
@@ -637,10 +641,10 @@ onBeforeUnmount(() => {
                           class="badge badge-ghost badge-sm ml-1"
                         >{{ tr("UDP 已跳过") }}</span>
                       </td>
-                      <td><div class="flex items-center gap-1.5"><AssetFavicon v-if="port.favicon" :ip="row.ip" :port="port.port" :protocol="port.protocol" :icon-md5="port.icon_md5" :size="16" /><ServiceLabel :service="port.service" :data="port.data" /></div></td>
-                      <td class="max-w-xs"><CellText :text="port.banner || '-'" /></td>
+                      <td v-if="canReadService"><div class="flex items-center gap-1.5"><AssetFavicon v-if="port.favicon" :ip="row.ip" :port="port.port" :protocol="port.protocol" :icon-md5="port.icon_md5" :size="16" /><ServiceLabel :service="port.service" :data="port.data" /></div></td>
+                      <td v-if="canReadService" class="max-w-xs"><CellText :text="port.banner || '-'" /></td>
                       <td><OsFingerprint compact :value="port.os" /></td>
-                      <td><WebTechnologies compact :value="port.web" /></td>
+                      <td v-if="canReadWeb"><WebTechnologies compact :value="port.web" /></td>
                       <td class="whitespace-nowrap">{{ formatTime(port.scan_time) }}</td>
                     </tr>
                   </tbody>

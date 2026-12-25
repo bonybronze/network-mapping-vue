@@ -73,6 +73,18 @@ function checkPermissions() {
   if (permissions.includes('retry_scan') && !permissions.includes('create_scan')) {
     return tr('重试扫描需要创建扫描权限')
   }
+  if (permissions.includes('read_web_detection') && !permissions.includes('read_results')) {
+    return tr('查看技术识别需要读取结果权限')
+  }
+  if (permissions.includes('read_service_identification') && !permissions.includes('read_results') && !permissions.includes('access_analysis')) {
+    return tr('查看服务识别需要读取结果或平台数据分析权限')
+  }
+  if (permissions.includes('search_all_data') && !permissions.includes('read_results')) {
+    return tr('访问所有测绘数据需要读取结果权限')
+  }
+  if (permissions.includes('read_all_assets') && !permissions.includes('read_results')) {
+    return tr('访问所有资产详情需要读取结果权限')
+  }
   if (permissions.includes('export_results') && !permissions.includes('read_results')) {
     return tr('导出结果需要读取结果权限')
   }

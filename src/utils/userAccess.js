@@ -5,6 +5,8 @@ export const userRoles = [
 ]
 const permissions = [
   { id: 'read_results', label: '读取本人任务与结果', roles: [2, 3] },
+  { id: 'read_web_detection', label: '查看技术识别', roles: [2, 3] },
+  { id: 'read_service_identification', label: '查看服务识别', roles: [2, 3] },
   { id: 'search_all_data', label: '访问所有测绘数据', roles: [2, 3] },
   { id: 'read_all_assets', label: '访问所有资产详情', roles: [2, 3] },
   { id: 'access_analysis', label: '访问平台数据分析', roles: [2, 3] },

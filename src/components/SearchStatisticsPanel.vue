@@ -11,17 +11,21 @@ const props = defineProps({
   group: { type: String, required: true },
   result: { type: Object, default: null },
   loading: Boolean,
+  canReadWeb: { type: Boolean, default: true },
+  canReadService: { type: Boolean, default: true },
 })
 const emit = defineEmits(['update:group'])
-const groups = computed(() => ({
-  service: tr('识别服务'),
-  port: tr('端口'),
-  protocol: tr('传输协议'),
-  country: tr('国家／地区'),
-  asn: 'ASN/ISP',
-  tech: tr('技术栈'),
-  cdn_provider: tr('CDN 厂商'),
-}))
+const groups = computed(() => {
+  const entries = {}
+  if (props.canReadService) entries.service = tr('识别服务')
+  entries.port = tr('端口')
+  entries.protocol = tr('传输协议')
+  entries.country = tr('国家／地区')
+  entries.asn = 'ASN/ISP'
+  if (props.canReadWeb) entries.tech = tr('技术栈')
+  entries.cdn_provider = tr('CDN 厂商')
+  return entries
+})
 const data = computed(() => props.result?.data)
 function bucketLabel({ key, isp }) {
   if (props.group === 'country') return key.toUpperCase()

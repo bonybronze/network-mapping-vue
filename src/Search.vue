@@ -49,7 +49,12 @@ const automaticValueHint = computed(() => {
   return context?.prefix && !context.quote && supportsSearchValues(context.field) ? hint : null
 })
 const valueHint = computed(() => manualValueHint.value ?? automaticValueHint.value)
-const observedValueField = computed(() => searchObservationField(valueHint.value?.valueContext?.field))
+const observedValueField = computed(() => {
+  const field = searchObservationField(valueHint.value?.valueContext?.field)
+  if (!canReadWeb.value && (field === 'tech' || field === 'web.status')) return null
+  if (!canReadService.value && (field === 'service' || field === 'product')) return null
+  return field
+})
 const valueSuggestions = computed(() => buildSearchValueSuggestions(
   searchInput.value,
   valueHint.value?.valueContext,
@@ -87,6 +92,8 @@ const errorSpan = ref(null)
 const searchResult = ref(null)
 const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
+const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== false)
+const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const resultsTableRef = ref(null)
 const hasActiveView = computed(() => Boolean(searchResult.value || activeSearch.value || loading.value))
 const totalResults = computed(() => searchResult.value?.total || 0)
@@ -163,12 +170,12 @@ useResourceEvents(() => {
   if (run) federation.value = { ...current, status: run.status, merged_new: null }
 })
 
-const examples = [
+const examples = computed(() => [
   'ip IN 192.168.1.0/24 AND port IN (80, 443)',
-  'service = "https" AND banner ~ "nginx"',
-  'tech = "jquery@3.7.1"',
+  ...(canReadService.value ? ['service = "https" AND banner ~ "nginx"'] : []),
+  ...(canReadWeb.value ? ['tech = "jquery@3.7.1"'] : []),
   'os.family = "windows" AND os.confidence = "medium"',
-  'service = "smtps" AND tls.self_signed = true',
+  ...(canReadService.value ? ['service = "smtps" AND tls.self_signed = true'] : []),
   'tls.not_after < "2026-10-01T00:00:00Z"',
   'domain = "www.example.com" AND port = 443',
   'domain.suffix = "example.com" AND port = 443',
@@ -179,7 +186,7 @@ const examples = [
   'js_name ~ "jquery" AND port = 443',
   'http.header.server ~ "nginx" AND port = 443',
   'http.header ~ "X-Powered-By: PHP"',
-]
+])
 
 const supportedSyntax = tr("支持域名、AND、OR、NOT、括号、IN、标签及资产服务组合条件")
 const domainSyntax = tr('直接输入关键词，或 domain.suffix = "example.com" AND status = resolved')
@@ -474,6 +481,12 @@ onMounted(() => {
     if (currentAccess.value?.role !== 1 && searchMode.value === 'domains') {
       searchMode.value = 'mapping'
     }
+    if (currentAccess.value?.read_service_identification === false && statisticsGroup.value === 'service') {
+      statisticsGroup.value = 'port'
+    }
+    if (currentAccess.value?.read_web_detection === false && statisticsGroup.value === 'tech') {
+      statisticsGroup.value = 'port'
+    }
   }).catch(() => {})
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
@@ -622,6 +635,8 @@ onBeforeUnmount(() => {
         :group="statisticsGroup"
         :result="statisticsResult"
         :loading="loading"
+        :can-read-web="canReadWeb"
+        :can-read-service="canReadService"
         @update:group="changeStatisticsGroup"
       />
 
@@ -681,7 +696,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="searchResult.items.length === 0" class="py-12 text-center opacity-60">{{ tr("没有匹配的资产。") }}</div>
         <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
-          <SearchResultsTable ref="resultsTableRef" :items="searchResult.items" />
+          <SearchResultsTable ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
         </div>
         <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">

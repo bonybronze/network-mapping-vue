@@ -7,7 +7,7 @@ import { useTheme } from '@/composables/useTheme'
 import { formatDateTime as formatSystemDateTime, formatTime as formatSystemClock } from '../i18n/time.js'
 import { calendarDate, mondayDate, addCalendarDays, calendarMidnight, timeSettings } from '../i18n/time.js'
 import axios from 'axios'
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import AnalyticsRecalculate from '@/components/AnalyticsRecalculate.vue'
 import AnalyticsRecalculateStatus from '@/components/AnalyticsRecalculateStatus.vue'
@@ -16,6 +16,8 @@ import StatisticsChart from '@/components/StatisticsChart.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
 import http from '@/utils/http'
 
+const access = inject('access', null)
+const canReadService = computed(() => access?.value?.read_service_identification !== false)
 const formFieldId = useId()
 const { isDark } = useTheme()
 const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
@@ -28,9 +30,17 @@ const filters = ref({
   weeks: 12,
   scannerId: '',
   taskSource: '',
-  dimension: 'service',
+  dimension: access?.value?.read_service_identification === false ? 'port' : 'service',
   topN: 5
 })
+watch(canReadService, (allowed) => {
+  if (!allowed && filters.value.dimension === 'service') {
+    filters.value.dimension = 'port'
+    if (activeFilters.value.dimension === 'service') {
+      activeFilters.value.dimension = 'port'
+    }
+  }
+}, { immediate: true })
 const activeFilters = ref({ ...filters.value })
 const scannerList = ref([])
 const scannerLoading = ref(false)
@@ -486,7 +496,7 @@ onBeforeUnmount(() => {
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-4`">{{ tr("分布维度") }}</label></legend>
             <select :id="`${formFieldId}-4`" v-model="filters.dimension" class="select select-bordered w-full">
-              <option value="service">{{ tr("识别服务") }}</option>
+              <option v-if="canReadService" value="service">{{ tr("识别服务") }}</option>
               <option value="port">{{ tr("开放端口") }}</option>
             </select>
           </fieldset>
