@@ -46,6 +46,15 @@ export const DNS_ONLY_PROFILE = {
   supportsWebContent: false
 }
 
+export const DOMAIN_PROBE_PROFILE = {
+  value: 'domain_probe',
+  get title() { return tr('域名直连探测') },
+  get description() { return tr('先解析域名，再以域名作为 TLS SNI 与 HTTP Host 直连目标 IP，采集虚拟主机与 CDN 站点的证书、标题、图标、JS 与技术栈。') },
+  domainOnly: true,
+  supportsTransportChoice: false,
+  supportsWebContent: true
+}
+
 export const UDP_ONLY_PROFILE = {
   value: 'udp_inventory',
   get title() { return tr('UDP 服务识别') },
@@ -100,6 +109,7 @@ export function scanProfileLabel(profile, options = {}) {
       get port_only() { return tr('域名解析 + 仅端口') },
       get service_inventory() { return tr('域名解析 + 服务识别') },
       get dns_records() { return tr('仅 DNS') },
+      get domain_probe() { return tr('域名直连探测') },
       get dns_enum() { return tr('DNS 子域枚举') },
       get dns_cdn_probe() { return tr('DNS CDN 探测') }
     }
@@ -121,6 +131,7 @@ export function scanProfileLabel(profile, options = {}) {
     get port_only() { return tr('仅端口') },
     get legacy() { return tr('兼容模式') },
     get dns_records() { return tr('仅 DNS') },
+    get domain_probe() { return tr('域名直连探测') },
     get dns_enum() { return tr('DNS 子域枚举') },
     get dns_cdn_probe() { return tr('DNS CDN 探测') }
   }
@@ -145,6 +156,14 @@ export function buildPipelineSummary({
       : tr('DNS 查询'))
     if (profile === 'dns_records') {
       return { scanner: stages, derived: [] }
+    }
+    if (profile === 'domain_probe') {
+      stages.push(tr('分层端口/CDN 策略 → SNI+Host 直连探测'))
+      if (webContentEnabled) stages.push(tr('网页抓取（落地页 / Favicon / JS）'))
+      return {
+        scanner: stages,
+        derived: [tr('服务端派生：domain_endpoint 资产 / Web 技术栈 / 联合 CDN 识别')]
+      }
     }
     stages.push(tr('授权 CIDR 过滤 → IP 子任务'))
   }

@@ -13,6 +13,7 @@ import { parseScanTargets, targetTypeLabel } from '@/utils/scanTargets'
 import {
   BUILTIN_DEFAULTABLE_PROFILES,
   DNS_ONLY_PROFILE,
+  DOMAIN_PROBE_PROFILE,
   UDP_ONLY_PROFILE,
   buildPipelineSummary,
   customProfileId,
@@ -60,7 +61,7 @@ const showStandaloneUdpOption = computed(() => (
 ))
 
 const builtinProfiles = computed(() => {
-  const list = [...BUILTIN_DEFAULTABLE_PROFILES, DNS_ONLY_PROFILE]
+  const list = [...BUILTIN_DEFAULTABLE_PROFILES, DOMAIN_PROBE_PROFILE, DNS_ONLY_PROFILE]
   if (showStandaloneUdpOption.value) {
     list.unshift(UDP_ONLY_PROFILE)
   }
@@ -181,9 +182,9 @@ const serviceProbeOptions = computed(() => {
 })
 
 const availableProfiles = computed(() => builtinProfiles.value.filter(profile => {
-  if (!scoped.value) return !isDnsTask.value || !profile.ipOnly
+  if (!scoped.value) return isDnsTask.value ? !profile.ipOnly : !profile.domainOnly
   return (!access.value.profiles?.length || access.value.profiles.includes(profile.value))
-    && (isDnsTask.value ? profile.value === 'dns_records' : !profile.domainOnly)
+    && (isDnsTask.value ? ['dns_records', 'domain_probe'].includes(profile.value) : !profile.domainOnly)
 }))
 
 const availableCustomProfiles = computed(() => {
@@ -601,8 +602,8 @@ async function submitTask() {
     showAlert('warning', tr("目标格式不正确"), validatedTargets.message)
     return false
   }
-  if (!isDnsTask.value && resolvedBaseProfile.value === 'dns_records') {
-    showAlert('warning', tr("仅 DNS 模式不可用"), tr("仅 DNS 模式只能用于域名目标。"))
+  if (!isDnsTask.value && ['dns_records', 'domain_probe'].includes(resolvedBaseProfile.value)) {
+    showAlert('warning', tr("当前模式不可用"), tr("该模式只能用于域名目标。"))
     return false
   }
   if (!validateInventory()) return false
@@ -653,7 +654,9 @@ async function submitTask() {
           scan_profile: resolvedBaseProfile.value,
           dispatch_mode: dispatchMode.value,
           scanner_ids: dispatchMode.value === 'selected' ? scannerIds.value : [],
-          port: scanRequiresPort.value ? (effectivePort.value || null) : null,
+          port: resolvedBaseProfile.value === 'domain_probe'
+            ? (port.value.trim() || null)
+            : (scanRequiresPort.value ? (effectivePort.value || null) : null),
           dns_resolvers: dnsResolverMode.value !== 'system'
             ? selectedDnsResolvers.value.map((item) => ({
                 id: item.id.trim(), label: item.label.trim(), ip: item.ip.trim(),

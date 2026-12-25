@@ -3,6 +3,7 @@ import { tr, uiText } from './i18n/index.js'
 import { Bolt } from '@lucide/vue'
 
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
+import SearchDomainEndpointsTable from '@/components/SearchDomainEndpointsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
@@ -141,7 +142,7 @@ let searchRequest = null
 watch(searchMode, (mode) => {
   resetSearch()
   try {
-    if (mode === 'statistics' || mode === 'domains') localStorage.setItem(SEARCH_MODE_KEY, mode)
+    if (mode === 'statistics' || mode === 'domains' || mode === 'domain_endpoint') localStorage.setItem(SEARCH_MODE_KEY, mode)
     else localStorage.removeItem(SEARCH_MODE_KEY)
   } catch { /* Keep the current choice usable without storage. */ }
 }, { flush: 'sync' })
@@ -321,11 +322,12 @@ async function runSearch(nextOffset = 0, generateIfNeeded = false) {
     }
     const response = await http.post('/api/search/v2', {
       query,
+      asset_type: searchMode.value === 'domain_endpoint' ? 'domain_endpoint' : 'ip',
       limit: PAGE_SIZE,
       offset: nextOffset,
       sort_field: sortField.value,
       sort_order: sortOrder.value,
-      generate_if_needed: generateIfNeeded,
+      generate_if_needed: searchMode.value === 'domain_endpoint' ? false : generateIfNeeded,
     }, { signal: request.signal })
     if (sequence !== searchSequence) return
     if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
@@ -558,6 +560,10 @@ onBeforeUnmount(() => {
               {{ tr('测绘') }}
             </label>
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="domain_endpoint" />
+              {{ tr('域名端点') }}
+            </label>
+            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
               {{ tr('统计') }}
             </label>
@@ -644,7 +650,7 @@ onBeforeUnmount(() => {
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
-      <section v-if="loading && !searchResult && searchMode === 'mapping'" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
+      <section v-if="loading && !searchResult && ['mapping', 'domain_endpoint'].includes(searchMode)" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
         <div class="mb-4 flex items-center justify-between gap-3">
           <div class="skeleton h-6 w-36"></div>
           <div class="flex items-center gap-2">
@@ -679,7 +685,7 @@ onBeforeUnmount(() => {
               </select>
             </div>
             <button
-              v-if="searchResult.items.length > 0"
+              v-if="searchMode !== 'domain_endpoint' && searchResult.items.length > 0"
               type="button"
               class="btn btn-outline btn-sm gap-1"
               :disabled="loading"
@@ -689,14 +695,29 @@ onBeforeUnmount(() => {
               <Bolt class="size-3.5" aria-hidden="true" />
               <span>{{ tr("显示列") }}</span>
             </button>
-            <button class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
+            <button v-if="searchMode !== 'domain_endpoint'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
               {{ tr("导出") }}
             </button>
           </div>
         </div>
-        <div v-if="searchResult.items.length === 0" class="py-12 text-center opacity-60">{{ tr("没有匹配的资产。") }}</div>
+        <div v-if="searchResult.items.length === 0" class="py-12 text-center">
+          <p class="opacity-60">{{ tr("没有匹配的资产。") }}</p>
+          <div v-if="searchResult.dns_clue" role="status" class="alert alert-info alert-soft mx-auto mt-4 max-w-2xl text-left text-xs">
+            <div class="space-y-1">
+              <div class="font-medium">{{ tr('该域名已有 DNS 解析记录，但尚未执行域名直连探测（SNI + Host）：') }}</div>
+              <div v-if="searchResult.dns_clue.resolved_ips?.length" class="font-mono">
+                IP: {{ searchResult.dns_clue.resolved_ips.join(', ') }}
+              </div>
+              <div v-if="searchResult.dns_clue.known_open_ports?.length">
+                {{ tr('关联 IP 已知开放端口') }}:
+                <span class="font-mono">{{ searchResult.dns_clue.known_open_ports.map(p => `${p.ip}:${p.port}`).join(', ') }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
         <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
-          <SearchResultsTable ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
+          <SearchDomainEndpointsTable v-if="searchMode === 'domain_endpoint'" :items="searchResult.items" />
+          <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
         </div>
         <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
