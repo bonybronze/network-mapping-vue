@@ -1,5 +1,6 @@
 <script setup>
 import HelpTooltip from '@/components/HelpTooltip.vue'
+import ServiceProtocolPicker from '@/components/ServiceProtocolPicker.vue'
 import { tr } from '../i18n/index.js'
 
 import { computed, inject, onMounted, ref, watch, useId } from 'vue'
@@ -9,7 +10,24 @@ import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import http from '@/utils/http'
 import { DEFAULT_SCAN_PORTS } from '@/utils/scanDefaults'
 import { parseScanTargets, targetTypeLabel } from '@/utils/scanTargets'
-import { automaticProbeOptions, supportsRequiredServices, tcpServiceChoices, udpServices } from '@/utils/serviceDetection'
+import {
+  BUILTIN_DEFAULTABLE_PROFILES,
+  DNS_ONLY_PROFILE,
+  UDP_ONLY_PROFILE,
+  buildPipelineSummary,
+  customProfileId,
+  customProfileValue,
+  isCustomProfileValue,
+  protocolTypeLabel
+} from '@/utils/scanProfiles'
+import {
+  automaticProbeOptions,
+  defaultUdpServiceValues,
+  supportsRequiredServices,
+  supportsTcpServices,
+  tcpServiceChoices,
+  udpServices
+} from '@/utils/serviceDetection'
 import { routingLocation, routingReason } from '@/utils/scanRouting'
 
 const access = inject('access')
@@ -23,36 +41,36 @@ function openAdvancedOptions() {
   if (advancedOptions.value) advancedOptions.value.open = true
 }
 const LEGACY_DRAFT_KEY = 'createscan_draft'
-const scanProfiles = [
-  {value: 'udp_inventory', get title() { return tr("UDP 服务识别") }, get description() { return tr("向目标 UDP 端口发送最小发现请求，超时不判定端口状态。") }, ipOnly: true},
-  {
-    value: 'vulnerability_scan',
-    get title() { return tr("全部") },
-    get description() { return tr("依次发现端口、识别服务并使用审核过的 Nuclei 模板扫描漏洞。") },
-    get domainDescription() { return tr("先查询并归档 DNS 记录，再对授权范围内的解析地址执行端口、服务和漏洞扫描。") }
-  },
-  {
-    value: 'port_only',
-    get title() { return tr("仅端口") },
-    get description() { return tr("只发现开放端口，不启动服务识别或漏洞扫描。") },
-    get domainDescription() { return tr("先解析域名，再对授权范围内的解析地址发现开放端口。") }
-  },
-  {
-    value: 'service_inventory',
-    get title() { return tr("服务识别") },
-    get description() { return tr("发现开放端口并完成服务识别，不执行漏洞扫描。") },
-    get domainDescription() { return tr("先解析域名，再对授权范围内的解析地址发现端口并识别服务。") }
-  },
-  {
-    value: 'dns_records',
-    get title() { return tr("仅 DNS") },
-    get description() { return tr("只查询并归档 DNS 记录，不扫描解析地址。") },
-    domainOnly: true
+
+const customProfiles = ref([])
+const activeCustomProfile = computed(() => {
+  if (!isCustomProfileValue(scanProfile.value)) return null
+  const id = customProfileId(scanProfile.value)
+  return customProfiles.value.find(item => item.id === id) || null
+})
+
+// Built-in options for the mode selector.
+// P1-1 (方案 A): normal users select UDP via 传输协议 under 服务识别 / 全部,
+// avoiding a duplicate top-level UDP option; scoped users who ONLY have
+// `udp_inventory` (without `service_inventory`) still see UDP_ONLY_PROFILE.
+const showStandaloneUdpOption = computed(() => (
+  scoped.value
+  && access.value.profiles?.includes('udp_inventory')
+  && !access.value.profiles?.includes('service_inventory')
+))
+
+const builtinProfiles = computed(() => {
+  const list = [...BUILTIN_DEFAULTABLE_PROFILES, DNS_ONLY_PROFILE]
+  if (showStandaloneUdpOption.value) {
+    list.unshift(UDP_ONLY_PROFILE)
   }
-]
+  return list
+})
 
 const targetInput = ref('')
 const targetTouched = ref(false)
+// P1-2: keep TCP/shared ports and UDP-only ports separated so switching modes
+// never wipes user-entered port values.
 const port = ref('')
 const defaultScanPorts = ref('')
 const portPattern = String.raw`^((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?)(,((6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3})(-(6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?))*$`
@@ -70,7 +88,9 @@ const scannersLoading = ref(false)
 const placement = ref(null)
 const placementLoading = ref(false)
 let placementRequest = 0
-const defaultUdpServices = udpServices.map(service => service.value)
+
+// P0-1: align default UDP selection with backend DEFAULT_UDP_SERVICES (11 standard protocols).
+const defaultUdpServices = [...defaultUdpServiceValues]
 const selectedUdpServices = ref([...defaultUdpServices])
 const defaultTcpServices = tcpServiceChoices.map(service => service.value)
 const selectedTcpServices = ref([...defaultTcpServices])
@@ -80,20 +100,54 @@ const skipOpenTcp = ref(true)
 const independentUdpPorts = ref(false)
 const udpPort = ref('')
 const udpPortInputRef = ref(null)
-const supportsTransportChoice = computed(() => scanProfile.value === 'service_inventory' && !isDnsTask.value)
-const maySelectUdp = computed(() => !scoped.value || access.value.profiles?.includes('udp_inventory'))
-const hasUdp = computed(() => scanProfile.value === 'udp_inventory'
+
+const scanProfile = ref('')
+const webContentEnabled = ref(true)
+const dnsResolverMode = ref('system')
+const dnsResolvers = ref([])
+const dnsResolverPresets = ref([])
+const selectedDnsResolverIds = ref([])
+const defaultScanProfile = ref('port_only')
+const scanSettingsLoading = ref(true)
+
+const targetValidation = computed(() => parseScanTargets(targetInput.value))
+const targetType = computed(() => targetValidation.value.valid ? targetValidation.value.type : null)
+const isDnsTask = computed(() => targetType.value === 'domain')
+const targetValidationVisible = computed(() => targetTouched.value || targetInput.value.trim() !== '')
+const targetSummary = computed(() => {
+  const result = targetValidation.value
+  if (!result.valid) return result.message
+  const separator = {
+    get comma() { return tr("逗号分隔") },
+    get newline() { return tr("换行分隔") },
+    get single() { return tr("单个目标") }
+  }[result.separator]
+  return tr("已识别 {0}，共 {1} 个目标，{2}", [targetTypeLabel(result.type), result.targets.length, separator])
+})
+
+const resolvedBaseProfile = computed(() => (
+  activeCustomProfile.value ? activeCustomProfile.value.baseProfile : scanProfile.value
+))
+
+const supportsTransportChoice = computed(() => (
+  ['service_inventory', 'full_scan'].includes(resolvedBaseProfile.value) && !isDnsTask.value
+))
+const maySelectUdp = computed(() => (
+  !scoped.value || !access.value.profiles?.length || access.value.profiles.includes('udp_inventory')
+))
+const mayDisableTcp = computed(() => resolvedBaseProfile.value === 'service_inventory')
+const hasUdp = computed(() => resolvedBaseProfile.value === 'udp_inventory'
   || (supportsTransportChoice.value && maySelectUdp.value && udpEnabled.value))
-const hasTcp = computed(() => scanProfile.value !== 'udp_inventory'
-  && (!supportsTransportChoice.value || tcpEnabled.value))
+const hasTcp = computed(() => resolvedBaseProfile.value !== 'udp_inventory'
+  && (!supportsTransportChoice.value || !mayDisableTcp.value || tcpEnabled.value))
 const udpOnly = computed(() => hasUdp.value && !hasTcp.value)
 const mixedTransports = computed(() => hasTcp.value && hasUdp.value)
 const targetPorts = computed(() => port.value.trim() || defaultScanPorts.value)
-const effectiveScanProfile = computed(() => udpOnly.value ? 'udp_inventory' : scanProfile.value)
+const effectiveScanProfile = computed(() => udpOnly.value ? 'udp_inventory' : resolvedBaseProfile.value)
 const udpSelections = computed(() => udpServices.filter(service => selectedUdpServices.value.includes(service.value)))
 const suggestedUdpPorts = computed(() => [...new Set(udpSelections.value.map(service => service.port))].join(','))
 const effectiveUdpPorts = computed(() => {
-  if (udpOnly.value) return port.value.trim() || suggestedUdpPorts.value
+  if (udpOnly.value) return udpPort.value.trim() || suggestedUdpPorts.value
   if (independentUdpPorts.value) return udpPort.value.trim() || suggestedUdpPorts.value
   return targetPorts.value || DEFAULT_SCAN_PORTS
 })
@@ -109,76 +163,144 @@ const inventory = computed(() => {
 })
 const effectivePort = computed(() => udpOnly.value ? effectiveUdpPorts.value : targetPorts.value)
 const udpTls = computed(() => hasUdp.value && udpSelections.value.some(service => service.tls))
-const probeServerName=ref('')
-const dohPath=ref('/dns-query')
-const probeCaPem=ref('')
-const modbusUnitId=ref(1)
-const s7Tsap=ref(258)
-const mqttVersion=ref(4)
+
+const probeServerName = ref('')
+const dohPath = ref('/dns-query')
+const probeCaPem = ref('')
+const modbusUnitId = ref(1)
+const s7Tsap = ref(258)
+const mqttVersion = ref(4)
 const serviceProbeOptions = computed(() => {
   if (isDnsTask.value) return {}
   const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
   if (udpOnly.value) return udpTls.value ? automaticProbeOptions('udp_inventory', tls) : {}
-  return automaticProbeOptions(scanProfile.value, {
+  return automaticProbeOptions(resolvedBaseProfile.value, {
     ...tls, dohPath: dohPath.value, modbusUnitId: modbusUnitId.value,
     s7Tsap: s7Tsap.value, mqttVersion: mqttVersion.value
   })
 })
-const scanProfile = ref('vulnerability_scan')
-const webContentEnabled = ref(true)
-const dnsResolverMode = ref('system')
-const dnsResolvers = ref([])
-const dnsResolverPresets = ref([])
-const selectedDnsResolverIds = ref([])
-const defaultScanProfile = ref('vulnerability_scan')
-const scanSettingsLoading = ref(true)
-const targetValidation = computed(() => parseScanTargets(targetInput.value))
-const targetType = computed(() => targetValidation.value.valid ? targetValidation.value.type : null)
-const isDnsTask = computed(() => targetType.value === 'domain')
-const targetValidationVisible = computed(() => targetTouched.value || targetInput.value.trim() !== '')
-const targetSummary = computed(() => {
-  const result = targetValidation.value
-  if (!result.valid) return result.message
-  const separator = {
-    get comma() { return tr("逗号分隔") },
-    get newline() { return tr("换行分隔") },
-    get single() { return tr("单个目标") }
-  }[result.separator]
-  return tr("已识别 {0}，共 {1} 个目标，{2}", [targetTypeLabel(result.type), result.targets.length, separator])
-})
-const availableProfiles = computed(() => scanProfiles.filter(profile => {
+
+const availableProfiles = computed(() => builtinProfiles.value.filter(profile => {
   if (!scoped.value) return !isDnsTask.value || !profile.ipOnly
   return (!access.value.profiles?.length || access.value.profiles.includes(profile.value))
     && (isDnsTask.value ? profile.value === 'dns_records' : !profile.domainOnly)
 }))
-const effectiveDefaultProfile = computed(() => scoped.value
-  ? availableProfiles.value[0]?.value ?? ''
-  : defaultScanProfile.value)
-scanProfile.value = effectiveDefaultProfile.value
+
+const availableCustomProfiles = computed(() => {
+  if (isDnsTask.value) return []
+  return customProfiles.value.filter(item => {
+    if (!scoped.value || !access.value.profiles?.length) return true
+    const allowed = access.value.profiles
+    if (item.protocolType === 'udp') return allowed.includes('udp_inventory')
+    if (item.protocolType === 'both') return allowed.includes(item.baseProfile) && allowed.includes('udp_inventory')
+    return allowed.includes(item.baseProfile)
+  })
+})
+
+const effectiveDefaultProfile = computed(() => {
+  if (scoped.value) return availableProfiles.value[0]?.value ?? ''
+  return defaultScanProfile.value
+})
+
+function applyCustomProfileConfig(item) {
+  if (!item) return
+  if (item.protocolType === 'udp') {
+    tcpEnabled.value = false
+    udpEnabled.value = true
+  } else if (item.protocolType === 'both') {
+    tcpEnabled.value = true
+    udpEnabled.value = true
+  } else {
+    tcpEnabled.value = true
+    udpEnabled.value = false
+  }
+  selectedTcpServices.value = item.tcpServices?.length ? [...item.tcpServices] : [...defaultTcpServices]
+  selectedUdpServices.value = item.udpServices?.length ? [...item.udpServices] : [...defaultUdpServices]
+  skipOpenTcp.value = item.skipOpenTcp !== false
+  webContentEnabled.value = item.webContentEnabled !== false
+  if (item.protocolType === 'udp') {
+    udpPort.value = item.ports || ''
+    independentUdpPorts.value = false
+  } else {
+    if (item.ports) port.value = item.ports
+    if (item.protocolType === 'both' && item.udpPorts) {
+      independentUdpPorts.value = true
+      udpPort.value = item.udpPorts
+    } else {
+      independentUdpPorts.value = false
+      udpPort.value = ''
+    }
+  }
+}
+
+if (scoped.value) {
+  scanProfile.value = effectiveDefaultProfile.value
+}
+
 watch(availableProfiles, profiles => {
-  if (scoped.value && !profiles.some(profile => profile.value === scanProfile.value)) {
+  if (scoped.value && !isCustomProfileValue(scanProfile.value) && !profiles.some(profile => profile.value === scanProfile.value)) {
     scanProfile.value = effectiveDefaultProfile.value
   }
 })
-const selectedScanProfile = computed(() => scanProfiles.find((profile) => profile.value === scanProfile.value))
+
+watch(scanProfile, (value) => {
+  if (isCustomProfileValue(value)) {
+    applyCustomProfileConfig(customProfiles.value.find(item => item.id === customProfileId(value)))
+    return
+  }
+  if (value === 'full_scan' && !tcpEnabled.value) {
+    tcpEnabled.value = true
+  }
+})
+
+const selectedScanProfile = computed(() => {
+  if (activeCustomProfile.value) {
+    const item = activeCustomProfile.value
+    return {
+      value: customProfileValue(item.id),
+      title: item.name,
+      description: item.description || tr('自定义模式 · {0}', [protocolTypeLabel(item.protocolType)])
+    }
+  }
+  return builtinProfiles.value.find(profile => profile.value === scanProfile.value)
+})
+
 const selectedScanProfileDescription = computed(() => (
   isDnsTask.value && selectedScanProfile.value?.domainDescription
     ? selectedScanProfile.value.domainDescription
     : selectedScanProfile.value?.description || ''
 ))
-const scanRequiresPort = computed(() => scanProfile.value !== 'dns_records')
+
+const scanRequiresPort = computed(() => resolvedBaseProfile.value !== 'dns_records')
 const webContentOverride = computed(() => (
-  hasTcp.value && ['service_inventory', 'vulnerability_scan'].includes(scanProfile.value)
+  hasTcp.value && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile.value)
     ? webContentEnabled.value
     : undefined
 ))
+
+const pipelineSummary = computed(() => {
+  if (!scanProfile.value) return { scanner: [], derived: [] }
+  return buildPipelineSummary({
+    isDnsTask: isDnsTask.value,
+    profile: effectiveScanProfile.value,
+    hasTcp: hasTcp.value,
+    hasUdp: hasUdp.value,
+    tcpSelectedCount: selectedTcpServices.value.length,
+    tcpTotalCount: defaultTcpServices.length,
+    udpSelectedCount: udpSelections.value.length,
+    webContentEnabled: webContentOverride.value === true,
+    dnsResolverCount: isDnsTask.value && dnsResolverMode.value !== 'system' ? selectedDnsResolvers.value.length : 0
+  })
+})
+
 const selectedDnsResolvers = computed(() => {
   if (dnsResolverMode.value === 'preset') {
     const selected = new Set(selectedDnsResolverIds.value)
-    return dnsResolverPresets.value.filter((resolver) => selected.has(resolver.id))
+    return dnsResolverPresets.value.filter(resolver => selected.has(resolver.id))
   }
   return dnsResolverMode.value === 'specified' ? dnsResolvers.value : []
 })
+
 const dispatchModeSummary = computed(() => {
   if (dispatchMode.value === 'selected') {
     return scannerIds.value.length > 0 ? tr("已指定 {0} 台扫描器", [scannerIds.value.length]) : tr("指定扫描器")
@@ -205,6 +327,7 @@ function scannerSupportsProfile(scanner) {
 
 function scannerSupportsTarget(scanner) {
   if (!scannerSupportsProfile(scanner) || !supportsRequiredServices(scanner, requiredServices.value)) return false
+  if (limitedTcpServices.value && !supportsTcpServices(scanner, selectedTcpServices.value)) return false
   if (isDnsTask.value
     && dnsResolverMode.value !== 'system'
     && scanner.scan_capabilities?.explicit_dns_resolvers !== true) return false
@@ -220,47 +343,64 @@ function scannerSupportsTarget(scanner) {
   return targetAddressFamily.value !== 'mixed'
 }
 
-watch([targetAddressFamily, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => {
+watch([targetAddressFamily, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, selectedTcpServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => {
   const compatibleIds = new Set(scanners.value.filter(scannerSupportsTarget).map((item) => item.scanner_id))
   scannerIds.value = scannerIds.value.filter((id) => compatibleIds.has(id))
 })
 
 watch(targetType, (value) => {
   if (scoped.value) return
-  if (value === 'domain') { if(scanProfile.value === 'udp_inventory') scanProfile.value=defaultScanProfile.value }
+  if (value === 'domain') {
+    if (scanProfile.value === 'udp_inventory' || isCustomProfileValue(scanProfile.value)) {
+      scanProfile.value = isCustomProfileValue(defaultScanProfile.value) ? 'port_only' : defaultScanProfile.value
+    }
+  }
   if (value !== 'domain' && scanProfile.value === 'dns_records') {
     scanProfile.value = defaultScanProfile.value
   }
 })
 
-watch(scanProfile, (value) => {
-  if (value === 'dns_records') port.value = ''
-  if(value === 'udp_inventory') port.value=''
-})
-
 const targetInputRef = ref(null)
 const portInputRef = ref(null)
-const hasUnsavedChanges = computed(() => (
-  targetInput.value.trim() !== ''
-  || port.value.trim() !== ''
-  || level.value !== initialPriority.value
-  || remark.value.trim() !== ''
-  || dispatchMode.value !== defaultDispatch.value
-  || scannerIds.value.length > 0
-  || Object.keys(serviceProbeOptions.value).length > 0
-  || (supportsTransportChoice.value && (!tcpEnabled.value || udpEnabled.value || limitedTcpServices.value))
-  || (mixedTransports.value && independentUdpPorts.value)
-  || !skipOpenTcp.value
-  || (hasUdp.value && (
-    selectedUdpServices.value.length !== defaultUdpServices.length
-    || defaultUdpServices.some(service => !selectedUdpServices.value.includes(service))
-  ))
-  || scanProfile.value !== effectiveDefaultProfile.value
-  || webContentOverride.value === false
-  || dnsResolverMode.value !== 'system'
-  || dnsResolvers.value.length > 0
-  || selectedDnsResolverIds.value.length > 0
-))
+const hasUnsavedChanges = computed(() => {
+  const custom = activeCustomProfile.value
+  const baselineTcpEnabled = custom ? custom.protocolType !== 'udp' : true
+  const baselineUdpEnabled = custom ? custom.protocolType !== 'tcp' : false
+  const baselineTcpList = custom?.tcpServices?.length ? custom.tcpServices : defaultTcpServices
+  const baselineUdpList = custom?.udpServices?.length ? custom.udpServices : defaultUdpServices
+  const baselineSkipOpen = custom ? custom.skipOpenTcp !== false : true
+  const baselineWebContent = custom ? custom.webContentEnabled !== false : true
+  const baselinePort = custom && custom.protocolType !== 'udp' ? (custom.ports || '') : ''
+  const baselineUdpPort = custom ? (custom.protocolType === 'udp' ? (custom.ports || '') : (custom.udpPorts || '')) : ''
+  const baselineIndepUdp = Boolean(custom && custom.protocolType === 'both' && custom.udpPorts)
+
+  return (
+    targetInput.value.trim() !== ''
+    || port.value.trim() !== baselinePort
+    || (udpOnly.value ? udpPort.value.trim() !== baselineUdpPort : (mixedTransports.value && (independentUdpPorts.value !== baselineIndepUdp || udpPort.value.trim() !== baselineUdpPort)))
+    || level.value !== initialPriority.value
+    || remark.value.trim() !== ''
+    || dispatchMode.value !== defaultDispatch.value
+    || scannerIds.value.length > 0
+    || Object.keys(serviceProbeOptions.value).length > 0
+    || (supportsTransportChoice.value && (
+      tcpEnabled.value !== baselineTcpEnabled
+      || udpEnabled.value !== baselineUdpEnabled
+      || selectedTcpServices.value.length !== baselineTcpList.length
+      || baselineTcpList.some(service => !selectedTcpServices.value.includes(service))
+    ))
+    || skipOpenTcp.value !== baselineSkipOpen
+    || (hasUdp.value && (
+      selectedUdpServices.value.length !== baselineUdpList.length
+      || baselineUdpList.some(service => !selectedUdpServices.value.includes(service))
+    ))
+    || (scanProfile.value !== '' && scanProfile.value !== effectiveDefaultProfile.value)
+    || (webContentOverride.value !== undefined && webContentEnabled.value !== baselineWebContent)
+    || dnsResolverMode.value !== 'system'
+    || dnsResolvers.value.length > 0
+    || selectedDnsResolverIds.value.length > 0
+  )
+})
 
 function addDnsResolver() {
   if (dnsResolvers.value.length >= 8) return
@@ -281,12 +421,12 @@ function resetForm() {
   remark.value = ''
   dispatchMode.value = defaultDispatch.value
   scannerIds.value = []
-  probeServerName.value=''
-  dohPath.value='/dns-query'
-  probeCaPem.value=''
-  modbusUnitId.value=1
-  s7Tsap.value=258
-  mqttVersion.value=4
+  probeServerName.value = ''
+  dohPath.value = '/dns-query'
+  probeCaPem.value = ''
+  modbusUnitId.value = 1
+  s7Tsap.value = 258
+  mqttVersion.value = 4
   selectedUdpServices.value = [...defaultUdpServices]
   selectedTcpServices.value = [...defaultTcpServices]
   tcpEnabled.value = true
@@ -294,24 +434,40 @@ function resetForm() {
   skipOpenTcp.value = true
   independentUdpPorts.value = false
   udpPort.value = ''
-  scanProfile.value = effectiveDefaultProfile.value
   webContentEnabled.value = true
   dnsResolverMode.value = 'system'
   dnsResolvers.value = []
   selectedDnsResolverIds.value = []
+  scanProfile.value = effectiveDefaultProfile.value
+  if (isCustomProfileValue(scanProfile.value)) {
+    applyCustomProfileConfig(customProfiles.value.find(item => item.id === customProfileId(scanProfile.value)))
+  }
 }
 
 async function loadScanSettings() {
   try {
     const response = await http.get('/api/config/scan')
-    const { defaultScanProfile: profile, defaultScanPorts: ports } = response.data?.data || {}
+    const {
+      defaultScanProfile: profile,
+      defaultScanPorts: ports,
+      customProfiles: incomingCustom
+    } = response.data?.data || {}
     if (typeof ports === 'string') defaultScanPorts.value = ports.trim().replace(/\s*([,-])\s*/g, '$1')
-    if (!scoped.value && scanProfiles.some(item => item.value === profile && !item.domainOnly && !item.ipOnly)) {
-      defaultScanProfile.value = profile
-      scanProfile.value = profile
+    customProfiles.value = Array.isArray(incomingCustom) ? incomingCustom : []
+    if (!scoped.value) {
+      const validBuiltin = BUILTIN_DEFAULTABLE_PROFILES.some(item => item.value === profile)
+      const validCustom = isCustomProfileValue(profile)
+        && customProfiles.value.some(item => item.id === customProfileId(profile))
+      const resolved = (validBuiltin || validCustom) ? profile : 'port_only'
+      defaultScanProfile.value = resolved
+      scanProfile.value = resolved
+      if (validCustom) {
+        applyCustomProfileConfig(customProfiles.value.find(item => item.id === customProfileId(resolved)))
+      }
     }
   } catch (error) {
     console.error('load scan settings failed', error)
+    if (!scoped.value && !scanProfile.value) scanProfile.value = defaultScanProfile.value
     showAlert('warning', tr("无法读取扫描默认设置"), tr("仍可手动填写目标端口。"), 7000)
   } finally {
     scanSettingsLoading.value = false
@@ -375,7 +531,11 @@ const udpPortsValid = computed(() => {
   })
 })
 
-watch([targetInput, port, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => { placement.value = null; placementRequest++ })
+watch([targetInput, port, udpPort, scanProfile, dnsResolverMode, selectedDnsResolvers, requiredServices, selectedTcpServices, serviceProbeOptions, effectiveScanProfile, inventory, effectivePort], () => {
+  placement.value = null
+  placementRequest++
+})
+
 function validateInventory() {
   if (!hasTcp.value && !hasUdp.value) {
     showAlert('warning', tr("请至少启用一种传输协议"))
@@ -394,7 +554,7 @@ function validateInventory() {
     return false
   }
   if (!udpPortsValid.value) {
-    const input = mixedTransports.value && independentUdpPorts.value ? udpPortInputRef : portInputRef
+    const input = (udpOnly.value || (mixedTransports.value && independentUdpPorts.value)) ? udpPortInputRef : portInputRef
     input.value?.reportValidity()
     showAlert('warning', tr("请输入正确的端口"))
     return false
@@ -405,7 +565,10 @@ function validateInventory() {
 async function previewPlacement() {
   if (!validateInventory()) return
   const targets = targetValidation.value
-  if (!targets.valid || targets.targets.length > 100) { showAlert('warning', tr("请先填写有效目标"), tr("分配预览支持最多 100 个明确目标。")); return }
+  if (!targets.valid || targets.targets.length > 100) {
+    showAlert('warning', tr("请先填写有效目标"), tr("分配预览支持最多 100 个明确目标。"))
+    return
+  }
   const request = ++placementRequest
   placementLoading.value = true
   try {
@@ -419,9 +582,15 @@ async function previewPlacement() {
       dns_resolvers: isDnsTask.value ? selectedDnsResolvers.value : []
     })
     if (request === placementRequest) placement.value = response.data?.data || null
-  } catch (error) { if (request === placementRequest) showAlert('warning', tr("分配预览暂不可用"), error.response?.data?.message || tr("请稍后重试。")) }
-  finally { placementLoading.value = false }
+  } catch (error) {
+    if (request === placementRequest) {
+      showAlert('warning', tr("分配预览暂不可用"), error.response?.data?.message || tr("请稍后重试。"))
+    }
+  } finally {
+    placementLoading.value = false
+  }
 }
+
 async function submitTask() {
   if (submitting.value) return false
   if (scanSettingsLoading.value || !scanProfile.value) return false
@@ -432,12 +601,12 @@ async function submitTask() {
     showAlert('warning', tr("目标格式不正确"), validatedTargets.message)
     return false
   }
-  if (!isDnsTask.value && scanProfile.value === 'dns_records') {
+  if (!isDnsTask.value && resolvedBaseProfile.value === 'dns_records') {
     showAlert('warning', tr("仅 DNS 模式不可用"), tr("仅 DNS 模式只能用于域名目标。"))
     return false
   }
   if (!validateInventory()) return false
-  if (scanRequiresPort.value && port.value && !portInputRef.value?.reportValidity()) return false
+  if (scanRequiresPort.value && !udpOnly.value && port.value && !portInputRef.value?.reportValidity()) return false
   if (dispatchMode.value === 'selected' && scannerIds.value.length === 0) {
     openAdvancedOptions()
     showAlert('warning', tr("请选择扫描器"), tr("指定扫描器模式至少需要选择一台扫描器。"))
@@ -481,7 +650,7 @@ async function submitTask() {
           domains: validatedTargets.targets,
           level: Number(level.value),
           remark: remark.value.trim() ? remark.value.trim() : null,
-          scan_profile: scanProfile.value,
+          scan_profile: resolvedBaseProfile.value,
           dispatch_mode: dispatchMode.value,
           scanner_ids: dispatchMode.value === 'selected' ? scannerIds.value : [],
           port: scanRequiresPort.value ? (effectivePort.value || null) : null,
@@ -496,7 +665,7 @@ async function submitTask() {
       : {
           required_services: udpOnly.value ? requiredServices.value : [],
           inventory: inventory.value,
-          service_probe_options:serviceProbeOptions.value,
+          service_probe_options: serviceProbeOptions.value,
           web_content_enabled: webContentOverride.value,
           ip: validatedTargets.targets.join(','),
           port: effectivePort.value,
@@ -590,10 +759,17 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
         <fieldset class="fieldset min-w-0 w-full" :disabled="scanSettingsLoading">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-mode`"><HelpTooltip :content="tr('决定执行端口发现、服务识别、漏洞扫描或仅 DNS 查询。')">{{ tr("扫描模式") }}</HelpTooltip></label></legend>
           <select :id="`${formFieldId}-mode`" v-model="scanProfile" class="select w-full" :aria-describedby="`${formFieldId}-mode-help`">
-            <option v-if="!scanProfile" value="" disabled>{{ tr("未选择") }}</option>
-            <option v-for="profile in availableProfiles" :key="profile.value" :value="profile.value" :disabled="profile.domainOnly && !isDnsTask">
-              {{ profile.title }}{{ profile.domainOnly && !isDnsTask ? ` · ${tr("仅域名目标可选")}` : '' }}
-            </option>
+            <option v-if="!scanProfile" value="" disabled>{{ scanSettingsLoading ? tr("正在读取系统默认模式...") : tr("未选择") }}</option>
+            <optgroup :label="tr('标准模式')">
+              <option v-for="profile in availableProfiles" :key="profile.value" :value="profile.value" :disabled="profile.domainOnly && !isDnsTask">
+                {{ profile.title }}{{ profile.domainOnly && !isDnsTask ? ` · ${tr("仅域名目标可选")}` : '' }}
+              </option>
+            </optgroup>
+            <optgroup v-if="availableCustomProfiles.length > 0" :label="tr('自定义模式')">
+              <option v-for="item in availableCustomProfiles" :key="item.id" :value="customProfileValue(item.id)">
+                {{ item.name }} · {{ protocolTypeLabel(item.protocolType) }}
+              </option>
+            </optgroup>
           </select>
           <p :id="`${formFieldId}-mode-help`" class="text-xs text-base-content/60">
             {{ scanSettingsLoading ? tr("正在读取系统默认模式...") : selectedScanProfileDescription }}
@@ -603,12 +779,18 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
         <fieldset v-if="supportsTransportChoice" class="fieldset">
           <legend class="fieldset-legend">{{ tr("传输协议") }}</legend>
           <div class="flex flex-wrap gap-4">
-            <label class="label cursor-pointer gap-2"><input v-model="tcpEnabled" type="checkbox" class="checkbox checkbox-sm" />TCP</label>
-            <label v-if="maySelectUdp" class="label cursor-pointer gap-2"><input v-model="udpEnabled" type="checkbox" class="checkbox checkbox-sm" />UDP</label>
+            <label class="label cursor-pointer gap-2">
+              <input v-model="tcpEnabled" type="checkbox" class="checkbox checkbox-sm" :disabled="!mayDisableTcp" />
+              <span>TCP</span>
+            </label>
+            <label v-if="maySelectUdp" class="label cursor-pointer gap-2">
+              <input v-model="udpEnabled" type="checkbox" class="checkbox checkbox-sm" />
+              <span>UDP</span>
+            </label>
           </div>
         </fieldset>
 
-        <fieldset v-if="scanRequiresPort" class="fieldset min-w-0 w-full">
+        <fieldset v-if="scanRequiresPort && !udpOnly" class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label for="create_task_port">{{ isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口") }}</label></legend>
           <input
             id="create_task_port"
@@ -616,11 +798,25 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
             v-model="port"
             class="task_input_items peer w-full"
             type="text"
-            :placeholder="udpOnly ? suggestedUdpPorts : (defaultScanPorts || DEFAULT_SCAN_PORTS)"
+            :placeholder="defaultScanPorts || DEFAULT_SCAN_PORTS"
             :pattern="portPattern"
           />
-          <p v-if="udpOnly" class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。") }}</p>
-          <p v-else-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
+          <p v-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
+          <div class="max-h-0 overflow-hidden opacity-0 transition-all duration-200 ease-in-out peer-[&:not(:placeholder-shown):invalid]:mt-1 peer-[&:not(:placeholder-shown):invalid]:max-h-10 peer-[&:not(:placeholder-shown):invalid]:opacity-100 text-error text-xs"> {{ tr("请输入正确的端口") }} </div>
+        </fieldset>
+
+        <fieldset v-if="scanRequiresPort && udpOnly" class="fieldset min-w-0 w-full">
+          <legend class="fieldset-legend"><label for="create_task_udp_only_port">{{ tr("UDP 目标端口") }}</label></legend>
+          <input
+            id="create_task_udp_only_port"
+            ref="udpPortInputRef"
+            v-model="udpPort"
+            class="task_input_items peer w-full"
+            type="text"
+            :placeholder="suggestedUdpPorts"
+            :pattern="portPattern"
+          />
+          <p class="text-xs text-base-content/60">{{ tr("留空使用所选 UDP 服务的常用端口。") }}</p>
           <div class="max-h-0 overflow-hidden opacity-0 transition-all duration-200 ease-in-out peer-[&:not(:placeholder-shown):invalid]:mt-1 peer-[&:not(:placeholder-shown):invalid]:max-h-10 peer-[&:not(:placeholder-shown):invalid]:opacity-100 text-error text-xs"> {{ tr("请输入正确的端口") }} </div>
         </fieldset>
 
@@ -643,29 +839,35 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
             <span class="mt-0.5 block text-xs text-base-content/60">{{ tr("执行扫描器") }} · {{ dispatchModeSummary }}</span>
           </summary>
           <div class="collapse-content space-y-4">
-            <fieldset v-if="hasUdp || (hasTcp && ['service_inventory', 'vulnerability_scan'].includes(scanProfile))" class="fieldset rounded-lg bg-base-200/50 p-3">
+            <fieldset v-if="hasUdp || (hasTcp && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile))" class="fieldset rounded-lg bg-base-200/50 p-3 space-y-2">
               <legend class="fieldset-legend"><HelpTooltip :content="tr('控制服务探测使用的协议及参数；仅对支持的扫描模式生效。')">{{ tr("服务识别参数") }}</HelpTooltip></legend>
               <details v-if="hasTcp && supportsTransportChoice" ref="tcpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
-                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 TCP 协议（可选）") }}</summary>
+                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">
+                  {{ tr("指定 TCP 协议（可选）") }}
+                  <span class="badge badge-ghost badge-xs ml-2">{{ tr("已选 {0}/{1}", [selectedTcpServices.length, defaultTcpServices.length]) }}</span>
+                </summary>
                 <div class="collapse-content">
-                  <div class="flex flex-wrap gap-x-4 gap-y-2">
-                    <label v-for="service in tcpServiceChoices" :key="service.value" class="label cursor-pointer justify-start gap-2">
-                      <input v-model="selectedTcpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
-                      <span class="text-sm">{{ service.label }}</span>
-                    </label>
-                  </div>
-                  <p class="mt-2 text-xs opacity-60">{{ tr("全选时按节点策略自动识别。部分勾选时仅尝试所选服务的探测。") }}</p>
+                  <ServiceProtocolPicker
+                    v-model="selectedTcpServices"
+                    :items="tcpServiceChoices"
+                    :default-values="defaultTcpServices"
+                    :hint="tr('全选时按节点策略自动识别。部分勾选时仅尝试所选服务的探测。')"
+                  />
                 </div>
               </details>
               <details v-if="hasUdp" ref="udpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
-                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("指定 UDP 协议（可选）") }}</summary>
+                <summary class="collapse-title min-h-0 py-3 text-sm font-medium">
+                  {{ tr("指定 UDP 协议（可选）") }}
+                  <span class="badge badge-ghost badge-xs ml-2">{{ tr("已选 {0}/{1}", [selectedUdpServices.length, udpServices.length]) }}</span>
+                </summary>
                 <div class="collapse-content">
-                  <div class="flex flex-wrap gap-x-4 gap-y-2">
-                    <label v-for="service in udpServices" :key="service.value" class="label cursor-pointer justify-start gap-2">
-                      <input v-model="selectedUdpServices" :value="service.value" type="checkbox" class="checkbox checkbox-sm" />
-                      <span class="text-sm">{{ service.label }} · {{ service.port }}</span>
-                    </label>
-                  </div>
+                  <ServiceProtocolPicker
+                    v-model="selectedUdpServices"
+                    :items="udpServices"
+                    :default-values="defaultUdpServices"
+                    :show-port="true"
+                    :hint="tr('默认勾选 11 种标准 UDP 协议；标有“按需”的协议可按需启用。')"
+                  />
                 </div>
               </details>
               <template v-if="hasTcp && hasUdp">
@@ -797,6 +999,19 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
             </fieldset>
           </div>
         </details>
+
+        <div v-if="pipelineSummary.scanner.length > 0" class="rounded-lg border border-base-300/80 bg-base-200/40 px-3.5 py-2.5 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-medium opacity-75">{{ tr("执行流程：") }}</span>
+            <template v-for="(step, idx) in pipelineSummary.scanner" :key="idx">
+              <span v-if="idx > 0" class="opacity-40">→</span>
+              <span class="badge badge-ghost badge-xs">{{ step }}</span>
+            </template>
+          </div>
+          <p v-if="pipelineSummary.derived.length > 0" class="mt-1 opacity-60">
+            {{ pipelineSummary.derived.join(' · ') }}
+          </p>
+        </div>
       </div>
 
       <div class="flex justify-end mt-3">

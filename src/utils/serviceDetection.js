@@ -1,55 +1,98 @@
 export const tcpInventoryServices = [
-  { value: 'ldap', label: 'LDAP', port: 389 },
-  { value: 'ldaps', label: 'LDAPS', port: 636, tls: true },
-  { value: 'amqp', label: 'AMQP', port: 5672 },
-  { value: 'amqps', label: 'AMQPS', port: 5671, tls: true },
-  { value: 'mssql', label: 'SQL Server (TDS)', port: 1433 },
-  { value: 'rpcbind', label: 'RPCbind', port: 111 },
-  { value: 'elasticsearch_transport', label: 'Elasticsearch-compatible Transport', port: 9300, tls: true },
-  { value: 'nats', label: 'NATS', port: 4222 },
-  { value: 'socks5', label: 'SOCKS5', port: 1080 },
-  { value: 'rtsp', label: 'RTSP', port: 554 }
+  { value: 'ldap', label: 'LDAP', port: 389, category: 'network' },
+  { value: 'ldaps', label: 'LDAPS', port: 636, tls: true, category: 'network' },
+  { value: 'amqp', label: 'AMQP', port: 5672, category: 'messaging' },
+  { value: 'amqps', label: 'AMQPS', port: 5671, tls: true, category: 'messaging' },
+  { value: 'mssql', label: 'SQL Server (TDS)', port: 1433, category: 'database' },
+  { value: 'rpcbind', label: 'RPCbind', port: 111, category: 'network' },
+  { value: 'elasticsearch_transport', label: 'Elasticsearch-compatible Transport', port: 9300, tls: true, category: 'database' },
+  { value: 'nats', label: 'NATS', port: 4222, category: 'messaging' },
+  { value: 'socks5', label: 'SOCKS5', port: 1080, category: 'web' },
+  { value: 'rtsp', label: 'RTSP', port: 554, category: 'web' }
 ]
 
 export const nativeServices = [
-  { value: 'dns', label: 'DNS TCP' },
-  { value: 'vnc', label: 'VNC' },
-  { value: 'dot', label: 'DoT' },
-  { value: 'doh', label: 'DoH' },
-  { value: 'modbus', label: 'Modbus TCP' },
-  { value: 'enip', label: 'EtherNet/IP TCP' },
-  { value: 's7', label: 'S7' },
-  { value: 'opcua', label: 'OPC UA TCP' },
-  { value: 'mqtt', label: 'MQTT' },
-  { value: 'mqtts', label: 'MQTTS' },
+  { value: 'dns', label: 'DNS TCP', port: 53, category: 'network' },
+  { value: 'vnc', label: 'VNC', port: 5900, category: 'remote' },
+  { value: 'dot', label: 'DoT', port: 853, tls: true, category: 'network' },
+  { value: 'doh', label: 'DoH', port: 443, tls: true, category: 'web' },
+  { value: 'modbus', label: 'Modbus TCP', port: 502, category: 'industrial' },
+  { value: 'enip', label: 'EtherNet/IP TCP', port: 44818, category: 'industrial' },
+  { value: 's7', label: 'S7', port: 102, category: 'industrial' },
+  { value: 'opcua', label: 'OPC UA TCP', port: 4840, category: 'industrial' },
+  { value: 'mqtt', label: 'MQTT', port: 1883, category: 'messaging' },
+  { value: 'mqtts', label: 'MQTTS', port: 8883, tls: true, category: 'messaging' },
   ...tcpInventoryServices
 ]
+
+const baselineTcpCategory = {
+  banner: 'web',
+  tls: 'web',
+  http: 'web',
+  https: 'web',
+  ssh: 'remote',
+  ftp: 'remote',
+  ftps: 'remote',
+  telnet: 'remote',
+  smb: 'remote',
+  rdp: 'remote',
+  smtp: 'mail',
+  smtps: 'mail',
+  pop3: 'mail',
+  pop3s: 'mail',
+  imap: 'mail',
+  imaps: 'mail',
+  redis: 'database',
+  mysql: 'database',
+  postgres: 'database',
+  mongodb: 'database',
+  memcached: 'database'
+}
+
 export const tcpServiceChoices = [
   ...nativeServices,
   ...[
     'banner', 'tls', 'http', 'https', 'ssh', 'ftp', 'telnet', 'smtp', 'pop3', 'imap',
     'redis', 'mysql', 'postgres', 'mongodb', 'smb', 'rdp', 'memcached', 'smtps',
     'ftps', 'pop3s', 'imaps'
-  ].map(value => ({ value, label: value.toUpperCase() }))
+  ].map(value => ({ value, label: value.toUpperCase(), category: baselineTcpCategory[value] || 'network' }))
 ]
+
 export const udpServices = [
-  { value: 'dns_udp', label: 'DNS UDP', port: 53 },
-  { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818 },
-  { value: 'bacnet', label: 'BACnet/IP', port: 47808 },
-  { value: 'ntp', label: 'NTP', port: 123, optIn: true },
-  { value: 'stun', label: 'STUN', port: 3478, optIn: true },
-  { value: 'snmp', label: 'SNMPv3', port: 161 },
-  { value: 'coap', label: 'CoAP', port: 5683 },
-  { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111 },
-  { value: 'sql_browser', label: 'SQL Browser', port: 1434 },
-  { value: 'http3', label: 'HTTP/3', port: 443, tls: true },
-  { value: 'quic', label: 'QUIC', port: 853, tls: true },
-  { value: 'dtls', label: 'DTLS', port: 5684, tls: true },
-  { value: 'tftp', label: 'TFTP', port: 69 },
-  { value: 'nbns', label: 'NBNS', port: 137, optIn: true },
-  { value: 'sip', label: 'SIP', port: 5060, optIn: true },
-  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, optIn: true }
+  { value: 'dns_udp', label: 'DNS UDP', port: 53, category: 'network' },
+  { value: 'enip_udp', label: 'EtherNet/IP UDP', port: 44818, category: 'industrial' },
+  { value: 'bacnet', label: 'BACnet/IP', port: 47808, category: 'industrial' },
+  { value: 'ntp', label: 'NTP', port: 123, optIn: true, category: 'network' },
+  { value: 'stun', label: 'STUN', port: 3478, optIn: true, category: 'network' },
+  { value: 'snmp', label: 'SNMPv3', port: 161, category: 'network' },
+  { value: 'coap', label: 'CoAP', port: 5683, category: 'messaging' },
+  { value: 'rpcbind_udp', label: 'RPCbind UDP', port: 111, category: 'network' },
+  { value: 'sql_browser', label: 'SQL Browser', port: 1434, category: 'database' },
+  { value: 'http3', label: 'HTTP/3', port: 443, tls: true, category: 'web' },
+  { value: 'quic', label: 'QUIC', port: 853, tls: true, category: 'web' },
+  { value: 'dtls', label: 'DTLS', port: 5684, tls: true, category: 'web' },
+  { value: 'tftp', label: 'TFTP', port: 69, category: 'remote' },
+  { value: 'nbns', label: 'NBNS', port: 137, optIn: true, category: 'network' },
+  { value: 'sip', label: 'SIP', port: 5060, optIn: true, category: 'network' },
+  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, optIn: true, category: 'database' }
 ]
+
+export const defaultUdpServiceValues = udpServices
+  .filter(service => !service.optIn)
+  .map(service => service.value)
+
+export const serviceCategoryOrder = [
+  'web',
+  'database',
+  'messaging',
+  'remote',
+  'mail',
+  'network',
+  'industrial'
+]
+
+const advertisedTcpProtocols = new Set(nativeServices.map(service => service.value))
+
 // Retired passive-UDP protocols; kept only so historical results and old
 // scanner capabilities still render a friendly label.
 const retiredPassiveServices = [
@@ -57,13 +100,14 @@ const retiredPassiveServices = [
   { value: 'enip_io', label: 'EtherNet/IP I/O' }
 ]
 const protocols = [...nativeServices, ...udpServices, ...retiredPassiveServices]
+
 export function automaticServiceRequirements(profile) {
-  if (profile === 'udp_inventory') return udpServices.filter(service => !service.optIn).map(service => service.value)
+  if (profile === 'udp_inventory') return [...defaultUdpServiceValues]
   return []
 }
 
 export function automaticProbeOptions(profile, values = {}) {
-  if (!['service_inventory', 'vulnerability_scan', 'udp_inventory'].includes(profile)) return {}
+  if (!['service_inventory', 'vulnerability_scan', 'full_scan', 'udp_inventory'].includes(profile)) return {}
   const options = {}
   if (values.serverName?.trim()) options.server_name = values.serverName.trim()
   if (values.caPem?.trim()) options.tls_ca_pem = values.caPem.trim()
@@ -82,12 +126,21 @@ export function supportsRequiredServices(scanner, required = []) {
   return required.every(service => Array.isArray(capabilities?.service_protocols)
     && capabilities.service_protocols.includes(service))
 }
+
+export function supportsTcpServices(scanner, tcpServices = []) {
+  const checked = tcpServices.filter(service => advertisedTcpProtocols.has(service))
+  if (!checked.length) return true
+  const protocolsList = scanner?.scan_capabilities?.service_protocols
+  return Array.isArray(protocolsList) && checked.every(service => protocolsList.includes(service))
+}
+
 export function serviceLabel(service) {
   if (service === 'dns') return 'DNS'
   if (service === 'enip') return 'EtherNet/IP'
   if (service === 'opcua') return 'OPC UA'
   return protocols.find(item => item.value === service)?.label || service || '-'
 }
+
 export function nativeEvidence(data) {
   if (data?.schema_version !== 2 || !Array.isArray(data.evidence)) return []
   return data.evidence.filter(item => protocols.some(p => p.value === item?.module)

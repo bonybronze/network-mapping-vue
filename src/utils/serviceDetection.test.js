@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { automaticProbeOptions, automaticServiceRequirements, nativeEvidence, serviceLabel, supportsRequiredServices } from './serviceDetection.js'
+import { automaticProbeOptions, automaticServiceRequirements, nativeEvidence, serviceLabel, supportsRequiredServices, supportsTcpServices } from './serviceDetection.js'
 test('service inventory is automatic and UDP requirements follow the transport profile', () => {
   assert.deepEqual(automaticServiceRequirements('service_inventory'), [])
   assert.deepEqual(automaticServiceRequirements('vulnerability_scan'), [])
@@ -37,6 +37,9 @@ test('native evidence excludes truncated and unknown schemas', () => {
   assert.equal(serviceLabel('nbns'), 'NBNS')
   assert.equal(serviceLabel('sip'), 'SIP')
   assert.equal(serviceLabel('memcached_udp'), 'Memcached UDP')
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: ['nats'] } }, ['http', 'nats']), true)
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['nats']), false)
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['http', 'ssh']), true)
 })
 
 test('protocol selection respects the advertised probe budget',()=>{assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dns','vnc'],max_service_probes:1}},['dns','vnc']),false);assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dot','doh'],max_service_probes:2}},['dot','doh']),true)})

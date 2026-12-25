@@ -23,6 +23,7 @@ import { formatLocation } from '@/utils/location'
 import CountryFlag from '@/components/CountryFlag.vue'
 import { routingLocation, routingSummary } from '@/utils/scanRouting'
 import { isProjectionPending, projectionMessage } from '@/utils/projectionStatus'
+import { scanProfileLabel } from '@/utils/scanProfiles'
 
 const access = inject('access')
 const canReadWeb = computed(() => access?.value?.read_web_detection !== false)
@@ -105,29 +106,14 @@ function formatDnsAnswer(answer) {
 
 const taskRemark = computed(() => task.value?.remarks || '-')
 const isDnsTask = computed(() => task.value?.task_kind === 'dns')
-const isVulnerabilityTask = computed(() => !isDnsTask.value && task.value?.scan_profile === 'vulnerability_scan')
+const isVulnerabilityTask = computed(() => !isDnsTask.value && ['vulnerability_scan', 'full_scan'].includes(task.value?.scan_profile))
 const endpointResultsAvailable = computed(() => task.value?.result_availability?.endpoints !== false)
 const vulnerabilitiesAvailable = computed(() => task.value?.result_availability?.vulnerabilities !== false)
 const hasUnavailableResults = computed(() => !endpointResultsAvailable.value || !vulnerabilitiesAvailable.value)
-const scanTypeLabel = computed(() => {
-  const profile = task.value?.scan_profile
-  if (isDnsTask.value) {
-    return {
-      get vulnerability_scan() { return tr("域名解析 + 全部扫描") },
-      get port_only() { return tr("域名解析 + 仅端口") },
-      get service_inventory() { return tr("域名解析 + 服务识别") },
-      get dns_records() { return tr("仅 DNS") }
-    }[profile] || tr("DNS 记录查询")
-  }
-  return {
-    get vulnerability_scan() { return tr("Nuclei 漏洞扫描") },
-    get service_inventory() { return tr("服务识别") },
-    get udp_inventory() { return tr("UDP 服务识别") },
-    get udp_passive() { return tr("UDP 被动识别") },
-    get port_only() { return tr("仅端口") },
-    get legacy() { return tr("兼容模式") }
-  }[profile] || tr("端口扫描")
-})
+const scanTypeLabel = computed(() => scanProfileLabel(task.value?.scan_profile, {
+  isDnsTask: isDnsTask.value,
+  scanPlan: task.value?.scan_plan
+}))
 const currentExecution = computed(() => task.value?.executions?.find(
   (execution) => execution.execution_id === task.value?.selected_execution_id
 ) || null)

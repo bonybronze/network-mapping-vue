@@ -23,7 +23,7 @@ test('change kinds, run statuses, intervals and profiles expose localized labels
   assert.equal(intervalLabel(7200), '每 2 小时')
   assert.equal(profileLabel('dns_records'), '仅 DNS')
   assert.equal(profileLabel('service_inventory'), '服务识别')
-  assert.deepEqual(monitorProfiles.map(profile => profile.value), ['port_only', 'service_inventory', 'vulnerability_scan'])
+  assert.deepEqual(monitorProfiles.map(profile => profile.value), ['port_only', 'service_inventory', 'vulnerability_scan', 'full_scan'])
 })
 
 test('rule validation enforces name, targets, interval and profile boundaries', () => {
