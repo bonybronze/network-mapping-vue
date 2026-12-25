@@ -43,9 +43,65 @@ export function esJobOperationInfo(operation) {
       return { label: tr('仓库校验'), class: 'badge-info' }
     case 'restore':
       return { label: tr('在线恢复'), class: 'badge-warning' }
+    case 'slm_upsert':
+      return { label: tr('保存 SLM 策略'), class: 'badge-secondary' }
+    case 'slm_execute':
+      return { label: tr('执行 SLM 策略'), class: 'badge-primary' }
+    case 'slm_start':
+      return { label: tr('启动 SLM 服务'), class: 'badge-success' }
+    case 'slm_stop':
+      return { label: tr('暂停 SLM 服务'), class: 'badge-warning' }
+    case 'slm_execute_retention':
+      return { label: tr('执行保留清理'), class: 'badge-accent' }
     default:
       return { label: operation || tr('未知'), class: 'badge-ghost' }
   }
+}
+
+export function slmOperationModeInfo(mode) {
+  switch (String(mode || '').toUpperCase()) {
+    case 'RUNNING':
+      return { label: tr('运行中'), class: 'badge-success' }
+    case 'STOPPING':
+      return { label: tr('停止中'), class: 'badge-warning' }
+    case 'STOPPED':
+      return { label: tr('已暂停'), class: 'badge-error' }
+    default:
+      return { label: mode || tr('未知'), class: 'badge-ghost' }
+  }
+}
+
+export function formatSlmRetention(retention) {
+  if (!retention || typeof retention !== 'object') return tr('未配置自动清理')
+  const parts = []
+  if (retention.expire_after) parts.push(tr('过期 {0}', [retention.expire_after]))
+  if (retention.min_count !== undefined && retention.min_count !== null) {
+    parts.push(tr('最少 {0}', [retention.min_count]))
+  }
+  if (retention.max_count !== undefined && retention.max_count !== null) {
+    parts.push(tr('最多 {0}', [retention.max_count]))
+  }
+  return parts.length > 0 ? parts.join(' · ') : tr('未配置自动清理')
+}
+
+export function slmPolicyIndicesList(policy) {
+  const raw = policy?.config?.indices
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item || '').trim()).filter(Boolean)
+  }
+  if (typeof raw === 'string') {
+    return raw.split(',').map((item) => item.trim()).filter(Boolean)
+  }
+  return []
+}
+
+export function slmSchedulePresets() {
+  return [
+    { label: tr('每日 02:30'), cron: '0 30 2 * * ?' },
+    { label: tr('每日 00:00'), cron: '0 0 0 * * ?' },
+    { label: tr('每 6 小时'), cron: '0 0 */6 * * ?' },
+    { label: tr('每周日 03:00'), cron: '0 0 3 ? * SUN' }
+  ]
 }
 
 export function restoreModeStrategyLabel(mode) {

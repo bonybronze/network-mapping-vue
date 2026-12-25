@@ -15,10 +15,14 @@ import {
   formatBytes,
   formatDurationMs,
   formatDurationSeconds,
+  formatSlmRetention,
   previewRenamedIndex,
   recoveryStageInfo,
   restoreModeSourceLabel,
   restoreModeStrategyLabel,
+  slmOperationModeInfo,
+  slmPolicyIndicesList,
+  slmSchedulePresets,
   snapshotStateInfo
 } from '@/utils/elasticsearchBackup.js'
 
@@ -28,7 +32,11 @@ const createSnapshotDialog = ref(null)
 const detailDialog = ref(null)
 const restoreDialog = ref(null)
 const recoveryDialog = ref(null)
+const slmPolicyDialog = ref(null)
+const slmDetailDialog = ref(null)
 const guideDialog = ref(null)
+
+const activeTab = ref('snapshots')
 
 const alerts = ref([])
 const loading = ref(false)
@@ -36,6 +44,8 @@ const snapshotsLoading = ref(false)
 const detailLoading = ref(false)
 const historyLoading = ref(false)
 const submitting = ref(false)
+const slmSubmitting = ref(false)
+const clusterIndicesLoading = ref(false)
 const restoreSubmitting = ref(false)
 const onlineRestoreSubmitting = ref(false)
 const onlineRestoreLoadingIndices = ref(false)
@@ -48,6 +58,7 @@ const summary = ref({
   canOnlineRestore: false,
   canCreateSnapshot: false,
   deleteAllowed: false,
+  slmDeleteAllowed: false,
   message: '',
   restoreMode: {
     active: false,
@@ -73,6 +84,8 @@ const summary = ref({
   repositories: [],
   runningSnapshots: [],
   slmAvailable: false,
+  slmStatus: null,
+  slmStats: null,
   slmPolicies: []
 })
 
@@ -87,11 +100,37 @@ const historyTotal = ref(0)
 const historyOffset = ref(0)
 const HISTORY_PAGE_SIZE = 10
 
+const clusterIndices = ref([])
+const snapshotIndexSearch = ref('')
+const slmIndexSearch = ref('')
+const slmCustomPattern = ref('')
+const selectedSlmPolicy = ref(null)
+const slmFormMode = ref('create')
+
 const restoreReason = ref('')
 const snapshotForm = ref({
+  repository: '',
   snapshotName: '',
   scope: 'managed',
+  selectedIndices: [],
   includeGlobalState: false,
+  remark: ''
+})
+
+const slmForm = ref({
+  policyId: '',
+  repository: '',
+  snapshotName: '<nm-daily-{now/d}>',
+  schedule: '0 30 2 * * ?',
+  scope: 'managed',
+  selectedIndices: [],
+  ignoreUnavailable: true,
+  includeGlobalState: false,
+  partial: false,
+  retentionEnabled: true,
+  expireAfter: '30d',
+  minCount: 7,
+  maxCount: 60,
   remark: ''
 })
 
@@ -145,6 +184,21 @@ const filteredSnapshots = computed(() => {
   })
 })
 const failedJobsCount = computed(() => jobs.value.filter((job) => job.status === 'failed').length)
+const slmPolicies = computed(() => summary.value.slmPolicies || [])
+const slmOperationMode = computed(() => String(summary.value.slmStatus?.operationMode || '').toUpperCase())
+const slmSchedulePresetList = computed(() => slmSchedulePresets())
+const filteredSnapshotClusterIndices = computed(() => {
+  const kw = snapshotIndexSearch.value.trim().toLowerCase()
+  return clusterIndices.value.filter((item) => !kw || item.name.toLowerCase().includes(kw))
+})
+const filteredSlmClusterIndices = computed(() => {
+  const kw = slmIndexSearch.value.trim().toLowerCase()
+  return clusterIndices.value.filter((item) => !kw || item.name.toLowerCase().includes(kw))
+})
+const slmCustomOnlyPatterns = computed(() => {
+  const known = new Set(clusterIndices.value.map((item) => item.name))
+  return slmForm.value.selectedIndices.filter((name) => !known.has(name))
+})
 const historyPage = computed(() => Math.floor(historyOffset.value / HISTORY_PAGE_SIZE) + 1)
 const historyPages = computed(() => Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE)))
 const effectiveSourceText = computed(() => {
@@ -545,35 +599,108 @@ function toggleRecoveryIndex(indexName) {
   expandedRecoveryIndices.value = next
 }
 
+async function loadClusterIndices({ force = false } = {}) {
+  if (clusterIndicesLoading.value) return
+  if (!force && clusterIndices.value.length > 0) return
+  clusterIndicesLoading.value = true
+  try {
+    const response = await http.get('/api/admin/backups/elasticsearch/indices')
+    if (disposed) return
+    clusterIndices.value = response.data?.items || []
+  } catch (error) {
+    if (disposed) return
+    console.error('load cluster indices failed', error)
+    pushAlert('error', tr('读取集群索引列表失败'), apiMessage(error, tr('请稍后重试。')))
+  } finally {
+    clusterIndicesLoading.value = false
+  }
+}
+
+watch(
+  () => snapshotForm.value.scope,
+  (scope) => {
+    if (scope === 'selected') {
+      loadClusterIndices()
+    }
+  }
+)
+
+watch(
+  () => slmForm.value.scope,
+  (scope) => {
+    if (scope === 'selected') {
+      loadClusterIndices()
+    }
+  }
+)
+
 function openCreateSnapshotDialog() {
-  if (!selectedRepository.value || restoreActive.value) return
+  const repos = summary.value.repositories || []
+  if (repos.length === 0 || restoreActive.value) return
+  snapshotIndexSearch.value = ''
   snapshotForm.value = {
+    repository: selectedRepository.value || repos[0].name,
     snapshotName: '',
     scope: 'managed',
+    selectedIndices: [],
     includeGlobalState: false,
     remark: ''
   }
   createSnapshotDialog.value?.showModal()
 }
 
+function toggleSnapshotIndex(name) {
+  const list = snapshotForm.value.selectedIndices
+  const idx = list.indexOf(name)
+  if (idx >= 0) list.splice(idx, 1)
+  else list.push(name)
+}
+
+function selectManagedSnapshotIndices() {
+  snapshotForm.value.selectedIndices = clusterIndices.value
+    .filter((item) => item.managed)
+    .map((item) => item.name)
+}
+
+function selectAllFilteredSnapshotIndices() {
+  const set = new Set(snapshotForm.value.selectedIndices)
+  for (const item of filteredSnapshotClusterIndices.value) set.add(item.name)
+  snapshotForm.value.selectedIndices = Array.from(set)
+}
+
+function clearSelectedSnapshotIndices() {
+  snapshotForm.value.selectedIndices = []
+}
+
 async function submitCreateSnapshot() {
-  if (submitting.value || !selectedRepository.value || restoreActive.value) return
+  if (submitting.value || restoreActive.value) return
+  const targetRepo = snapshotForm.value.repository || selectedRepository.value
+  if (!targetRepo) {
+    pushAlert('warning', tr('请选择目标仓库'))
+    return
+  }
+  if (snapshotForm.value.scope === 'selected' && snapshotForm.value.selectedIndices.length === 0) {
+    pushAlert('warning', tr('请至少选择一个要备份的索引或数据流'))
+    return
+  }
   submitting.value = true
   try {
     const response = await http.post(
-      `/api/admin/backups/elasticsearch/repositories/${encodeURIComponent(selectedRepository.value)}/snapshots`,
+      `/api/admin/backups/elasticsearch/repositories/${encodeURIComponent(targetRepo)}/snapshots`,
       {
         snapshotName: snapshotForm.value.snapshotName.trim() || null,
         scope: snapshotForm.value.scope,
+        indices: snapshotForm.value.scope === 'selected' ? snapshotForm.value.selectedIndices : [],
         includeGlobalState: snapshotForm.value.includeGlobalState,
         remark: snapshotForm.value.remark.trim() || null
       }
     )
     createSnapshotDialog.value?.close()
+    selectedRepository.value = targetRepo
     pushAlert(
       'success',
       tr('快照任务已提交'),
-      tr('快照 {0} 已提交至 Elasticsearch 后台执行。', [response.data?.snapshotName || '']),
+      tr('快照 {0} 已提交至仓库 {1} 后台执行。', [response.data?.snapshotName || '', targetRepo]),
       6000
     )
     await loadSummaryAndJobs({ silent: true })
@@ -582,6 +709,247 @@ async function submitCreateSnapshot() {
     pushAlert('error', tr('创建快照失败'), apiMessage(error, tr('请检查仓库权限与集群状态。')))
   } finally {
     submitting.value = false
+  }
+}
+
+function openCreateSlmPolicyDialog() {
+  const repos = summary.value.repositories || []
+  if (restoreActive.value || repos.length === 0) return
+  slmFormMode.value = 'create'
+  slmIndexSearch.value = ''
+  slmCustomPattern.value = ''
+  slmForm.value = {
+    policyId: '',
+    repository: selectedRepository.value || repos[0].name,
+    snapshotName: '<nm-daily-{now/d}>',
+    schedule: '0 30 2 * * ?',
+    scope: 'managed',
+    selectedIndices: [],
+    ignoreUnavailable: true,
+    includeGlobalState: false,
+    partial: false,
+    retentionEnabled: true,
+    expireAfter: '30d',
+    minCount: 7,
+    maxCount: 60,
+    remark: ''
+  }
+  slmPolicyDialog.value?.showModal()
+}
+
+function openEditSlmPolicyDialog(policy) {
+  if (!policy || restoreActive.value) return
+  slmDetailDialog.value?.close()
+  slmFormMode.value = 'edit'
+  slmIndexSearch.value = ''
+  slmCustomPattern.value = ''
+  const indices = slmPolicyIndicesList(policy)
+  const managedPatterns = summary.value.elasticsearch?.managedIndices || []
+  let scope = 'selected'
+  if (indices.length === 0 || (indices.length === 1 && indices[0] === '*')) {
+    scope = 'all'
+  } else if (
+    managedPatterns.length > 0
+    && indices.length === managedPatterns.length
+    && managedPatterns.every((pattern) => indices.includes(pattern))
+  ) {
+    scope = 'managed'
+  }
+  const retention = policy.retention && typeof policy.retention === 'object' ? policy.retention : null
+  const hasRetention = Boolean(
+    retention && (retention.expire_after || retention.min_count != null || retention.max_count != null)
+  )
+  slmForm.value = {
+    policyId: policy.name || '',
+    repository: policy.repository || selectedRepository.value || (summary.value.repositories?.[0]?.name || ''),
+    snapshotName: policy.snapshotName || '<nm-daily-{now/d}>',
+    schedule: policy.schedule || '0 30 2 * * ?',
+    scope,
+    selectedIndices: scope === 'selected' ? [...indices] : [],
+    ignoreUnavailable: policy.config?.ignore_unavailable ?? true,
+    includeGlobalState: policy.config?.include_global_state ?? false,
+    partial: policy.config?.partial ?? false,
+    retentionEnabled: hasRetention,
+    expireAfter: retention?.expire_after || '',
+    minCount: retention?.min_count ?? '',
+    maxCount: retention?.max_count ?? '',
+    remark: policy.config?.metadata?.remark || ''
+  }
+  if (scope === 'selected') {
+    loadClusterIndices()
+  }
+  slmPolicyDialog.value?.showModal()
+}
+
+function openSlmDetail(policy) {
+  selectedSlmPolicy.value = policy
+  slmDetailDialog.value?.showModal()
+}
+
+function toggleSlmIndex(name) {
+  const list = slmForm.value.selectedIndices
+  const idx = list.indexOf(name)
+  if (idx >= 0) list.splice(idx, 1)
+  else list.push(name)
+}
+
+function addSlmCustomPattern() {
+  const pattern = slmCustomPattern.value.trim()
+  if (!pattern) return
+  if (!slmForm.value.selectedIndices.includes(pattern)) {
+    slmForm.value.selectedIndices.push(pattern)
+  }
+  slmCustomPattern.value = ''
+}
+
+function selectManagedSlmIndices() {
+  slmForm.value.selectedIndices = clusterIndices.value
+    .filter((item) => item.managed)
+    .map((item) => item.name)
+}
+
+function clearSelectedSlmIndices() {
+  slmForm.value.selectedIndices = []
+}
+
+async function submitSlmPolicy() {
+  if (slmSubmitting.value || restoreActive.value) return
+  const form = slmForm.value
+  const policyId = form.policyId.trim()
+  if (!policyId) {
+    pushAlert('warning', tr('请填写 SLM 策略名称'))
+    return
+  }
+  if (!form.repository) {
+    pushAlert('warning', tr('请选择目标仓库'))
+    return
+  }
+  if (!form.snapshotName.trim()) {
+    pushAlert('warning', tr('请填写快照名称模板'))
+    return
+  }
+  if (!form.schedule.trim()) {
+    pushAlert('warning', tr('请填写调度计划 (Cron)'))
+    return
+  }
+  if (form.scope === 'selected' && form.selectedIndices.length === 0) {
+    pushAlert('warning', tr('请至少选择一个索引或添加一个通配符模式'))
+    return
+  }
+
+  const parseOptionalInt = (value) => {
+    if (value === '' || value === null || value === undefined) return null
+    const parsed = Number(value)
+    return Number.isInteger(parsed) ? parsed : NaN
+  }
+  const minCount = form.retentionEnabled ? parseOptionalInt(form.minCount) : null
+  const maxCount = form.retentionEnabled ? parseOptionalInt(form.maxCount) : null
+  if (Number.isNaN(minCount) || Number.isNaN(maxCount)) {
+    pushAlert('warning', tr('最少/最多保留数量必须为正整数'))
+    return
+  }
+
+  const payload = {
+    repository: form.repository,
+    snapshotName: form.snapshotName.trim(),
+    schedule: form.schedule.trim(),
+    scope: form.scope,
+    indices: form.scope === 'selected' ? form.selectedIndices : [],
+    ignoreUnavailable: form.ignoreUnavailable,
+    includeGlobalState: form.includeGlobalState,
+    partial: form.partial,
+    retentionEnabled: form.retentionEnabled,
+    expireAfter: form.retentionEnabled && form.expireAfter.trim() ? form.expireAfter.trim() : null,
+    minCount,
+    maxCount,
+    remark: form.remark.trim() || null
+  }
+
+  slmSubmitting.value = true
+  try {
+    const response = await http.put(
+      `/api/admin/backups/elasticsearch/slm/policies/${encodeURIComponent(policyId)}`,
+      payload
+    )
+    slmPolicyDialog.value?.close()
+    pushAlert('success', response.data?.message || tr('SLM 策略已保存'), '', 6000)
+    await loadSummaryAndJobs({ silent: true })
+  } catch (error) {
+    console.error('save slm policy failed', error)
+    pushAlert('error', tr('保存 SLM 策略失败'), apiMessage(error, tr('请检查策略参数格式与集群权限。')))
+  } finally {
+    slmSubmitting.value = false
+  }
+}
+
+async function executeSlmPolicy(policy) {
+  if (slmSubmitting.value || restoreActive.value || !policy?.name) return
+  if (!await confirmDialog.value.ask({
+    message: tr('确认立即手动触发 SLM 策略 {0} 创建一次快照吗？', [policy.name]),
+    confirmText: tr('立即执行')
+  })) return
+  slmSubmitting.value = true
+  try {
+    const response = await http.post(
+      `/api/admin/backups/elasticsearch/slm/policies/${encodeURIComponent(policy.name)}/execute`
+    )
+    slmDetailDialog.value?.close()
+    const snap = response.data?.snapshotName
+    pushAlert(
+      'success',
+      tr('SLM 策略已触发执行'),
+      snap ? tr('已生成快照任务：{0}', [snap]) : (response.data?.message || ''),
+      6000
+    )
+    await loadSummaryAndJobs({ silent: true })
+  } catch (error) {
+    console.error('execute slm policy failed', error)
+    pushAlert('error', tr('执行 SLM 策略失败'), apiMessage(error, tr('请检查集群状态与目标仓库。')))
+  } finally {
+    slmSubmitting.value = false
+  }
+}
+
+async function toggleSlmService(action) {
+  if (slmSubmitting.value || restoreActive.value) return
+  const isStop = action === 'stop'
+  if (!await confirmDialog.value.ask({
+    message: isStop
+      ? tr('确认暂停 Elasticsearch SLM 定时快照服务吗？暂停期间不会按计划自动创建快照或执行自动保留清理。')
+      : tr('确认启动 Elasticsearch SLM 定时快照服务吗？启动后将按已配置策略恢复定时快照调度。'),
+    confirmText: isStop ? tr('确认暂停') : tr('确认启动'),
+    danger: isStop
+  })) return
+  slmSubmitting.value = true
+  try {
+    const response = await http.post(`/api/admin/backups/elasticsearch/slm/${isStop ? 'stop' : 'start'}`)
+    pushAlert('success', response.data?.message || (isStop ? tr('SLM 服务已暂停') : tr('SLM 服务已启动')), '', 6000)
+    await loadSummaryAndJobs({ silent: true })
+  } catch (error) {
+    console.error(`${action} slm failed`, error)
+    pushAlert('error', isStop ? tr('暂停 SLM 服务失败') : tr('启动 SLM 服务失败'), apiMessage(error, tr('请稍后重试。')))
+  } finally {
+    slmSubmitting.value = false
+  }
+}
+
+async function executeSlmRetention() {
+  if (slmSubmitting.value || restoreActive.value) return
+  if (!await confirmDialog.value.ask({
+    message: tr('确认立即触发 SLM 保留期清理吗？Elasticsearch 将严格按照各 SLM 策略中已配置的 retention 规则清理已过期的历史快照（策略本身不会被删除）。'),
+    confirmText: tr('触发保留清理'),
+    danger: true
+  })) return
+  slmSubmitting.value = true
+  try {
+    const response = await http.post('/api/admin/backups/elasticsearch/slm/execute-retention')
+    pushAlert('success', tr('保留期清理任务已提交'), response.data?.message || '', 7000)
+    await loadSummaryAndJobs({ silent: true })
+  } catch (error) {
+    console.error('execute slm retention failed', error)
+    pushAlert('error', tr('触发保留期清理失败'), apiMessage(error, tr('请稍后重试。')))
+  } finally {
+    slmSubmitting.value = false
   }
 }
 
@@ -723,7 +1091,7 @@ onBeforeUnmount(() => {
         </button>
         <button
           class="btn btn-neutral btn-sm"
-          :disabled="restoreActive || !selectedRepository || submitting"
+          :disabled="restoreActive || (summary.repositories || []).length === 0 || submitting"
           @click="openCreateSnapshotDialog"
         >
           {{ tr("立即创建快照") }}
@@ -765,10 +1133,13 @@ onBeforeUnmount(() => {
           <div class="stat-desc truncate">{{ effectiveSourceText }}</div>
         </div>
         <div class="stat rounded-box border border-base-300 bg-base-100 shadow-sm">
-          <div class="stat-title">{{ tr("快照仓库") }}</div>
-          <div class="stat-value text-2xl">{{ (summary.repositories || []).length }}</div>
+          <div class="stat-title">{{ tr("快照仓库 / 定时策略") }}</div>
+          <div class="stat-value text-2xl">{{ (summary.repositories || []).length }} / {{ slmPolicies.length }}</div>
           <div class="stat-desc truncate">
             ES {{ summary.elasticsearch?.serverVersion || summary.elasticsearch?.expectedVersion || '--' }}
+            <template v-if="summary.slmAvailable && slmOperationMode">
+              · SLM {{ slmOperationModeInfo(slmOperationMode).label }}
+            </template>
           </div>
         </div>
         <div class="stat rounded-box border border-base-300 bg-base-100 shadow-sm">
@@ -785,8 +1156,58 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
+      <!-- Section Tabs -->
+      <div role="tablist" class="tabs tabs-border mt-5 overflow-x-auto flex-nowrap" :aria-label="tr(&quot;Elasticsearch 备份功能视图&quot;)">
+        <button
+          type="button"
+          role="tab"
+          class="tab gap-2 whitespace-nowrap"
+          :class="{ 'tab-active': activeTab === 'snapshots' }"
+          :aria-selected="activeTab === 'snapshots'"
+          @click="activeTab = 'snapshots'"
+        >
+          <span>{{ tr("快照与仓库") }}</span>
+          <span class="badge badge-ghost badge-xs">{{ snapshots.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab gap-2 whitespace-nowrap"
+          :class="{ 'tab-active': activeTab === 'slm' }"
+          :aria-selected="activeTab === 'slm'"
+          @click="activeTab = 'slm'"
+        >
+          <span>{{ tr("定时策略 (SLM)") }}</span>
+          <span class="badge badge-xs" :class="slmOperationMode === 'STOPPED' ? 'badge-warning' : 'badge-ghost'">{{ slmPolicies.length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab gap-2 whitespace-nowrap"
+          :class="{ 'tab-active': activeTab === 'restore-mode' }"
+          :aria-selected="activeTab === 'restore-mode'"
+          @click="activeTab = 'restore-mode'"
+        >
+          <span>{{ tr("恢复模式") }}</span>
+          <span v-if="restoreActive" class="badge badge-error badge-xs">{{ tr("已开启") }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="tab gap-2 whitespace-nowrap"
+          :class="{ 'tab-active': activeTab === 'jobs' }"
+          :aria-selected="activeTab === 'jobs'"
+          @click="activeTab = 'jobs'"
+        >
+          <span>{{ tr("操作记录") }}</span>
+          <span class="badge badge-xs" :class="failedJobsCount > 0 ? 'badge-error' : 'badge-ghost'">{{ jobs.length }}</span>
+        </button>
+      </div>
+
+      <!-- Tab: Restore Mode Control + History -->
+      <template v-if="activeTab === 'restore-mode'">
       <!-- Restore Mode Control Card -->
-      <section class="mt-5 card border border-base-300 bg-base-100 shadow-sm">
+      <section class="mt-4 card border border-base-300 bg-base-100 shadow-sm">
         <div class="card-body gap-4 p-4 sm:p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -876,8 +1297,51 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- Repositories & Snapshots Section (optimized horizontal top-right toolbar) -->
-      <section class="mt-5 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
+      <!-- Restore Mode History (PG-backed) -->
+      <section class="mt-4 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
+        <div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
+          <div>
+            <h2 class="font-semibold">{{ tr("备份恢复模式历史") }}</h2>
+            <p class="text-xs text-base-content/55">{{ tr("记录每次通过 Web 管理或 CLI 管理进入/退出备份恢复模式的审计轨迹。") }}</p>
+          </div>
+          <span class="text-xs text-base-content/60">{{ tr("共") }} {{ historyTotal }} {{ tr("条") }}</span>
+        </div>
+        <div v-if="historyLoading" class="flex justify-center py-10"><span class="loading loading-spinner loading-md"></span></div>
+        <EmptyState v-else-if="historyItems.length === 0" :title="tr(&quot;暂无切换历史&quot;)" :message="tr(&quot;尚未记录通过 Web 或 CLI 进入备份恢复模式的操作。&quot;)" />
+        <div v-else class="overflow-x-auto">
+          <table class="table table-zebra table-sm">
+            <thead>
+              <tr>
+                <th>{{ tr("开始时间") }}</th>
+                <th>{{ tr("结束时间") }}</th>
+                <th>{{ tr("持续时长") }}</th>
+                <th>{{ tr("进入来源") }}</th>
+                <th>{{ tr("操作者") }}</th>
+                <th>{{ tr("说明") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in historyItems" :key="item.sessionId">
+                <td class="whitespace-nowrap text-xs">{{ formatTime(item.startedAt) }}</td>
+                <td class="whitespace-nowrap text-xs">{{ item.inProgress ? tr("进行中") : formatTime(item.endedAt) }}</td>
+                <td class="whitespace-nowrap text-xs">{{ formatDurationSeconds(item.actualDurationSeconds) }}</td>
+                <td class="text-xs">{{ restoreModeSourceLabel(item.source) }}</td>
+                <td class="text-xs">{{ item.startedByUsername }}<span v-if="item.endedByUsername"> → {{ item.endedByUsername }}</span></td>
+                <td class="max-w-md whitespace-pre-wrap break-words text-xs">{{ item.reason || '--' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="historyTotal > HISTORY_PAGE_SIZE" class="flex items-center justify-end gap-3 border-t border-base-300 px-4 py-3">
+          <span class="text-xs text-base-content/60">{{ tr("第") }} {{ historyPage }} / {{ historyPages }} {{ tr("页") }}</span>
+          <button class="btn btn-xs" :disabled="historyLoading || historyOffset === 0" @click="loadRestoreHistory(Math.max(0, historyOffset - HISTORY_PAGE_SIZE))">{{ tr("上一页") }}</button>
+          <button class="btn btn-xs" :disabled="historyLoading || historyOffset + HISTORY_PAGE_SIZE >= historyTotal" @click="loadRestoreHistory(historyOffset + HISTORY_PAGE_SIZE)">{{ tr("下一页") }}</button>
+        </div>
+      </section>
+      </template>
+
+      <!-- Tab: Repositories & Snapshots Section -->
+      <section v-if="activeTab === 'snapshots'" class="mt-4 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
         <div class="flex flex-col gap-3 border-b border-base-300 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -1013,52 +1477,190 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <!-- SLM Policies (read-only) -->
-      <section v-if="(summary.slmPolicies || []).length > 0" class="mt-5 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
-        <div class="border-b border-base-300 px-4 py-3">
-          <h2 class="font-semibold">{{ tr("Elasticsearch 定时快照策略 (SLM)") }}</h2>
-          <p class="text-xs text-base-content/55">{{ tr("只读展示集群中已配置的 Snapshot Lifecycle Management 策略。") }}</p>
+      <!-- Tab: SLM Policies Management (create/edit/execute/start/stop/retention; deletion strictly prohibited) -->
+      <section v-if="activeTab === 'slm'" class="mt-4 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
+        <div class="flex flex-col gap-3 border-b border-base-300 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-semibold">{{ tr("Elasticsearch 定时快照策略 (SLM)") }}</h2>
+              <span class="badge badge-outline badge-xs">{{ tr("禁止删除策略") }}</span>
+              <span v-if="summary.slmAvailable && slmOperationMode" class="badge badge-xs" :class="slmOperationModeInfo(slmOperationMode).class">
+                {{ tr("调度服务：") }}{{ slmOperationModeInfo(slmOperationMode).label }}
+              </span>
+            </div>
+            <p class="mt-0.5 text-xs text-base-content/55">
+              {{ tr("支持新建、编辑、立即执行 SLM 策略、启停 SLM 服务以及按策略触发保留期清理；不支持删除 SLM 策略。") }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-if="summary.slmAvailable && slmOperationMode === 'STOPPED'"
+              type="button"
+              class="btn btn-outline btn-success btn-sm"
+              :disabled="restoreActive || slmSubmitting"
+              @click="toggleSlmService('start')"
+            >
+              {{ tr("启动 SLM 服务") }}
+            </button>
+            <button
+              v-else-if="summary.slmAvailable"
+              type="button"
+              class="btn btn-outline btn-warning btn-sm"
+              :disabled="restoreActive || slmSubmitting"
+              @click="toggleSlmService('stop')"
+            >
+              {{ tr("暂停 SLM 服务") }}
+            </button>
+            <button
+              v-if="summary.slmAvailable"
+              type="button"
+              class="btn btn-outline btn-sm"
+              :disabled="restoreActive || slmSubmitting"
+              @click="executeSlmRetention"
+            >
+              {{ tr("触发保留清理") }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-neutral btn-sm"
+              :disabled="restoreActive || !summary.available || (summary.repositories || []).length === 0 || slmSubmitting"
+              @click="openCreateSlmPolicyDialog"
+            >
+              {{ tr("新建 SLM 策略") }}
+            </button>
+          </div>
         </div>
-        <div class="overflow-x-auto">
+
+        <!-- Global SLM stats strip -->
+        <div v-if="summary.slmStats" class="grid gap-3 border-b border-base-300 bg-base-200/40 px-4 py-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-box bg-base-100 px-3 py-2 shadow-xs">
+            <div class="text-xs text-base-content/60">{{ tr("累计快照成功 / 失败") }}</div>
+            <div class="mt-0.5 text-sm font-semibold">
+              <span class="text-success">{{ summary.slmStats.totalSnapshotsTaken }}</span>
+              /
+              <span :class="summary.slmStats.totalSnapshotsFailed > 0 ? 'text-error' : ''">{{ summary.slmStats.totalSnapshotsFailed }}</span>
+            </div>
+          </div>
+          <div class="rounded-box bg-base-100 px-3 py-2 shadow-xs">
+            <div class="text-xs text-base-content/60">{{ tr("保留清理执行次数") }}</div>
+            <div class="mt-0.5 text-sm font-semibold">{{ summary.slmStats.retentionRuns }}</div>
+          </div>
+          <div class="rounded-box bg-base-100 px-3 py-2 shadow-xs">
+            <div class="text-xs text-base-content/60">{{ tr("已清理过期快照 / 删除失败") }}</div>
+            <div class="mt-0.5 text-sm font-semibold">
+              {{ summary.slmStats.totalSnapshotsDeleted }} / {{ summary.slmStats.totalSnapshotDeletionFailures }}
+            </div>
+          </div>
+          <div class="rounded-box bg-base-100 px-3 py-2 shadow-xs">
+            <div class="text-xs text-base-content/60">{{ tr("保留清理失败 / 超时") }}</div>
+            <div class="mt-0.5 text-sm font-semibold">
+              <span :class="summary.slmStats.retentionFailed > 0 ? 'text-error' : ''">{{ summary.slmStats.retentionFailed }}</span>
+              /
+              <span :class="summary.slmStats.retentionTimedOut > 0 ? 'text-warning' : ''">{{ summary.slmStats.retentionTimedOut }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="!summary.slmAvailable" class="p-6">
+          <EmptyState
+            :title="tr(&quot;当前无法访问 Elasticsearch SLM 接口&quot;)"
+            :message="tr(&quot;请检查 Elasticsearch 集群连接状态以及当前账号是否具备 manage_slm / read_slm 集群权限。&quot;)"
+          />
+        </div>
+        <div v-else-if="slmPolicies.length === 0" class="p-6">
+          <EmptyState
+            :title="tr(&quot;暂无 SLM 定时快照策略&quot;)"
+            :message="tr(&quot;点击右上角「新建 SLM 策略」配置定时快照与自动保留规则。&quot;)"
+          />
+        </div>
+        <div v-else class="overflow-x-auto">
           <table class="table table-zebra table-sm">
             <thead>
               <tr>
                 <th>{{ tr("策略名称") }}</th>
                 <th>{{ tr("目标仓库") }}</th>
+                <th>{{ tr("快照模板") }}</th>
                 <th>{{ tr("调度计划 (Cron)") }}</th>
+                <th>{{ tr("保留规则") }}</th>
                 <th>{{ tr("下次执行") }}</th>
+                <th>{{ tr("最近状态 / 累计") }}</th>
+                <th class="text-right">{{ tr("操作") }}</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="policy in summary.slmPolicies" :key="policy.name">
-                <td class="font-mono text-xs">{{ policy.name }}</td>
+              <tr v-for="policy in slmPolicies" :key="policy.name">
+                <td>
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-mono text-xs font-medium">{{ policy.name }}</span>
+                    <span v-if="policy.version" class="badge badge-ghost badge-xs">v{{ policy.version }}</span>
+                  </div>
+                  <div v-if="policy.config?.metadata?.remark" class="mt-0.5 max-w-xs truncate text-xs text-base-content/55">
+                    {{ policy.config.metadata.remark }}
+                  </div>
+                </td>
                 <td class="font-mono text-xs">{{ policy.repository || '--' }}</td>
-                <td class="font-mono text-xs">{{ policy.schedule || '--' }}</td>
-                <td class="text-xs">{{ formatTime(policy.nextExecution) }}</td>
+                <td class="max-w-44 truncate font-mono text-xs">{{ policy.snapshotName || '--' }}</td>
+                <td class="whitespace-nowrap font-mono text-xs">{{ policy.schedule || '--' }}</td>
+                <td class="max-w-48 text-xs text-base-content/75">{{ formatSlmRetention(policy.retention) }}</td>
+                <td class="whitespace-nowrap text-xs">
+                  {{ policy.nextExecutionMillis ? formatMillis(policy.nextExecutionMillis) : formatTime(policy.nextExecution) }}
+                </td>
+                <td class="whitespace-nowrap text-xs">
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span v-if="policy.inProgress" class="badge badge-info badge-xs">{{ tr("执行中") }}</span>
+                    <span v-else-if="policy.lastFailure && (!policy.lastSuccess || (policy.lastFailure.time || 0) > (policy.lastSuccess.time || 0))" class="badge badge-error badge-xs">{{ tr("上次失败") }}</span>
+                    <span v-else-if="policy.lastSuccess" class="badge badge-success badge-xs">{{ tr("上次成功") }}</span>
+                    <span v-else class="badge badge-ghost badge-xs">{{ tr("未执行") }}</span>
+                    <span v-if="policy.stats" class="text-base-content/65">
+                      {{ policy.stats.snapshotsTaken }}/{{ policy.stats.snapshotsFailed }}
+                    </span>
+                  </div>
+                </td>
+                <td class="whitespace-nowrap text-right">
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" class="btn btn-ghost btn-xs" @click="openSlmDetail(policy)">{{ tr("详情") }}</button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                      :disabled="restoreActive || slmSubmitting"
+                      @click="openEditSlmPolicyDialog(policy)"
+                    >
+                      {{ tr("编辑") }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-xs"
+                      :disabled="restoreActive || slmSubmitting"
+                      @click="executeSlmPolicy(policy)"
+                    >
+                      {{ tr("立即执行") }}
+                    </button>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <!-- Manual ES Backup Job History (PG-backed, always visible) -->
-      <section class="mt-5 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
+      <!-- Tab: Manual ES Backup Job History (PG-backed) -->
+      <section v-if="activeTab === 'jobs'" class="mt-4 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3">
           <div>
             <h2 class="font-semibold">{{ tr("手动操作记录") }}</h2>
-            <p class="text-xs text-base-content/55">{{ tr("记录页面提交的快照创建、仓库校验与在线恢复操作（持久化于 PostgreSQL，不允许删除）。") }}</p>
+            <p class="text-xs text-base-content/55">{{ tr("记录页面提交的快照创建、仓库校验、在线恢复与 SLM 策略操作（持久化于 PostgreSQL，不允许删除）。") }}</p>
           </div>
           <button type="button" class="btn btn-ghost btn-xs" @click="openRecoveryDialog()">{{ tr("查看全部恢复状态") }}</button>
         </div>
-        <EmptyState v-if="jobs.length === 0" :title="tr(&quot;暂无手动操作记录&quot;)" :message="tr(&quot;可以在上方校验仓库、创建手动快照或在恢复模式下执行在线恢复。&quot;)" />
+        <EmptyState v-if="jobs.length === 0" :title="tr(&quot;暂无手动操作记录&quot;)" :message="tr(&quot;可以在上方校验仓库、创建手动快照、管理 SLM 策略或在恢复模式下执行在线恢复。&quot;)" />
         <div v-else class="overflow-x-auto">
           <table class="table table-zebra">
             <thead>
               <tr>
                 <th>{{ tr("创建时间") }}</th>
                 <th>{{ tr("操作") }}</th>
-                <th>{{ tr("仓库") }}</th>
-                <th>{{ tr("快照名称") }}</th>
+                <th>{{ tr("仓库 / 目标") }}</th>
+                <th>{{ tr("快照 / 策略名称") }}</th>
                 <th>{{ tr("模式 / 范围") }}</th>
                 <th>{{ tr("状态") }}</th>
                 <th>{{ tr("发起人") }}</th>
@@ -1078,6 +1680,12 @@ onBeforeUnmount(() => {
                     <span v-if="Array.isArray(job.detail?.restoredIndices)" class="text-base-content/60">
                       ({{ job.detail.restoredIndices.length }})
                     </span>
+                  </template>
+                  <template v-else-if="job.scope === 'slm'">
+                    {{ tr("SLM 调度") }}
+                  </template>
+                  <template v-else-if="job.scope === 'selected'">
+                    {{ tr("手动勾选索引") }}
                   </template>
                   <template v-else>
                     {{ job.scope === 'all' ? tr("全部索引") : tr("系统业务索引") }}
@@ -1102,60 +1710,22 @@ onBeforeUnmount(() => {
           </table>
         </div>
       </section>
-
-      <!-- Restore Mode History (PG-backed, always visible) -->
-      <section class="mt-5 overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm">
-        <div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
-          <div>
-            <h2 class="font-semibold">{{ tr("备份恢复模式历史") }}</h2>
-            <p class="text-xs text-base-content/55">{{ tr("记录每次通过 Web 管理或 CLI 管理进入/退出备份恢复模式的审计轨迹。") }}</p>
-          </div>
-          <span class="text-xs text-base-content/60">{{ tr("共") }} {{ historyTotal }} {{ tr("条") }}</span>
-        </div>
-        <div v-if="historyLoading" class="flex justify-center py-10"><span class="loading loading-spinner loading-md"></span></div>
-        <EmptyState v-else-if="historyItems.length === 0" :title="tr(&quot;暂无切换历史&quot;)" :message="tr(&quot;尚未记录通过 Web 或 CLI 进入备份恢复模式的操作。&quot;)" />
-        <div v-else class="overflow-x-auto">
-          <table class="table table-zebra table-sm">
-            <thead>
-              <tr>
-                <th>{{ tr("开始时间") }}</th>
-                <th>{{ tr("结束时间") }}</th>
-                <th>{{ tr("持续时长") }}</th>
-                <th>{{ tr("进入来源") }}</th>
-                <th>{{ tr("操作者") }}</th>
-                <th>{{ tr("说明") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in historyItems" :key="item.sessionId">
-                <td class="whitespace-nowrap text-xs">{{ formatTime(item.startedAt) }}</td>
-                <td class="whitespace-nowrap text-xs">{{ item.inProgress ? tr("进行中") : formatTime(item.endedAt) }}</td>
-                <td class="whitespace-nowrap text-xs">{{ formatDurationSeconds(item.actualDurationSeconds) }}</td>
-                <td class="text-xs">{{ restoreModeSourceLabel(item.source) }}</td>
-                <td class="text-xs">{{ item.startedByUsername }}<span v-if="item.endedByUsername"> → {{ item.endedByUsername }}</span></td>
-                <td class="max-w-md whitespace-pre-wrap break-words text-xs">{{ item.reason || '--' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-if="historyTotal > HISTORY_PAGE_SIZE" class="flex items-center justify-end gap-3 border-t border-base-300 px-4 py-3">
-          <span class="text-xs text-base-content/60">{{ tr("第") }} {{ historyPage }} / {{ historyPages }} {{ tr("页") }}</span>
-          <button class="btn btn-xs" :disabled="historyLoading || historyOffset === 0" @click="loadRestoreHistory(Math.max(0, historyOffset - HISTORY_PAGE_SIZE))">{{ tr("上一页") }}</button>
-          <button class="btn btn-xs" :disabled="historyLoading || historyOffset + HISTORY_PAGE_SIZE >= historyTotal" @click="loadRestoreHistory(historyOffset + HISTORY_PAGE_SIZE)">{{ tr("下一页") }}</button>
-        </div>
-      </section>
     </template>
   </main>
 
   <!-- Create Snapshot Modal -->
   <dialog ref="createSnapshotDialog" class="modal">
-    <div class="modal-box">
+    <div class="modal-box max-h-[90vh] max-w-2xl overflow-y-auto">
       <h3 class="text-lg font-semibold">{{ tr("创建 Elasticsearch 快照") }}</h3>
       <p class="mt-1 text-sm text-base-content/60">{{ tr("快照将异步提交至 Elasticsearch 集群执行；系统不允许通过页面删除已创建的快照。") }}</p>
       <div class="mt-4 space-y-4">
         <fieldset class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend">{{ tr("目标仓库") }}</legend>
-          <input :value="selectedRepository" type="text" class="input input-bordered w-full font-mono" readonly />
+          <legend class="fieldset-legend"><label :for="`${formFieldId}-snap-repo`">{{ tr("目标仓库") }}</label></legend>
+          <select :id="`${formFieldId}-snap-repo`" v-model="snapshotForm.repository" class="select select-bordered w-full font-mono">
+            <option v-for="repo in summary.repositories || []" :key="repo.name" :value="repo.name">
+              {{ repo.name }} ({{ repo.repoType }})
+            </option>
+          </select>
         </fieldset>
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-snap-name`">{{ tr("快照名称（可选）") }}</label></legend>
@@ -1167,15 +1737,62 @@ onBeforeUnmount(() => {
             class="input input-bordered w-full font-mono"
             :placeholder="tr(&quot;留空自动生成，如 nm-manual-20261224-180000&quot;)"
           />
-          <div class="label text-xs text-base-content/60">{{ tr("仅允许小写字母、数字、下划线、连字符和点。") }}</div>
+          <div class="label text-xs text-base-content/60">{{ tr("仅允许小写字母、数字、下划线、连字符和点；快照名称在仓库内需唯一。") }}</div>
         </fieldset>
         <fieldset class="fieldset min-w-0 w-full">
           <legend class="fieldset-legend"><label :for="`${formFieldId}-snap-scope`">{{ tr("备份范围") }}</label></legend>
           <select :id="`${formFieldId}-snap-scope`" v-model="snapshotForm.scope" class="select select-bordered w-full">
             <option value="managed">{{ tr("仅系统业务索引（推荐）") }}</option>
             <option value="all">{{ tr("集群全部索引") }}</option>
+            <option value="selected">{{ tr("手动勾选集群索引 / 数据流") }}</option>
           </select>
         </fieldset>
+
+        <!-- Manual index selection panel -->
+        <div v-if="snapshotForm.scope === 'selected'" class="rounded-box border border-base-300 p-3">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <input
+              v-model="snapshotIndexSearch"
+              type="search"
+              class="input input-bordered input-xs w-52"
+              :placeholder="tr(&quot;筛选索引或数据流名称&quot;)"
+            />
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-base-content/65">{{ tr("已选 {0} 个", [snapshotForm.selectedIndices.length]) }}</span>
+              <button type="button" class="btn btn-ghost btn-xs" @click="selectManagedSnapshotIndices">{{ tr("仅选系统索引") }}</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="selectAllFilteredSnapshotIndices">{{ tr("全选当前") }}</button>
+              <button type="button" class="btn btn-ghost btn-xs" @click="clearSelectedSnapshotIndices">{{ tr("清空") }}</button>
+              <button type="button" class="btn btn-ghost btn-xs" :disabled="clusterIndicesLoading" @click="loadClusterIndices({ force: true })">{{ tr("刷新") }}</button>
+            </div>
+          </div>
+          <div v-if="clusterIndicesLoading" class="py-3"><div class="skeleton h-28 w-full"></div></div>
+          <div v-else-if="filteredSnapshotClusterIndices.length === 0" class="py-4 text-center text-xs text-base-content/60">
+            {{ tr("未找到匹配的索引或数据流") }}
+          </div>
+          <div v-else class="max-h-48 space-y-1 overflow-y-auto pr-1 text-xs">
+            <label
+              v-for="item in filteredSnapshotClusterIndices"
+              :key="item.name"
+              class="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 hover:bg-base-200/70"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-xs"
+                  :checked="snapshotForm.selectedIndices.includes(item.name)"
+                  @change="toggleSnapshotIndex(item.name)"
+                />
+                <span class="truncate font-mono">{{ item.name }}</span>
+              </span>
+              <span class="flex shrink-0 items-center gap-1">
+                <span v-if="item.managed" class="badge badge-neutral badge-xs">{{ tr("系统索引") }}</span>
+                <span v-if="item.isDataStream" class="badge badge-info badge-xs">{{ tr("数据流") }}</span>
+                <span v-if="item.storeSize" class="text-base-content/55">{{ item.storeSize }}</span>
+              </span>
+            </label>
+          </div>
+        </div>
+
         <label class="flex cursor-pointer items-center gap-2 text-sm">
           <input v-model="snapshotForm.includeGlobalState" type="checkbox" class="checkbox checkbox-sm" />
           <span>{{ tr("包含集群全局状态 (include_global_state)") }}</span>
@@ -1197,6 +1814,323 @@ onBeforeUnmount(() => {
           <span v-if="submitting" class="loading loading-spinner loading-sm"></span>
           {{ tr("确认创建") }}
         </button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form>
+  </dialog>
+
+  <!-- Create / Edit SLM Policy Modal -->
+  <dialog ref="slmPolicyDialog" class="modal">
+    <div class="modal-box max-h-[90vh] max-w-3xl overflow-y-auto">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-semibold">
+            {{ slmFormMode === 'edit' ? tr("编辑 SLM 定时快照策略") : tr("新建 SLM 定时快照策略") }}
+          </h3>
+          <p class="mt-0.5 text-xs text-base-content/60">
+            {{ tr("SLM 策略由 Elasticsearch 集群定时调度执行；创建后支持随时编辑、启停与手动触发，不允许通过页面删除。") }}
+          </p>
+        </div>
+        <form method="dialog"><button class="btn btn-ghost btn-sm" :disabled="slmSubmitting">{{ tr("关闭") }}</button></form>
+      </div>
+
+      <div class="mt-4 space-y-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-id`">{{ tr("策略名称 (Policy ID)") }}</label></legend>
+            <input
+              :id="`${formFieldId}-slm-id`"
+              v-model="slmForm.policyId"
+              type="text"
+              maxlength="128"
+              class="input input-bordered input-sm w-full font-mono"
+              :readonly="slmFormMode === 'edit'"
+              :disabled="slmFormMode === 'edit'"
+              placeholder="nm-daily-snapshots"
+            />
+          </fieldset>
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-repo`">{{ tr("目标仓库") }}</label></legend>
+            <select :id="`${formFieldId}-slm-repo`" v-model="slmForm.repository" class="select select-bordered select-sm w-full font-mono">
+              <option v-for="repo in summary.repositories || []" :key="repo.name" :value="repo.name">
+                {{ repo.name }} ({{ repo.repoType }})
+              </option>
+            </select>
+          </fieldset>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-snap`">{{ tr("快照名称模板") }}</label></legend>
+            <input
+              :id="`${formFieldId}-slm-snap`"
+              v-model="slmForm.snapshotName"
+              type="text"
+              maxlength="200"
+              class="input input-bordered input-sm w-full font-mono"
+              placeholder="<nm-daily-{now/d}>"
+            />
+            <div class="mt-1 flex flex-wrap gap-1">
+              <button type="button" class="btn btn-ghost btn-xs font-mono" @click="slmForm.snapshotName = '<nm-daily-{now/d}>'">&lt;nm-daily-{now/d}&gt;</button>
+              <button type="button" class="btn btn-ghost btn-xs font-mono" @click="slmForm.snapshotName = '<nm-hourly-{now/h}>'">&lt;nm-hourly-{now/h}&gt;</button>
+            </div>
+          </fieldset>
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-schedule`">{{ tr("调度计划 (Quartz Cron)") }}</label></legend>
+            <input
+              :id="`${formFieldId}-slm-schedule`"
+              v-model="slmForm.schedule"
+              type="text"
+              maxlength="128"
+              class="input input-bordered input-sm w-full font-mono"
+              placeholder="0 30 2 * * ?"
+            />
+            <div class="mt-1 flex flex-wrap gap-1">
+              <button
+                v-for="preset in slmSchedulePresetList"
+                :key="preset.cron"
+                type="button"
+                class="btn btn-ghost btn-xs"
+                @click="slmForm.schedule = preset.cron"
+              >
+                {{ preset.label }}
+              </button>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Scope -->
+        <div class="space-y-2">
+          <fieldset class="fieldset min-w-0 w-full">
+            <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-scope`">{{ tr("备份索引范围") }}</label></legend>
+            <select :id="`${formFieldId}-slm-scope`" v-model="slmForm.scope" class="select select-bordered select-sm w-full">
+              <option value="managed">{{ tr("仅系统业务索引（推荐）") }}</option>
+              <option value="all">{{ tr("集群全部索引 (*)") }}</option>
+              <option value="selected">{{ tr("手动勾选索引或自定义通配符模式") }}</option>
+            </select>
+          </fieldset>
+
+          <div v-if="slmForm.scope === 'selected'" class="space-y-2 rounded-box border border-base-300 p-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                v-model="slmCustomPattern"
+                type="text"
+                maxlength="255"
+                class="input input-bordered input-xs flex-1 font-mono"
+                :placeholder="tr(&quot;输入索引名或通配符，如 network-mapping-*&quot;)"
+                @keyup.enter="addSlmCustomPattern"
+              />
+              <button type="button" class="btn btn-outline btn-xs" @click="addSlmCustomPattern">{{ tr("添加模式") }}</button>
+            </div>
+            <div v-if="slmCustomOnlyPatterns.length > 0" class="flex flex-wrap gap-1.5">
+              <span
+                v-for="pattern in slmCustomOnlyPatterns"
+                :key="pattern"
+                class="badge badge-outline badge-sm gap-1 font-mono"
+              >
+                {{ pattern }}
+                <button type="button" class="hover:text-error" @click="toggleSlmIndex(pattern)">×</button>
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <input
+                v-model="slmIndexSearch"
+                type="search"
+                class="input input-bordered input-xs w-52"
+                :placeholder="tr(&quot;筛选集群索引或数据流&quot;)"
+              />
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="text-base-content/65">{{ tr("已选 {0} 项", [slmForm.selectedIndices.length]) }}</span>
+                <button type="button" class="btn btn-ghost btn-xs" @click="selectManagedSlmIndices">{{ tr("仅选系统索引") }}</button>
+                <button type="button" class="btn btn-ghost btn-xs" @click="clearSelectedSlmIndices">{{ tr("清空") }}</button>
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="clusterIndicesLoading" @click="loadClusterIndices({ force: true })">{{ tr("刷新") }}</button>
+              </div>
+            </div>
+            <div v-if="clusterIndicesLoading" class="py-3"><div class="skeleton h-24 w-full"></div></div>
+            <div v-else class="max-h-40 space-y-1 overflow-y-auto pr-1 text-xs">
+              <label
+                v-for="item in filteredSlmClusterIndices"
+                :key="item.name"
+                class="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 hover:bg-base-200/70"
+              >
+                <span class="flex min-w-0 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-xs"
+                    :checked="slmForm.selectedIndices.includes(item.name)"
+                    @change="toggleSlmIndex(item.name)"
+                  />
+                  <span class="truncate font-mono">{{ item.name }}</span>
+                </span>
+                <span class="flex shrink-0 items-center gap-1">
+                  <span v-if="item.managed" class="badge badge-neutral badge-xs">{{ tr("系统索引") }}</span>
+                  <span v-if="item.isDataStream" class="badge badge-info badge-xs">{{ tr("数据流") }}</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Snapshot options -->
+        <div class="flex flex-wrap gap-x-5 gap-y-2 text-xs">
+          <label class="flex cursor-pointer items-center gap-2">
+            <input v-model="slmForm.ignoreUnavailable" type="checkbox" class="checkbox checkbox-xs" />
+            <span>{{ tr("忽略不可用索引 (ignore_unavailable)") }}</span>
+          </label>
+          <label class="flex cursor-pointer items-center gap-2">
+            <input v-model="slmForm.includeGlobalState" type="checkbox" class="checkbox checkbox-xs" />
+            <span>{{ tr("包含集群全局状态 (include_global_state)") }}</span>
+          </label>
+          <label class="flex cursor-pointer items-center gap-2">
+            <input v-model="slmForm.partial" type="checkbox" class="checkbox checkbox-xs" />
+            <span>{{ tr("允许部分分片成功 (partial)") }}</span>
+          </label>
+        </div>
+
+        <!-- Retention settings -->
+        <div class="space-y-3 rounded-box border border-base-300 bg-base-200/40 p-3">
+          <label class="flex cursor-pointer items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-medium">{{ tr("保留期自动清理规则 (retention)") }}</div>
+              <div class="text-xs text-base-content/60">{{ tr("由 Elasticsearch SLM 按周期自动清理超出保留期的历史快照。") }}</div>
+            </div>
+            <input v-model="slmForm.retentionEnabled" type="checkbox" class="toggle toggle-sm" />
+          </label>
+          <div v-if="slmForm.retentionEnabled" class="grid gap-3 sm:grid-cols-3">
+            <fieldset class="fieldset min-w-0 w-full">
+              <legend class="fieldset-legend">{{ tr("过期时长 (expire_after)") }}</legend>
+              <input v-model="slmForm.expireAfter" type="text" maxlength="32" class="input input-bordered input-sm w-full font-mono" placeholder="30d" />
+              <div class="mt-1 flex flex-wrap gap-1">
+                <button v-for="d in ['7d', '14d', '30d', '90d']" :key="d" type="button" class="btn btn-ghost btn-xs font-mono" @click="slmForm.expireAfter = d">{{ d }}</button>
+              </div>
+            </fieldset>
+            <fieldset class="fieldset min-w-0 w-full">
+              <legend class="fieldset-legend">{{ tr("最少保留数 (min_count)") }}</legend>
+              <input v-model="slmForm.minCount" type="number" min="1" max="100000" class="input input-bordered input-sm w-full font-mono" placeholder="7" />
+            </fieldset>
+            <fieldset class="fieldset min-w-0 w-full">
+              <legend class="fieldset-legend">{{ tr("最多保留数 (max_count)") }}</legend>
+              <input v-model="slmForm.maxCount" type="number" min="1" max="100000" class="input input-bordered input-sm w-full font-mono" placeholder="60" />
+            </fieldset>
+          </div>
+        </div>
+
+        <fieldset class="fieldset min-w-0 w-full">
+          <legend class="fieldset-legend"><label :for="`${formFieldId}-slm-remark`">{{ tr("策略备注") }}</label></legend>
+          <input
+            :id="`${formFieldId}-slm-remark`"
+            v-model="slmForm.remark"
+            type="text"
+            maxlength="500"
+            class="input input-bordered input-sm w-full"
+            :placeholder="tr(&quot;例如：生产环境每日凌晨业务索引定时备份&quot;)"
+          />
+        </fieldset>
+      </div>
+
+      <div class="modal-action">
+        <form method="dialog"><button class="btn btn-ghost" :disabled="slmSubmitting">{{ tr("取消") }}</button></form>
+        <button class="btn btn-neutral" :disabled="slmSubmitting || restoreActive" @click="submitSlmPolicy">
+          <span v-if="slmSubmitting" class="loading loading-spinner loading-sm"></span>
+          {{ tr("保存策略") }}
+        </button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form>
+  </dialog>
+
+  <!-- SLM Policy Detail Modal -->
+  <dialog ref="slmDetailDialog" class="modal">
+    <div class="modal-box max-h-[90vh] max-w-3xl overflow-y-auto p-0">
+      <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-base-300 bg-base-100 px-5 py-4">
+        <div>
+          <h3 class="text-lg font-semibold">{{ tr("SLM 定时快照策略详情") }}</h3>
+          <p v-if="selectedSlmPolicy" class="mt-0.5 font-mono text-xs text-base-content/60">{{ selectedSlmPolicy.name }}</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            v-if="selectedSlmPolicy"
+            type="button"
+            class="btn btn-outline btn-sm"
+            :disabled="restoreActive || slmSubmitting"
+            @click="openEditSlmPolicyDialog(selectedSlmPolicy)"
+          >
+            {{ tr("编辑策略") }}
+          </button>
+          <button
+            v-if="selectedSlmPolicy"
+            type="button"
+            class="btn btn-neutral btn-sm"
+            :disabled="restoreActive || slmSubmitting"
+            @click="executeSlmPolicy(selectedSlmPolicy)"
+          >
+            {{ tr("立即执行") }}
+          </button>
+          <form method="dialog"><button class="btn btn-ghost btn-sm">{{ tr("关闭") }}</button></form>
+        </div>
+      </div>
+
+      <div v-if="selectedSlmPolicy" class="space-y-4 p-5 text-sm">
+        <div class="grid gap-3 rounded-box bg-base-200/50 p-3 text-xs sm:grid-cols-2">
+          <div><span class="text-base-content/60">{{ tr("目标仓库：") }}</span><code class="font-mono">{{ selectedSlmPolicy.repository || '--' }}</code></div>
+          <div><span class="text-base-content/60">{{ tr("版本：") }}</span><span>{{ selectedSlmPolicy.version ?? '--' }}</span></div>
+          <div><span class="text-base-content/60">{{ tr("快照模板：") }}</span><code class="font-mono">{{ selectedSlmPolicy.snapshotName || '--' }}</code></div>
+          <div><span class="text-base-content/60">{{ tr("调度计划：") }}</span><code class="font-mono">{{ selectedSlmPolicy.schedule || '--' }}</code></div>
+          <div><span class="text-base-content/60">{{ tr("下次执行：") }}</span><span>{{ selectedSlmPolicy.nextExecutionMillis ? formatMillis(selectedSlmPolicy.nextExecutionMillis) : formatTime(selectedSlmPolicy.nextExecution) }}</span></div>
+          <div><span class="text-base-content/60">{{ tr("修改时间：") }}</span><span>{{ selectedSlmPolicy.modifiedDateMillis ? formatMillis(selectedSlmPolicy.modifiedDateMillis) : formatTime(selectedSlmPolicy.modifiedDate) }}</span></div>
+          <div class="sm:col-span-2"><span class="text-base-content/60">{{ tr("保留规则：") }}</span><span>{{ formatSlmRetention(selectedSlmPolicy.retention) }}</span></div>
+          <div v-if="selectedSlmPolicy.config?.metadata?.remark" class="sm:col-span-2">
+            <span class="text-base-content/60">{{ tr("备注：") }}</span><span>{{ selectedSlmPolicy.config.metadata.remark }}</span>
+          </div>
+        </div>
+
+        <div v-if="selectedSlmPolicy.stats" class="grid gap-3 sm:grid-cols-4">
+          <div class="rounded-box border border-base-300 p-2.5 text-xs">
+            <div class="text-base-content/60">{{ tr("成功快照") }}</div>
+            <div class="mt-1 text-base font-semibold text-success">{{ selectedSlmPolicy.stats.snapshotsTaken }}</div>
+          </div>
+          <div class="rounded-box border border-base-300 p-2.5 text-xs">
+            <div class="text-base-content/60">{{ tr("失败快照") }}</div>
+            <div class="mt-1 text-base font-semibold" :class="selectedSlmPolicy.stats.snapshotsFailed > 0 ? 'text-error' : ''">{{ selectedSlmPolicy.stats.snapshotsFailed }}</div>
+          </div>
+          <div class="rounded-box border border-base-300 p-2.5 text-xs">
+            <div class="text-base-content/60">{{ tr("已清理快照") }}</div>
+            <div class="mt-1 text-base font-semibold">{{ selectedSlmPolicy.stats.snapshotsDeleted }}</div>
+          </div>
+          <div class="rounded-box border border-base-300 p-2.5 text-xs">
+            <div class="text-base-content/60">{{ tr("清理失败") }}</div>
+            <div class="mt-1 text-base font-semibold">{{ selectedSlmPolicy.stats.snapshotDeletionFailures }}</div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="mb-1.5 text-xs font-semibold text-base-content/70">{{ tr("快照配置 (config)") }}</h4>
+          <div class="mb-2 flex flex-wrap gap-2 text-xs">
+            <span class="badge badge-outline badge-xs">ignore_unavailable: {{ String(selectedSlmPolicy.config?.ignore_unavailable ?? true) }}</span>
+            <span class="badge badge-outline badge-xs">include_global_state: {{ String(selectedSlmPolicy.config?.include_global_state ?? false) }}</span>
+            <span class="badge badge-outline badge-xs">partial: {{ String(selectedSlmPolicy.config?.partial ?? false) }}</span>
+          </div>
+          <div class="max-h-36 overflow-auto rounded-box border border-base-300 p-2.5 font-mono text-xs">
+            <div v-for="idx in slmPolicyIndicesList(selectedSlmPolicy)" :key="idx">{{ idx }}</div>
+            <div v-if="slmPolicyIndicesList(selectedSlmPolicy).length === 0" class="text-base-content/60">* ({{ tr("全部索引") }})</div>
+          </div>
+        </div>
+
+        <div v-if="selectedSlmPolicy.lastSuccess || selectedSlmPolicy.lastFailure || selectedSlmPolicy.inProgress" class="space-y-2 text-xs">
+          <div v-if="selectedSlmPolicy.inProgress" class="rounded-box border border-info/30 bg-info/5 p-3">
+            <div class="font-semibold text-info">{{ tr("正在执行") }}</div>
+            <div class="mt-1 font-mono">{{ selectedSlmPolicy.inProgress.name }} ({{ selectedSlmPolicy.inProgress.state || 'IN_PROGRESS' }})</div>
+          </div>
+          <div v-if="selectedSlmPolicy.lastSuccess" class="rounded-box border border-success/30 bg-success/5 p-3">
+            <div class="font-semibold text-success">{{ tr("最近成功") }}</div>
+            <div class="mt-1 font-mono">{{ selectedSlmPolicy.lastSuccess.snapshot_name }} · {{ formatMillis(selectedSlmPolicy.lastSuccess.time) }}</div>
+          </div>
+          <div v-if="selectedSlmPolicy.lastFailure" class="rounded-box border border-error/30 bg-error/5 p-3">
+            <div class="font-semibold text-error">{{ tr("最近失败") }}</div>
+            <div class="mt-1 font-mono">{{ selectedSlmPolicy.lastFailure.snapshot_name || '--' }} · {{ formatMillis(selectedSlmPolicy.lastFailure.time) }}</div>
+            <div v-if="selectedSlmPolicy.lastFailure.details" class="mt-1 whitespace-pre-wrap break-words text-error/85">{{ selectedSlmPolicy.lastFailure.details }}</div>
+          </div>
+        </div>
       </div>
     </div>
     <form method="dialog" class="modal-backdrop"><button>{{ tr("关闭") }}</button></form>
@@ -1712,7 +2646,7 @@ onBeforeUnmount(() => {
           <div>
             <div class="font-medium">{{ tr("关键安全与一致性原则") }}</div>
             <div class="text-sm opacity-80">
-              {{ tr("1. 本系统严格禁止通过 Web 删除任何 Elasticsearch 快照或仓库；过期清理应通过受控的 ES SLM 策略执行。2. Elasticsearch 快照必须与 PostgreSQL (pgBackRest) 备份配对演练与恢复，避免上传回执与索引事实不一致。") }}
+              {{ tr("1. 本系统严格禁止通过 Web 删除任何 Elasticsearch 快照、仓库或 SLM 策略；历史快照的过期清理应通过受控的 SLM 策略保留规则（retention）执行。2. Elasticsearch 快照必须与 PostgreSQL (pgBackRest) 备份配对演练与恢复，避免上传回执与索引事实不一致。") }}
             </div>
           </div>
         </div>
@@ -1746,11 +2680,11 @@ curl -X POST "{{ summary.elasticsearch?.url || 'https://127.0.0.1:9200' }}/_snap
         <details class="collapse collapse-arrow rounded-lg bg-base-200/40">
           <summary class="collapse-title font-semibold">{{ tr("2. 系统业务索引范围与定时策略 (SLM)") }}</summary>
           <div class="collapse-content space-y-3 text-sm text-base-content/75">
-            <p>{{ tr("选择「仅系统业务索引」创建快照时，系统会自动包含当前配置的全部业务索引与数据流：") }}</p>
+            <p>{{ tr("点击「立即创建快照」时可自由选择目标仓库，以及「仅系统业务索引」「集群全部索引」或「手动勾选集群索引 / 数据流」三种备份范围。选择「仅系统业务索引」时会自动包含当前配置的全部业务索引与数据流：") }}</p>
             <ul class="list-disc space-y-1 pl-5 font-mono text-xs">
               <li v-for="pattern in summary.elasticsearch?.managedIndices || []" :key="pattern">{{ pattern }}</li>
             </ul>
-            <p>{{ tr("建议在 Elasticsearch 中配置 SLM（Snapshot Lifecycle Management）实现自动化定时快照与安全保留期管理：") }}</p>
+            <p>{{ tr("可直接在「定时策略 (SLM)」标签页中新建、编辑或立即执行 SLM 定时快照策略、启停 SLM 服务并按策略触发保留期清理（禁止通过页面删除策略）。如需通过 API 配置，参考示例：") }}</p>
             <pre class="overflow-x-auto rounded-box bg-neutral p-3 text-xs text-neutral-content"><code>curl -X PUT "{{ summary.elasticsearch?.url || 'https://127.0.0.1:9200' }}/_slm/policy/nm-daily-snapshots" \
   -H "Content-Type: application/json" \
   -d '{
