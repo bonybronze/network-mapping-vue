@@ -1,6 +1,7 @@
 <script setup>
 import HelpTooltip from '@/components/HelpTooltip.vue'
 import { computed, onMounted, ref, useId, watch } from 'vue'
+import { CircleX, SquarePen } from '@lucide/vue'
 import { tr, uiText } from '../i18n/index.js'
 import AppAlert from '@/components/AppAlert.vue'
 import http from '@/utils/http'
@@ -15,11 +16,12 @@ const saved = ref(null)
 const revision = ref(0)
 const loading = ref(true)
 const saving = ref(false)
+const editing = ref(false)
 const loadFailed = ref(false)
 const conflict = ref(false)
 const alert = ref(null)
 
-const dirty = computed(() => saved.value !== null && (
+const dirty = computed(() => editing.value && saved.value !== null && (
   limits.value.per_session !== saved.value.per_session || limits.value.per_instance !== saved.value.per_instance
 ))
 const validationError = computed(() => {
@@ -48,6 +50,17 @@ function applyResponse(response) {
   saved.value = document
   limits.value = { ...document }
   conflict.value = false
+  editing.value = false
+}
+
+function toggleEdit() {
+  if (loading.value || saving.value || loadFailed.value || conflict.value) return
+  if (editing.value) {
+    if (saved.value) limits.value = { ...saved.value }
+    editing.value = false
+    return
+  }
+  editing.value = true
 }
 
 async function load() {
@@ -100,24 +113,27 @@ onMounted(load)
         <p class="mt-1 text-xs opacity-60">{{ tr("同一次登录的标签页共用额度。0 表示该项不限，仅影响新连接。") }}</p>
         <p v-if="usage" class="mt-1 text-xs opacity-60">{{ tr('读取时本实例有 {0} 条连接，来自 {1} 个会话。', [usage.connections, usage.sessions]) }}</p>
       </div>
-      <button v-if="!loading && !dirty && !loadFailed" type="button" class="btn btn-ghost btn-sm" @click="load">{{ tr("刷新") }}</button>
-      <button
-        v-if="loadFailed || conflict"
-        class="btn btn-sm btn-outline"
-        type="button"
-        :disabled="loading"
-        @click="load"
-      >{{ tr("重新加载") }}</button>
-      <button
-        v-else-if="dirty"
-        class="btn rounded-lg btn-neutral btn-sm"
-        type="button"
-        :disabled="!canSave"
-        @click="save"
-      >
-        <span v-if="saving" class="loading loading-spinner loading-xs"></span>
-        {{ saving ? tr("保存中") : tr("保存") }}
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button v-if="!loading && !editing && !loadFailed" type="button" class="btn btn-ghost btn-sm" @click="load">{{ tr("刷新") }}</button>
+        <button
+          v-if="loadFailed || conflict"
+          class="btn btn-sm btn-outline"
+          type="button"
+          :disabled="loading"
+          @click="load"
+        >{{ tr("重新加载") }}</button>
+        <button
+          v-else-if="!loading && saved"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :disabled="saving"
+          @click="toggleEdit"
+        >
+          <CircleX v-if="editing" :size="15" aria-hidden="true" />
+          <SquarePen v-else :size="15" aria-hidden="true" />
+          {{ tr(editing ? "取消编辑" : "编辑配置") }}
+        </button>
+      </div>
     </div>
 
     <AppAlert v-if="alert" :type="alert.type" :title="alert.title" :description="alert.description"
@@ -129,6 +145,7 @@ onMounted(load)
       <div class="fieldset min-w-0 w-full">
         <label :for="`${formFieldId}-per-session`" class="fieldset-legend"><HelpTooltip :content="tr('同一登录会话可同时打开的实时事件连接数，多个标签页共享。')">{{ tr("每会话连接上限") }}</HelpTooltip></label>
         <input
+          v-if="editing"
           :id="`${formFieldId}-per-session`"
           v-model.number="limits.per_session"
           type="number"
@@ -137,10 +154,12 @@ onMounted(load)
           step="1"
           class="input input-bordered w-full"
         />
+        <div v-else :id="`${formFieldId}-per-session`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ limits.per_session === 0 ? tr("不限（0）") : limits.per_session }}</div>
       </div>
       <div class="fieldset min-w-0 w-full">
         <label :for="`${formFieldId}-per-instance`" class="fieldset-legend"><HelpTooltip :content="tr('当前服务实例允许所有会话同时打开的实时事件连接总数。')">{{ tr("每实例连接总上限") }}</HelpTooltip></label>
         <input
+          v-if="editing"
           :id="`${formFieldId}-per-instance`"
           v-model.number="limits.per_instance"
           type="number"
@@ -149,6 +168,18 @@ onMounted(load)
           step="1"
           class="input input-bordered w-full"
         />
+        <div v-else :id="`${formFieldId}-per-instance`" class="flex min-h-10 w-full items-center rounded-field bg-base-200 px-3 py-2 font-mono text-sm tabular-nums">{{ limits.per_instance === 0 ? tr("不限（0）") : limits.per_instance }}</div>
+      </div>
+      <div v-if="editing" class="md:col-span-2">
+        <button
+          class="btn rounded-lg btn-neutral btn-sm"
+          type="button"
+          :disabled="!canSave"
+          @click="save"
+        >
+          <span v-if="saving" class="loading loading-spinner loading-xs"></span>
+          {{ saving ? tr("保存中") : tr("保存配置") }}
+        </button>
       </div>
     </fieldset>
     <p v-if="saved && limits.per_instance === 0" class="mt-2 text-xs text-warning">{{ tr('实例不限连接数时，请关注数据库负载、内存和文件描述符余量。') }}</p>
