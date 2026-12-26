@@ -38,9 +38,42 @@ function runtimeConfigPlugin() {
   }
 }
 
+function standalonePagesPlugin() {
+  const rewrites = new Map([
+    ['/login', '/login.html'],
+    ['/asset', '/asset.html'],
+    ['/do-not-scan', '/do-not-scan.html'],
+    ['/do-not-scan/', '/do-not-scan.html'],
+    ['/do-not-scan/query', '/do-not-scan-query.html'],
+    ['/do-not-scan/query/', '/do-not-scan-query.html'],
+    ['/do-not-scan/query.html', '/do-not-scan-query.html'],
+    ['/do-not-scan-query', '/do-not-scan-query.html'],
+  ])
+  const rewriteMiddleware = (req, _res, next) => {
+    if (req.url && (req.method === 'GET' || req.method === 'HEAD')) {
+      const [pathname, query] = req.url.split('?')
+      const target = rewrites.get(pathname)
+      if (target) {
+        req.url = query ? `${target}?${query}` : target
+      }
+    }
+    next()
+  }
+  return {
+    name: 'standalone-pages-rewrite',
+    configureServer(server) {
+      server.middlewares.use(rewriteMiddleware)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewriteMiddleware)
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    standalonePagesPlugin(),
     runtimeConfigPlugin(),
     vue(),
     vueDevTools(),

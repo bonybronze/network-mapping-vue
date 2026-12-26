@@ -252,7 +252,7 @@ onMounted(() => {
           <ExternalLink class="size-4" aria-hidden="true" />
           {{ tr("打开申请页面") }}
         </a>
-        <a href="/do-not-scan/query" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm gap-1.5">
+        <a href="/do-not-scan-query" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm gap-1.5">
           <ExternalLink class="size-4" aria-hidden="true" />
           {{ tr("打开查询页面") }}
         </a>

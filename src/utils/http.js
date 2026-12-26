@@ -22,6 +22,8 @@ function shouldHandleUnauthorizedResponse(response) {
     '/do-not-scan.html',
     '/do-not-scan/query',
     '/do-not-scan/query.html',
+    '/do-not-scan-query',
+    '/do-not-scan-query.html',
   ].includes(window.location.pathname)
   return !publicPage || ![
     '/api/login',

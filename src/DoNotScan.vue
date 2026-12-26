@@ -255,7 +255,7 @@ onMounted(() => {
           </div>
 
           <div class="card-actions mt-2 flex-wrap justify-center gap-3">
-            <a :href="`/do-not-scan/query?id=${encodeURIComponent(submittedRecord.id)}`" class="btn btn-neutral">
+            <a :href="`/do-not-scan-query?id=${encodeURIComponent(submittedRecord.id)}`" class="btn btn-neutral">
               {{ tr("查询申请进度") }}
             </a>
             <button type="button" class="btn btn-outline" @click="submitAnother">
@@ -397,7 +397,7 @@ onMounted(() => {
 
           <div class="card-actions items-center justify-between gap-3 pt-2">
             <div class="flex flex-wrap items-center gap-4 text-sm">
-              <a href="/do-not-scan/query" class="link link-hover opacity-75">{{ tr("查询申请进度") }}</a>
+              <a href="/do-not-scan-query" class="link link-hover opacity-75">{{ tr("查询申请进度") }}</a>
               <a href="/login" class="link link-hover opacity-75">{{ tr("返回登录") }}</a>
             </div>
             <button

@@ -332,7 +332,7 @@ function backToLogin() {
               </button>
               <div v-if="doNotScanEnabled" class="flex w-full items-center justify-center gap-4 pt-1 text-center">
                 <a href="/do-not-scan" class="link link-hover text-xs opacity-70">{{ tr("不要扫描申请") }}</a>
-                <a href="/do-not-scan/query" class="link link-hover text-xs opacity-70">{{ tr("查询申请进度") }}</a>
+                <a href="/do-not-scan-query" class="link link-hover text-xs opacity-70">{{ tr("查询申请进度") }}</a>
               </div>
             </div>
           </div>
