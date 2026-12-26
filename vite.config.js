@@ -48,6 +48,7 @@ function standalonePagesPlugin() {
     ['/do-not-scan/query/', '/do-not-scan-query.html'],
     ['/do-not-scan/query.html', '/do-not-scan-query.html'],
     ['/do-not-scan-query', '/do-not-scan-query.html'],
+    ['/do-not-scan-query/', '/do-not-scan-query.html'],
   ])
   const rewriteMiddleware = (req, _res, next) => {
     if (req.url && (req.method === 'GET' || req.method === 'HEAD')) {

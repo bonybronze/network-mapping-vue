@@ -34,7 +34,12 @@ const alertState = ref({ visible: false, id: 0, type: 'error', title: '', descri
 
 const parsedIpTargets = computed(() => parseTargetLines(ipTargetsText.value))
 const parsedDomainTargets = computed(() => parseTargetLines(domainTargetsText.value))
-const verificationRequired = computed(() => requiresHumanVerification(verificationConfig.value))
+const verificationAction = computed(() => (
+  verificationConfig.value?.actions?.includes('do_not_scan') ? 'do_not_scan' : 'login'
+))
+const verificationRequired = computed(() => (
+  requiresHumanVerification(verificationConfig.value, verificationAction.value)
+))
 const canSubmit = computed(() => (
   featureEnabled.value
   && !!verificationConfig.value
@@ -62,7 +67,7 @@ async function loadFeatureStatus() {
   statusError.value = ''
   try {
     const response = await http.get('/api/do-not-scan/status', { timeout: 10000 })
-    featureEnabled.value = response.data?.data?.enabled !== false
+    featureEnabled.value = Boolean(response.data?.data?.enabled)
     if (featureEnabled.value) {
       await loadVerificationConfig()
     } else {
@@ -109,7 +114,7 @@ async function handleSubmit() {
 
   let proof = {}
   try {
-    proof = loginProof(verificationConfig.value, verificationToken.value)
+    proof = loginProof(verificationConfig.value, verificationToken.value, verificationAction.value)
   } catch (error) {
     showAlert('error', tr('请先完成人机验证'), error?.message || '')
     return

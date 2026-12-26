@@ -82,9 +82,8 @@ export function isValidIpOrCidr(raw) {
   const prefixText = value.slice(slashIndex + 1)
   if (!/^\d+$/.test(prefixText)) return false
   const prefix = Number.parseInt(prefixText, 10)
-  if (prefix <= 0) return false
-  if (IPV4_REGEX.test(addr)) return prefix <= 32
-  if (isValidIpv6(addr)) return prefix <= 128
+  if (IPV4_REGEX.test(addr)) return prefix >= 16 && prefix <= 32
+  if (isValidIpv6(addr)) return prefix >= 32 && prefix <= 128
   return false
 }
 

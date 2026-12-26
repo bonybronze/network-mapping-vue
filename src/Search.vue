@@ -182,7 +182,11 @@ watch(() => dynamicValueQuery.value?.key ?? null, () => {
     dynamicValueTimer = null
   }
   const target = dynamicValueQuery.value
-  if (!target) return
+  if (!target) {
+    dynamicValueController?.abort()
+    dynamicValueController = null
+    return
+  }
   if (dynamicValueCatalog.has(target.key)) return
   dynamicValueTimer = setTimeout(() => {
     dynamicValueTimer = null
@@ -298,7 +302,7 @@ function selectResultView(view) {
   resultView.value = view
   try { localStorage.setItem(SEARCH_VIEW_KEY, view) } catch { /* Keep the choice for this page only. */ }
   const state = viewState[view]
-  if (activeSearch.value && !state.result && !state.error && !state.loading) runView(view, 0)
+  if (activeSearch.value && !state.result && !state.loading) runView(view, 0)
 }
 
 function formatCount(count) {
@@ -540,7 +544,7 @@ function resetSearch() {
   errorSpan.value = null
 }
 
-function doSearch({ generateIfNeeded = true } = {}) {
+function doSearch({ generateIfNeeded = true, preserveView = false } = {}) {
   const query = searchInput.value.trim()
   if (!query) {
     resetSearch()
@@ -566,7 +570,7 @@ function doSearch({ generateIfNeeded = true } = {}) {
   clearViews()
   errorMessage.value = ''
   errorSpan.value = null
-  viewTouched = false
+  viewTouched = preserveView
   const sequence = searchSequence
   const primaryView = resultView.value
   const secondaryView = otherResultView(primaryView)
@@ -734,7 +738,12 @@ onMounted(() => {
   }).catch(() => {})
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
-  if (initialQuery) doSearch({ generateIfNeeded: searchParams.get('generate') !== '0' })
+  if (initialQuery) {
+    doSearch({
+      generateIfNeeded: searchParams.get('generate') !== '0',
+      preserveView: Boolean(normalizeResultView(searchParams.get('view'))),
+    })
+  }
 })
 
 onBeforeUnmount(() => {

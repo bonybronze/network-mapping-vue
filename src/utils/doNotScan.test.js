@@ -17,10 +17,10 @@ test('parses and validates IPv4, IPv6, CIDR and domain targets', () => {
     ['192.0.2.1', '192.0.2.0/24', '2001:db8::/48'],
   )
 
-  for (const valid of ['192.0.2.1', '192.0.2.0/24', '2001:db8::1', '2001:db8::/48', '::1/128']) {
+  for (const valid of ['192.0.2.1', '192.0.2.0/24', '198.51.0.0/16', '2001:db8::1', '2001:db8::/32', '2001:db8::/48', '::1/128']) {
     assert.equal(isValidIpOrCidr(valid), true, valid)
   }
-  for (const invalid of ['', '0.0.0.0/0', '::/0', '999.1.1.1', '192.0.2.1/33', '2001:db8::/129', 'example.com']) {
+  for (const invalid of ['', '0.0.0.0/0', '198.51.0.0/15', '::/0', '2001:db8::/31', '999.1.1.1', '192.0.2.1/33', '2001:db8::/129', 'example.com']) {
     assert.equal(isValidIpOrCidr(invalid), false, invalid)
   }
 

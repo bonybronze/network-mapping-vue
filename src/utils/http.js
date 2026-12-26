@@ -15,6 +15,7 @@ function apiPath(config = {}) {
 function shouldHandleUnauthorizedResponse(response) {
   const path = apiPath(response?.config)
   if (!path) return false
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
   const publicPage = [
     '/login',
     '/login.html',
@@ -24,10 +25,11 @@ function shouldHandleUnauthorizedResponse(response) {
     '/do-not-scan/query.html',
     '/do-not-scan-query',
     '/do-not-scan-query.html',
-  ].includes(window.location.pathname)
+  ].includes(pathname)
   return !publicPage || ![
     '/api/login',
     '/api/totp/verify',
+    '/api/auth/human-verification',
     '/api/do-not-scan/status',
     '/api/do-not-scan/requests',
     '/api/do-not-scan/requests/query',

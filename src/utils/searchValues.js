@@ -129,7 +129,13 @@ export function quoteSearchValue(value, quote = '"') {
 
 function resolveSuggestionMeta(field, text, observedLabels, locale) {
   if (field === 'asn') {
-    const label = observedLabels?.[text] || commonAsnOrgMap.get(normalizeAsnKey(text)) || ''
+    const normalizedKey = normalizeAsnKey(text)
+    const label = observedLabels?.[text]
+      || observedLabels?.[normalizedKey]
+      || observedLabels?.[`AS${normalizedKey}`]
+      || observedLabels?.[`as${normalizedKey}`]
+      || commonAsnOrgMap.get(normalizedKey)
+      || ''
     return label ? { meta: label } : null
   }
   if (field === 'org') {

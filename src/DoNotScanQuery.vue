@@ -44,7 +44,7 @@ async function loadFeatureStatus() {
   statusError.value = ''
   try {
     const response = await http.get('/api/do-not-scan/status', { timeout: 10000 })
-    featureEnabled.value = response.data?.data?.enabled !== false
+    featureEnabled.value = Boolean(response.data?.data?.enabled)
   } catch {
     statusError.value = tr('功能状态加载失败，请检查网络或稍后重试。')
   } finally {

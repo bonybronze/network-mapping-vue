@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Check, ExternalLink, Eye, Mail, RefreshCw, Save, Search, ShieldBan, SlidersHorizontal, X } from '@lucide/vue'
+import { Check, ExternalLink, Eye, Mail, RefreshCw, Save, Search, SlidersHorizontal, X } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import AppAlert from '@/components/AppAlert.vue'
@@ -116,7 +116,14 @@ async function saveSettings() {
   }
 }
 
+let requestSequence = 0
+let requestsController = null
+
 async function loadRequests() {
+  requestsController?.abort()
+  const controller = new AbortController()
+  requestsController = controller
+  const sequence = ++requestSequence
   loading.value = true
   try {
     const response = await http.get('/api/admin/do-not-scan/requests', {
@@ -126,7 +133,9 @@ async function loadRequests() {
         page: page.value,
         page_size: PAGE_SIZE,
       },
+      signal: controller.signal,
     })
+    if (sequence !== requestSequence) return
     const data = response.data?.data || {}
     items.value = Array.isArray(data.items) ? data.items : []
     total.value = Number(data.total || 0)
@@ -137,9 +146,13 @@ async function loadRequests() {
       all: Number(data.counts?.all || 0),
     }
   } catch (error) {
+    if (sequence !== requestSequence || error?.code === 'ERR_CANCELED') return
     pushAlert('error', tr('读取排除扫描申请失败'), error?.response?.data?.message || '')
   } finally {
-    loading.value = false
+    if (sequence === requestSequence) {
+      loading.value = false
+      requestsController = null
+    }
   }
 }
 
@@ -205,6 +218,11 @@ async function submitReviewDecision() {
       record.title,
     )
     await loadRequests()
+    if (items.value.length === 0 && page.value > 1 && total.value > 0) {
+      const maxPage = Math.max(1, Math.ceil(total.value / PAGE_SIZE))
+      page.value = Math.min(page.value, maxPage)
+      await loadRequests()
+    }
   } catch (error) {
     pushAlert(
       'error',
