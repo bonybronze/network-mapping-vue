@@ -14,6 +14,8 @@ export function preferredResultView(current, states, touched) {
   const other = otherResultView(current)
   const active = states[current]
   const alternative = states[other]
-  const activeEmpty = Boolean(active?.error) || active?.result?.total === 0
-  return activeEmpty && alternative?.result?.total > 0 ? other : current
+  const activeTotal = active?.total ?? active?.result?.total
+  const alternativeTotal = alternative?.total ?? alternative?.result?.total
+  const activeEmpty = Boolean(active?.error) || activeTotal === 0
+  return activeEmpty && alternativeTotal > 0 ? other : current
 }

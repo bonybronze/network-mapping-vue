@@ -97,7 +97,7 @@ const errorSpan = ref(null)
 const searchResult = computed(() => viewState[resultView.value].result)
 const offset = computed(() => viewState[resultView.value].offset)
 const viewError = computed(() => viewState[resultView.value].error)
-const loading = computed(() => statisticsLoading.value || viewState.ip.loading || viewState.domain_endpoint.loading)
+const loading = computed(() => statisticsLoading.value || viewState[resultView.value].loading)
 const showResultSection = computed(() => searchMode.value === 'mapping' && Boolean(activeSearch.value) && !errorMessage.value)
 const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
@@ -212,7 +212,7 @@ function closeSyntaxDialog() {
 }
 
 function emptyViewState() {
-  return { result: null, offset: 0, loading: false, error: null }
+  return { result: null, total: null, offset: 0, loading: false, countLoading: false, error: null }
 }
 
 function loadSearchMode() {
@@ -381,6 +381,7 @@ async function runView(view, nextOffset = 0, generateIfNeeded = false) {
   const isCurrent = () => sequence === searchSequence && viewSequence === viewSequences[view]
   const state = viewState[view]
   state.loading = true
+  state.countLoading = false
   state.error = null
   try {
     const response = await http.post('/api/search/v2', {
@@ -394,6 +395,7 @@ async function runView(view, nextOffset = 0, generateIfNeeded = false) {
     }, { signal: request.signal })
     if (!isCurrent()) return
     state.result = response.data
+    state.total = response.data.total
     state.offset = nextOffset
     if (view === 'ip') {
       if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
@@ -402,6 +404,7 @@ async function runView(view, nextOffset = 0, generateIfNeeded = false) {
   } catch (error) {
     if (!isCurrent()) return
     state.result = null
+    state.total = null
     state.error = { message: error.response?.data?.message || '搜索失败，请稍后重试。', span: error.response?.data?.span || null }
   } finally {
     if (isCurrent()) {
@@ -411,12 +414,47 @@ async function runView(view, nextOffset = 0, generateIfNeeded = false) {
   }
 }
 
+async function runViewCount(view) {
+  if (!activeSearch.value) return
+  viewRequests[view]?.abort()
+  const request = new AbortController()
+  viewRequests[view] = request
+  const sequence = searchSequence
+  const viewSequence = ++viewSequences[view]
+  const isCurrent = () => sequence === searchSequence && viewSequence === viewSequences[view]
+  const state = viewState[view]
+  state.countLoading = true
+  state.error = null
+  try {
+    const response = await http.post('/api/search/v2', {
+      query: activeSearch.value.query,
+      asset_type: view,
+      count_only: true,
+    }, { signal: request.signal })
+    if (!isCurrent()) return
+    state.total = response.data.total
+  } catch (error) {
+    if (!isCurrent()) return
+    state.total = null
+    state.error = { message: error.response?.data?.message || '搜索失败，请稍后重试。', span: error.response?.data?.span || null }
+  } finally {
+    if (isCurrent()) {
+      state.countLoading = false
+      viewRequests[view] = null
+    }
+  }
+}
+
 function runSearch(nextOffset = 0) {
   return searchMode.value === 'statistics' ? runStatistics() : runView(resultView.value, nextOffset)
 }
 
-function rerunAllViews() {
-  for (const view of RESULT_VIEWS) runView(view, 0)
+function rerunActiveViewForSort() {
+  const active = resultView.value
+  const other = otherResultView(active)
+  viewState[other].result = null
+  viewState[other].offset = 0
+  runView(active, 0)
 }
 
 function clearViews() {
@@ -471,7 +509,12 @@ function doSearch({ generateIfNeeded = true } = {}) {
   errorSpan.value = null
   viewTouched = false
   const sequence = searchSequence
-  Promise.all(RESULT_VIEWS.map((view) => runView(view, 0, view === 'ip' && generateIfNeeded))).then(async () => {
+  const primaryView = resultView.value
+  const secondaryView = otherResultView(primaryView)
+  Promise.all([
+    runView(primaryView, 0, primaryView === 'ip' && generateIfNeeded),
+    runViewCount(secondaryView),
+  ]).then(async () => {
     if (sequence !== searchSequence) return
     const current = viewState[resultView.value]
     const alternative = viewState[otherResultView(resultView.value)]
@@ -486,7 +529,14 @@ function doSearch({ generateIfNeeded = true } = {}) {
       }
       return
     }
-    resultView.value = preferredResultView(resultView.value, viewState, viewTouched)
+    const nextView = preferredResultView(resultView.value, viewState, viewTouched)
+    if (nextView !== resultView.value) {
+      resultView.value = nextView
+      const nextState = viewState[nextView]
+      if (!nextState.result && !nextState.error && !nextState.loading) {
+        runView(nextView, 0, nextView === 'ip' && generateIfNeeded)
+      }
+    }
   })
 }
 
@@ -547,7 +597,7 @@ function nextPage() {
 
 function changeSortField() {
   sortOrder.value = ['last_seen', 'first_seen'].includes(sortField.value) ? 'desc' : 'asc'
-  rerunAllViews()
+  rerunActiveViewForSort()
 }
 
 function formatTime(timestamp) {
@@ -758,9 +808,9 @@ onBeforeUnmount(() => {
             @click="selectResultView(view)"
           >
             {{ view === 'ip' ? tr('IP 端点') : tr('域名端点') }}
-            <span v-if="viewState[view].loading" class="loading loading-spinner loading-xs opacity-60"></span>
+            <span v-if="viewState[view].loading || viewState[view].countLoading" class="loading loading-spinner loading-xs opacity-60"></span>
             <span v-else-if="viewState[view].error" class="badge badge-ghost badge-xs">—</span>
-            <span v-else-if="viewState[view].result" class="badge badge-ghost badge-xs">{{ formatCount(viewState[view].result.total) }}</span>
+            <span v-else-if="viewState[view].total != null" class="badge badge-ghost badge-xs">{{ formatCount(viewState[view].total) }}</span>
           </button>
         </div>
 
@@ -788,7 +838,7 @@ onBeforeUnmount(() => {
                   <option value="ip">IP</option>
                   <option value="port">{{ tr("端口") }}</option>
                 </select>
-                <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="rerunAllViews()">
+                <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="rerunActiveViewForSort()">
                   <option value="desc">{{ tr("降序") }}</option>
                   <option value="asc">{{ tr("升序") }}</option>
                 </select>

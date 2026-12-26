@@ -66,3 +66,11 @@ test('preferredResultView stays on current view when user already touched tabs',
   }
   assert.equal(preferredResultView('ip', states, true), 'ip')
 })
+
+test('preferredResultView works with count-only totals when inactive result is not loaded yet', () => {
+  const states = {
+    ip: { result: { total: 0 }, total: 0, error: null },
+    domain_endpoint: { result: null, total: 6, error: null },
+  }
+  assert.equal(preferredResultView('ip', states, false), 'domain_endpoint')
+})
