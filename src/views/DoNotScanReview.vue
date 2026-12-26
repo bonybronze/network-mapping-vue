@@ -239,7 +239,7 @@ onMounted(() => {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="page-title flex items-center gap-2">
-          <ShieldBan class="size-6 shrink-0" aria-hidden="true" />
+          <!-- <ShieldBan class="size-6 shrink-0" aria-hidden="true" /> -->
           <span>{{ tr("排除扫描审核") }}</span>
         </h1>
         <p class="mt-1 text-sm opacity-70">
@@ -295,7 +295,7 @@ onMounted(() => {
             <input
               v-model="settingsForm.enabled"
               type="checkbox"
-              class="toggle toggle-primary mt-0.5 shrink-0"
+              class="toggle toggle-neutral mt-0.5 shrink-0"
               :disabled="settingsLoading || settingsSaving"
             >
           </label>
@@ -316,7 +316,7 @@ onMounted(() => {
             <input
               v-model="settingsForm.auto_send_email"
               type="checkbox"
-              class="toggle toggle-primary mt-0.5 shrink-0"
+              class="toggle toggle-neutral mt-0.5 shrink-0"
               :disabled="settingsLoading || settingsSaving"
             >
           </label>
