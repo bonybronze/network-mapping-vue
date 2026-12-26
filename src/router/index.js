@@ -58,6 +58,7 @@ const router = createRouter({
     { path: '/setting', component: () => import('../views/setting.vue'), meta: { title: '设置' } },
     { path: '/setting/maintenance', component: () => import('../views/SystemMaintenance.vue'), meta: { title: '系统维护' } },
     { path: '/setting/scan', component: () => import('../views/ScanSettings.vue'), meta: { title: '扫描设置' } },
+    { path: '/setting/do-not-scan', component: () => import('../views/DoNotScanReview.vue'), meta: { title: '排除扫描审核' } },
     { path: '/setting/frontend-deployment', component: () => import('../views/FrontendDeployment.vue'), meta: { title: '前端部署' } },
     { path: '/setting/product-rules', component: () => import('../views/ProductRules.vue'), meta: { title: '识别规则' } },
     { path: '/setting/cdn', component: () => import('../views/CdnSettings.vue'), meta: { title: 'CDN 识别' } },

@@ -30,6 +30,7 @@
     "test:health": "node --test src/utils/healthAlerts.test.js src/views/Health.test.js",
     "test:theme": "node --test src/utils/theme.test.js",
     "test:error-pages": "node --test src/utils/errorPages.test.js",
+    "test:do-not-scan": "node --test src/utils/doNotScan.test.js",
     "test:product-rules": "node --test src/utils/productRules.test.js src/views/ProductRules.test.js",
     "test:versions": "node --test src/utils/versionUpdates.test.js",
     "preview": "vite preview",

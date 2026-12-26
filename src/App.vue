@@ -712,6 +712,11 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restor
                   </router-link>
                 </li>
                 <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/do-not-scan">
+                    <span class="whitespace-nowrap">{{ tr("排除扫描审核") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/admin/tags">
                     <span class="whitespace-nowrap">{{ tr("标签") }}</span>
                   </router-link>

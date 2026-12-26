@@ -59,7 +59,8 @@ export default defineConfig({
         main: 'index.html',
         search: 'search.html',
         asset: 'asset.html',
-        login: 'login.html'
+        login: 'login.html',
+        doNotScan: 'do-not-scan.html'
       },
       output: {
         codeSplitting: {

@@ -326,6 +326,9 @@ function backToLogin() {
               <button v-if="oidc?.enabled" type="button" class="btn btn-outline w-full" @click="startOidc">
                 {{ registrationInvitation ? tr('接受邀请并使用企业身份登录') : oidc.display_name || tr('企业单点登录') }}
               </button>
+              <div class="w-full pt-1 text-center">
+                <a href="/do-not-scan" class="link link-hover text-xs opacity-70">{{ tr("不要扫描申请") }}</a>
+              </div>
             </div>
           </div>
         </div>
