@@ -883,22 +883,61 @@ onBeforeUnmount(() => {
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
       <section v-if="showResultSection" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
-        <div role="tablist" class="tabs tabs-border mb-4" :aria-label="tr('结果视图')">
-          <button
-            v-for="view in RESULT_VIEWS"
-            :key="view"
-            type="button"
-            role="tab"
-            class="tab gap-1.5 whitespace-nowrap"
-            :class="{ 'tab-active': resultView === view }"
-            :aria-selected="resultView === view"
-            @click="selectResultView(view)"
-          >
-            {{ view === 'ip' ? tr('IP 端点') : tr('域名端点') }}
-            <span v-if="viewState[view].loading || viewState[view].countLoading" class="loading loading-spinner loading-xs opacity-60"></span>
-            <span v-else-if="viewState[view].error" class="badge badge-ghost badge-xs">—</span>
-            <span v-else-if="viewState[view].total != null" class="badge badge-ghost badge-xs">{{ formatCount(viewState[view].total) }}</span>
-          </button>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-base-300/80 pb-3">
+          <div class="flex items-center gap-2.5">
+            <div role="tablist" class="tabs tabs-box tabs-sm" :aria-label="tr('结果视图')">
+              <button
+                v-for="view in RESULT_VIEWS"
+                :key="view"
+                type="button"
+                role="tab"
+                class="tab gap-1.5 whitespace-nowrap"
+                :class="resultView === view ? 'tab-active font-medium' : 'text-base-content/70 hover:text-base-content'"
+                :aria-selected="resultView === view"
+                @click="selectResultView(view)"
+              >
+                <span>{{ view === 'ip' ? tr('IP 端点') : tr('域名端点') }}</span>
+                <span v-if="viewState[view].loading || viewState[view].countLoading" class="loading loading-spinner loading-xs opacity-60"></span>
+                <span v-else-if="viewState[view].error" class="badge badge-ghost badge-xs">—</span>
+                <span
+                  v-else-if="viewState[view].total != null"
+                  class="badge badge-xs tabular-nums"
+                  :class="resultView === view ? 'badge-neutral badge-soft' : 'badge-ghost'"
+                >{{ formatCount(viewState[view].total) }}</span>
+              </button>
+            </div>
+            <span v-if="loading && searchResult" class="loading loading-spinner loading-xs opacity-60" :aria-label="tr('搜索中')"></span>
+          </div>
+          <div v-if="searchResult" class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+            <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
+            <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
+              <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
+              <select v-model="sortField" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序字段')" :disabled="loading" @change="changeSortField">
+                <option value="last_seen">{{ tr("扫描时间") }}</option>
+                <option value="first_seen">{{ tr("首次发现") }}</option>
+                <option value="ip">IP</option>
+                <option value="port">{{ tr("端口") }}</option>
+              </select>
+              <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="rerunActiveViewForSort()">
+                <option value="desc">{{ tr("降序") }}</option>
+                <option value="asc">{{ tr("升序") }}</option>
+              </select>
+            </div>
+            <button
+              v-if="resultView === 'ip' && searchResult.items.length > 0"
+              type="button"
+              class="btn btn-outline btn-sm gap-1"
+              :disabled="loading"
+              :title="tr('管理显示列')"
+              @click="resultsTableRef?.openSettings()"
+            >
+              <Bolt class="size-3.5" aria-hidden="true" />
+              <span>{{ tr("显示列") }}</span>
+            </button>
+            <button v-if="resultView === 'ip'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
+              {{ tr("导出") }}
+            </button>
+          </div>
         </div>
 
         <div v-if="viewError" role="alert" class="alert alert-warning alert-soft text-sm">
@@ -910,42 +949,6 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else>
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
-              <span v-if="loading" class="loading loading-spinner loading-xs opacity-60" :aria-label="tr('搜索中')"></span>
-            </div>
-            <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-              <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
-              <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
-                <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
-                <select v-model="sortField" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序字段')" :disabled="loading" @change="changeSortField">
-                  <option value="last_seen">{{ tr("扫描时间") }}</option>
-                  <option value="first_seen">{{ tr("首次发现") }}</option>
-                  <option value="ip">IP</option>
-                  <option value="port">{{ tr("端口") }}</option>
-                </select>
-                <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="rerunActiveViewForSort()">
-                  <option value="desc">{{ tr("降序") }}</option>
-                  <option value="asc">{{ tr("升序") }}</option>
-                </select>
-              </div>
-              <button
-                v-if="resultView === 'ip' && searchResult.items.length > 0"
-                type="button"
-                class="btn btn-outline btn-sm gap-1"
-                :disabled="loading"
-                :title="tr('管理显示列')"
-                @click="resultsTableRef?.openSettings()"
-              >
-                <Bolt class="size-3.5" aria-hidden="true" />
-                <span>{{ tr("显示列") }}</span>
-              </button>
-              <button v-if="resultView === 'ip'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
-                {{ tr("导出") }}
-              </button>
-            </div>
-          </div>
           <div v-if="searchResult.items.length === 0" class="py-12 text-center">
             <p class="opacity-60">{{ tr("没有匹配的资产。") }}</p>
             <div v-if="searchResult.dns_clue" role="status" class="alert alert-info alert-soft mx-auto mt-4 max-w-2xl text-left text-xs">
