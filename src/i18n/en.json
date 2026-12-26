@@ -7556,5 +7556,7 @@
   "拒绝不要扫描申请": "Reject Do Not Scan Request",
   "更新不要扫描配置": "Update Do Not Scan Settings",
   "提交设备": "Submitting Device",
-  "提交请求头": "Submission Request Headers"
+  "提交请求头": "Submission Request Headers",
+  "IP 端点": "IP endpoints",
+  "结果视图": "Result view"
 }

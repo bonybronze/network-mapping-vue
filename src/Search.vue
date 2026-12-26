@@ -1,5 +1,5 @@
 <script setup>
-import { tr, uiText } from './i18n/index.js'
+import { locale, tr, uiText } from './i18n/index.js'
 import { Bolt } from '@lucide/vue'
 
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
@@ -9,7 +9,7 @@ import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
 import SearchDomainAssets from '@/components/SearchDomainAssets.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import http from './utils/http'
 import { useResourceEvents } from './composables/useResourceEvents.js'
@@ -17,10 +17,12 @@ import { federationMessage, isRunActive } from './utils/federation.js'
 import { getSearchSyntaxHint, searchOperatorDescription, searchOperatorExamples } from './utils/searchSyntax.js'
 import { searchFieldDescription, searchFields } from './utils/searchFields.js'
 import { buildSearchValueSuggestions, quoteSearchValue, searchObservationField, supportsSearchValues } from './utils/searchValues.js'
+import { RESULT_VIEWS, normalizeResultView, otherResultView, preferredResultView } from './utils/searchResultViews.js'
 
 const searchDocsUrl = 'https://docs.abdc.world/s/SEARCH_SYNTAX/'
 const STORAGE_KEY = 'network_mapping_search_history'
 const SEARCH_MODE_KEY = 'network_mapping_search_mode'
+const SEARCH_VIEW_KEY = 'network_mapping_search_result_view'
 const MAX_HISTORY = 12
 const PAGE_SIZE = 50
 
@@ -85,12 +87,18 @@ const syntaxListRef = ref(null)
 const activeSuggestion = ref(-1)
 const searchBoxRef = ref(null)
 const searchInputRef = ref(null)
-const loading = ref(false)
+const statisticsLoading = ref(false)
+const resultView = ref(loadResultView())
+const viewState = reactive({ ip: emptyViewState(), domain_endpoint: emptyViewState() })
 const exportDialogRef = ref(null)
 const exportNotice = ref(null)
 const errorMessage = ref('')
 const errorSpan = ref(null)
-const searchResult = ref(null)
+const searchResult = computed(() => viewState[resultView.value].result)
+const offset = computed(() => viewState[resultView.value].offset)
+const viewError = computed(() => viewState[resultView.value].error)
+const loading = computed(() => statisticsLoading.value || viewState.ip.loading || viewState.domain_endpoint.loading)
+const showResultSection = computed(() => searchMode.value === 'mapping' && Boolean(activeSearch.value) && !errorMessage.value)
 const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
 const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== false)
@@ -120,7 +128,6 @@ const searchMode = ref(loadSearchMode())
 const statisticsGroup = ref('service')
 const statisticsResult = ref(null)
 const activeSearch = ref(null)
-const offset = ref(0)
 const sortField = ref('last_seen')
 const sortOrder = ref('desc')
 const syntaxDialogRef = ref(null)
@@ -138,11 +145,14 @@ watch(syntaxSuggestions, (suggestions, previous) => {
   if (selected) activeSuggestion.value = suggestions.findIndex((suggestion) => suggestion.value === selected.value)
 })
 let searchSequence = 0
-let searchRequest = null
+let statisticsRequest = null
+const viewRequests = { ip: null, domain_endpoint: null }
+const viewSequences = { ip: 0, domain_endpoint: 0 }
+let viewTouched = false
 watch(searchMode, (mode) => {
   resetSearch()
   try {
-    if (mode === 'statistics' || mode === 'domains' || mode === 'domain_endpoint') localStorage.setItem(SEARCH_MODE_KEY, mode)
+    if (mode === 'statistics' || mode === 'domains') localStorage.setItem(SEARCH_MODE_KEY, mode)
     else localStorage.removeItem(SEARCH_MODE_KEY)
   } catch { /* Keep the current choice usable without storage. */ }
 }, { flush: 'sync' })
@@ -201,14 +211,41 @@ function closeSyntaxDialog() {
   syntaxDialogRef.value?.close()
 }
 
+function emptyViewState() {
+  return { result: null, offset: 0, loading: false, error: null }
+}
+
 function loadSearchMode() {
   // Links with a query use the endpoint search dataset.
   if (initialQuery) return 'mapping'
   try {
     const saved = localStorage.getItem(SEARCH_MODE_KEY)
-    if (saved === 'statistics' || saved === 'domains' || saved === 'domain_endpoint') return saved
+    if (saved === 'statistics' || saved === 'domains') return saved
   } catch { /* Use the default when storage is unavailable. */ }
   return 'mapping'
+}
+
+function loadResultView() {
+  const fromUrl = normalizeResultView(searchParams.get('view'))
+  if (fromUrl) return fromUrl
+  try {
+    const saved = normalizeResultView(localStorage.getItem(SEARCH_VIEW_KEY))
+    if (saved) return saved
+    if (localStorage.getItem(SEARCH_MODE_KEY) === 'domain_endpoint') return 'domain_endpoint'
+  } catch { /* Use the default when storage is unavailable. */ }
+  return 'ip'
+}
+
+function selectResultView(view) {
+  viewTouched = true
+  resultView.value = view
+  try { localStorage.setItem(SEARCH_VIEW_KEY, view) } catch { /* Keep the choice for this page only. */ }
+  const state = viewState[view]
+  if (activeSearch.value && !state.result && !state.error && !state.loading) runView(view, 0)
+}
+
+function formatCount(count) {
+  return count == null ? '' : count.toLocaleString(locale.value)
 }
 
 function loadHistory() {
@@ -298,47 +335,27 @@ function onSearchKeydown(event) {
   }
 }
 
-async function runSearch(nextOffset = 0, generateIfNeeded = false) {
+async function runStatistics() {
   if (!activeSearch.value) return
-  searchRequest?.abort()
+  statisticsRequest?.abort()
   const request = new AbortController()
-  searchRequest = request
+  statisticsRequest = request
   const sequence = ++searchSequence
-  const isStatistics = searchMode.value === 'statistics'
-  loading.value = true
+  statisticsLoading.value = true
   errorMessage.value = ''
   errorSpan.value = null
-  if (isStatistics) statisticsResult.value = null
+  statisticsResult.value = null
   try {
     const { query } = activeSearch.value
-    if (isStatistics) {
-      const response = await http.post('/api/search/statistics', {
-        query,
-        group_by: statisticsGroup.value,
-      }, { signal: request.signal })
-      if (!Array.isArray(response.data?.data?.buckets)) throw new Error('Invalid search statistics response')
-      if (sequence === searchSequence) statisticsResult.value = response.data
-      return
-    }
-    const response = await http.post('/api/search/v2', {
+    const response = await http.post('/api/search/statistics', {
       query,
-      asset_type: searchMode.value === 'domain_endpoint' ? 'domain_endpoint' : 'ip',
-      limit: PAGE_SIZE,
-      offset: nextOffset,
-      sort_field: sortField.value,
-      sort_order: sortOrder.value,
-      generate_if_needed: searchMode.value === 'domain_endpoint' ? false : generateIfNeeded,
+      group_by: statisticsGroup.value,
     }, { signal: request.signal })
-    if (sequence !== searchSequence) return
-    if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
-    searchResult.value = response.data
-    offset.value = nextOffset
-    federation.value = response.data.federation || null
+    if (!Array.isArray(response.data?.data?.buckets)) throw new Error('Invalid search statistics response')
+    if (sequence === searchSequence) statisticsResult.value = response.data
   } catch (error) {
     if (sequence !== searchSequence) return
-    searchResult.value = null
-    errorMessage.value = error.response?.data?.message
-      || (isStatistics ? '搜索统计暂不可用，请稍后重试。' : '搜索失败，请稍后重试。')
+    errorMessage.value = error.response?.data?.message || '搜索统计暂不可用，请稍后重试。'
     errorSpan.value = error.response?.data?.span || null
     if (errorSpan.value) {
       await nextTick()
@@ -348,23 +365,79 @@ async function runSearch(nextOffset = 0, generateIfNeeded = false) {
     }
   } finally {
     if (sequence === searchSequence) {
-      loading.value = false
-      searchRequest = null
+      statisticsLoading.value = false
+      statisticsRequest = null
     }
+  }
+}
+
+async function runView(view, nextOffset = 0, generateIfNeeded = false) {
+  if (!activeSearch.value) return
+  viewRequests[view]?.abort()
+  const request = new AbortController()
+  viewRequests[view] = request
+  const sequence = searchSequence
+  const viewSequence = ++viewSequences[view]
+  const isCurrent = () => sequence === searchSequence && viewSequence === viewSequences[view]
+  const state = viewState[view]
+  state.loading = true
+  state.error = null
+  try {
+    const response = await http.post('/api/search/v2', {
+      query: activeSearch.value.query,
+      asset_type: view,
+      limit: PAGE_SIZE,
+      offset: nextOffset,
+      sort_field: sortField.value,
+      sort_order: sortOrder.value,
+      generate_if_needed: view === 'ip' && generateIfNeeded,
+    }, { signal: request.signal })
+    if (!isCurrent()) return
+    state.result = response.data
+    state.offset = nextOffset
+    if (view === 'ip') {
+      if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
+      federation.value = response.data.federation || null
+    }
+  } catch (error) {
+    if (!isCurrent()) return
+    state.result = null
+    state.error = { message: error.response?.data?.message || '搜索失败，请稍后重试。', span: error.response?.data?.span || null }
+  } finally {
+    if (isCurrent()) {
+      state.loading = false
+      viewRequests[view] = null
+    }
+  }
+}
+
+function runSearch(nextOffset = 0) {
+  return searchMode.value === 'statistics' ? runStatistics() : runView(resultView.value, nextOffset)
+}
+
+function rerunAllViews() {
+  for (const view of RESULT_VIEWS) runView(view, 0)
+}
+
+function clearViews() {
+  for (const view of RESULT_VIEWS) {
+    viewRequests[view]?.abort()
+    viewRequests[view] = null
+    Object.assign(viewState[view], emptyViewState())
   }
 }
 
 function resetSearch() {
   ++searchSequence
-  searchRequest?.abort()
-  searchRequest = null
-  loading.value = false
+  statisticsRequest?.abort()
+  statisticsRequest = null
+  clearViews()
+  statisticsLoading.value = false
   showSearchCard.value = false
   activeSearch.value = null
   autoGeneration.value = null
   federation.value = null
   exportNotice.value = null
-  searchResult.value = null
   statisticsResult.value = null
   errorMessage.value = ''
   errorSpan.value = null
@@ -388,7 +461,33 @@ function doSearch({ generateIfNeeded = true } = {}) {
     domainRun.value++
     return
   }
-  runSearch(0, generateIfNeeded && searchMode.value === 'mapping')
+  if (searchMode.value === 'statistics') {
+    runStatistics()
+    return
+  }
+  ++searchSequence
+  clearViews()
+  errorMessage.value = ''
+  errorSpan.value = null
+  viewTouched = false
+  const sequence = searchSequence
+  Promise.all(RESULT_VIEWS.map((view) => runView(view, 0, view === 'ip' && generateIfNeeded))).then(async () => {
+    if (sequence !== searchSequence) return
+    const current = viewState[resultView.value]
+    const alternative = viewState[otherResultView(resultView.value)]
+    if (current.error && alternative.error) {
+      errorMessage.value = current.error.message
+      errorSpan.value = current.error.span
+      if (errorSpan.value) {
+        await nextTick()
+        if (sequence !== searchSequence) return
+        searchInputRef.value?.focus()
+        searchInputRef.value?.setSelectionRange(errorSpan.value.start, errorSpan.value.end)
+      }
+      return
+    }
+    resultView.value = preferredResultView(resultView.value, viewState, viewTouched)
+  })
 }
 
 function changeStatisticsGroup(group) {
@@ -448,7 +547,7 @@ function nextPage() {
 
 function changeSortField() {
   sortOrder.value = ['last_seen', 'first_seen'].includes(sortField.value) ? 'desc' : 'asc'
-  runSearch(0)
+  rerunAllViews()
 }
 
 function formatTime(timestamp) {
@@ -560,10 +659,6 @@ onBeforeUnmount(() => {
               {{ tr('测绘') }}
             </label>
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
-              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="domain_endpoint" />
-              {{ tr('域名端点') }}
-            </label>
-            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
               {{ tr('统计') }}
             </label>
@@ -626,7 +721,7 @@ onBeforeUnmount(() => {
 
       <div v-if="federationText" role="status" class="alert alert-info alert-soft mx-auto mt-3 max-w-2xl text-sm">
         <span>{{ federationText }}</span>
-        <button v-if="['completed', 'partial'].includes(federation.status)" type="button" class="btn btn-outline btn-xs" @click="runSearch(offset)">{{ tr("刷新结果") }}</button>
+        <button v-if="['completed', 'partial'].includes(federation.status)" type="button" class="btn btn-outline btn-xs" @click="runView('ip', viewState.ip.offset)">{{ tr("刷新结果") }}</button>
         <a v-if="federation.run_id" href="/data/federation" class="link whitespace-nowrap">{{ tr("联测记录") }}</a>
       </div>
 
@@ -650,96 +745,111 @@ onBeforeUnmount(() => {
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
-      <section v-if="loading && !searchResult && ['mapping', 'domain_endpoint'].includes(searchMode)" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <div class="skeleton h-6 w-36"></div>
-          <div class="flex items-center gap-2">
-            <div class="skeleton h-8 w-44"></div>
-            <div class="skeleton h-8 w-20"></div>
-          </div>
+      <section v-if="showResultSection" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+        <div role="tablist" class="tabs tabs-border mb-4" :aria-label="tr('结果视图')">
+          <button
+            v-for="view in RESULT_VIEWS"
+            :key="view"
+            type="button"
+            role="tab"
+            class="tab gap-1.5 whitespace-nowrap"
+            :class="{ 'tab-active': resultView === view }"
+            :aria-selected="resultView === view"
+            @click="selectResultView(view)"
+          >
+            {{ view === 'ip' ? tr('IP 端点') : tr('域名端点') }}
+            <span v-if="viewState[view].loading" class="loading loading-spinner loading-xs opacity-60"></span>
+            <span v-else-if="viewState[view].error" class="badge badge-ghost badge-xs">—</span>
+            <span v-else-if="viewState[view].result" class="badge badge-ghost badge-xs">{{ formatCount(viewState[view].result.total) }}</span>
+          </button>
         </div>
-        <div class="space-y-2.5">
+
+        <div v-if="viewError" role="alert" class="alert alert-warning alert-soft text-sm">
+          <span>{{ uiText(viewError.message) }}</span>
+        </div>
+
+        <div v-else-if="!searchResult" class="space-y-2.5" aria-busy="true">
           <div v-for="idx in 6" :key="idx" class="skeleton h-10 w-full rounded-lg"></div>
         </div>
-      </section>
 
-      <section v-if="searchResult" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
-            <span v-if="loading" class="loading loading-spinner loading-xs opacity-60" :aria-label="tr('搜索中')"></span>
-          </div>
-          <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-            <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
-            <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
-              <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
-              <select v-model="sortField" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序字段')" :disabled="loading" @change="changeSortField">
-                <option value="last_seen">{{ tr("扫描时间") }}</option>
-                <option value="first_seen">{{ tr("首次发现") }}</option>
-                <option value="ip">IP</option>
-                <option value="port">{{ tr("端口") }}</option>
-              </select>
-              <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="runSearch(0)">
-                <option value="desc">{{ tr("降序") }}</option>
-                <option value="asc">{{ tr("升序") }}</option>
-              </select>
+        <template v-else>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg font-semibold">{{ tr("组合搜索结果") }}</h2>
+              <span v-if="loading" class="loading loading-spinner loading-xs opacity-60" :aria-label="tr('搜索中')"></span>
             </div>
-            <button
-              v-if="searchMode !== 'domain_endpoint' && searchResult.items.length > 0"
-              type="button"
-              class="btn btn-outline btn-sm gap-1"
-              :disabled="loading"
-              :title="tr('管理显示列')"
-              @click="resultsTableRef?.openSettings()"
-            >
-              <Bolt class="size-3.5" aria-hidden="true" />
-              <span>{{ tr("显示列") }}</span>
-            </button>
-            <button v-if="searchMode !== 'domain_endpoint'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
-              {{ tr("导出") }}
-            </button>
-          </div>
-        </div>
-        <div v-if="searchResult.items.length === 0" class="py-12 text-center">
-          <p class="opacity-60">{{ tr("没有匹配的资产。") }}</p>
-          <div v-if="searchResult.dns_clue" role="status" class="alert alert-info alert-soft mx-auto mt-4 max-w-2xl text-left text-xs">
-            <div class="space-y-1">
-              <div class="font-medium">{{ tr('该域名已有 DNS 解析记录，但尚未执行域名直连探测（SNI + Host）：') }}</div>
-              <div v-if="searchResult.dns_clue.resolved_ips?.length" class="font-mono">
-                IP: {{ searchResult.dns_clue.resolved_ips.join(', ') }}
+            <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+              <SearchResultSummary :query="searchResult.query" :total="searchResult.total" :result="searchResult" />
+              <div role="group" :aria-label="tr('排序')" class="flex max-w-full items-center gap-1 text-sm">
+                <span class="shrink-0 whitespace-nowrap">{{ tr('排序') }}</span>
+                <select v-model="sortField" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序字段')" :disabled="loading" @change="changeSortField">
+                  <option value="last_seen">{{ tr("扫描时间") }}</option>
+                  <option value="first_seen">{{ tr("首次发现") }}</option>
+                  <option value="ip">IP</option>
+                  <option value="port">{{ tr("端口") }}</option>
+                </select>
+                <select v-model="sortOrder" class="select select-bordered select-sm w-auto min-w-0" :aria-label="tr('排序方向')" :disabled="loading" @change="rerunAllViews()">
+                  <option value="desc">{{ tr("降序") }}</option>
+                  <option value="asc">{{ tr("升序") }}</option>
+                </select>
               </div>
-              <div v-if="searchResult.dns_clue.known_open_ports?.length">
-                {{ tr('关联 IP 已知开放端口') }}:
-                <span class="font-mono">{{ searchResult.dns_clue.known_open_ports.map(p => `${p.ip}:${p.port}`).join(', ') }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
-          <SearchDomainEndpointsTable v-if="searchMode === 'domain_endpoint'" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
-          <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
-        </div>
-        <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
-            <span>{{ tr('第 {0} / {1} 页 · 第 {2}–{3} 条', [currentPage, totalPages, pageStart, pageEnd]) }}</span>
-          </div>
-          <div class="join">
-            <button type="button" class="btn btn-sm join-item" :disabled="loading || currentPage === 1" @click="goToPage(1)">{{ tr("首页") }}</button>
-            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset === 0" @click="previousPage">{{ tr("上一页") }}</button>
-            <template v-for="(page, index) in visiblePageNumbers" :key="page">
-              <span v-if="index > 0 && page - visiblePageNumbers[index - 1] > 1" class="btn btn-sm btn-disabled join-item px-2">…</span>
               <button
+                v-if="resultView === 'ip' && searchResult.items.length > 0"
                 type="button"
-                class="btn btn-sm join-item"
-                :class="page === currentPage ? 'btn-neutral' : ''"
+                class="btn btn-outline btn-sm gap-1"
                 :disabled="loading"
-                :aria-current="page === currentPage ? 'page' : undefined"
-                @click="goToPage(page)"
-              >{{ page }}</button>
-            </template>
-            <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= totalResults" @click="nextPage">{{ tr("下一页") }}</button>
+                :title="tr('管理显示列')"
+                @click="resultsTableRef?.openSettings()"
+              >
+                <Bolt class="size-3.5" aria-hidden="true" />
+                <span>{{ tr("显示列") }}</span>
+              </button>
+              <button v-if="resultView === 'ip'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
+                {{ tr("导出") }}
+              </button>
+            </div>
           </div>
-        </div>
+          <div v-if="searchResult.items.length === 0" class="py-12 text-center">
+            <p class="opacity-60">{{ tr("没有匹配的资产。") }}</p>
+            <div v-if="searchResult.dns_clue" role="status" class="alert alert-info alert-soft mx-auto mt-4 max-w-2xl text-left text-xs">
+              <div class="space-y-1">
+                <div class="font-medium">{{ tr('该域名已有 DNS 解析记录，但尚未执行域名直连探测（SNI + Host）：') }}</div>
+                <div v-if="searchResult.dns_clue.resolved_ips?.length" class="font-mono">
+                  IP: {{ searchResult.dns_clue.resolved_ips.join(', ') }}
+                </div>
+                <div v-if="searchResult.dns_clue.known_open_ports?.length">
+                  {{ tr('关联 IP 已知开放端口') }}:
+                  <span class="font-mono">{{ searchResult.dns_clue.known_open_ports.map(p => `${p.ip}:${p.port}`).join(', ') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
+            <SearchDomainEndpointsTable v-if="resultView === 'domain_endpoint'" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
+            <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
+          </div>
+          <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
+              <span>{{ tr('第 {0} / {1} 页 · 第 {2}–{3} 条', [currentPage, totalPages, pageStart, pageEnd]) }}</span>
+            </div>
+            <div class="join">
+              <button type="button" class="btn btn-sm join-item" :disabled="loading || currentPage === 1" @click="goToPage(1)">{{ tr("首页") }}</button>
+              <button type="button" class="btn btn-sm join-item" :disabled="loading || offset === 0" @click="previousPage">{{ tr("上一页") }}</button>
+              <template v-for="(page, index) in visiblePageNumbers" :key="page">
+                <span v-if="index > 0 && page - visiblePageNumbers[index - 1] > 1" class="btn btn-sm btn-disabled join-item px-2">…</span>
+                <button
+                  type="button"
+                  class="btn btn-sm join-item"
+                  :class="page === currentPage ? 'btn-neutral' : ''"
+                  :disabled="loading"
+                  :aria-current="page === currentPage ? 'page' : undefined"
+                  @click="goToPage(page)"
+                >{{ page }}</button>
+              </template>
+              <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= totalResults" @click="nextPage">{{ tr("下一页") }}</button>
+            </div>
+          </div>
+        </template>
       </section>
     </div>
   </main>
