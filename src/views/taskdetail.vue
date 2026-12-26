@@ -752,7 +752,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <WebTechnologyTrademarkNotice v-if="!isDnsTask" :endpoints="resultByIp.flatMap(row => row.ports ?? [])" />
+    <WebTechnologyTrademarkNotice v-if="!isDnsTask && canReadWeb" :endpoints="resultByIp.flatMap(row => row.ports ?? [])" />
     </template>
   </div>
 </template>

@@ -9,6 +9,73 @@ test('formatShortDuration formats milliseconds, seconds, minutes, and hours clea
   assert.equal(formatShortDuration(1000, 3500), '2.5 秒')
   assert.equal(formatShortDuration(0, 75000), '1 分 15 秒')
   assert.equal(formatShortDuration(0, 3660000), '1 小时 1 分')
+  // Rounding boundaries and non-finite guards
+  assert.equal(formatShortDuration(0, 59500), '1 分')
+  assert.equal(formatShortDuration(0, 119600), '2 分')
+  assert.equal(formatShortDuration(0, 3599500), '1 小时')
+  assert.equal(formatShortDuration(NaN, 1000), '')
+  assert.equal(formatShortDuration(0, Infinity), '')
+  assert.equal(formatShortDuration(Number.NaN, Number.NaN), '')
+})
+
+test('buildTaskTimeline handles domain_probe stage labels, follow-up metadata, and pre-start failure', () => {
+  i18n.global.locale.value = 'zh-CN'
+  // 1. domain_probe stage label
+  const probeTask = {
+    task_kind: 'domain_probe',
+    scan_profile: 'domain_probe',
+    task_create_time: 1000,
+    task_start_time: 2000,
+    task_end_time: 5000,
+    task_status: 'succeeded',
+    scan_plan: {
+      stages: [{ type: 'domain_probe', required: true }]
+    }
+  }
+  const probeSteps = buildTaskTimeline(probeTask, {
+    status: 'succeeded',
+    task_start_time: 2000,
+    task_end_time: 5000
+  }, { formatTime: v => `T+${v}` })
+  const startedStep = probeSteps.find(s => s.key === 'started')
+  assert.ok(startedStep.detail.includes('域名直连探测'))
+
+  // 2. DNS task with domain_probe follow-up metadata
+  const dnsWithProbe = buildTaskTimeline({
+    task_kind: 'dns',
+    scan_profile: 'domain_probe',
+    task_create_time: 1000,
+    task_start_time: 2000,
+    task_end_time: 6000,
+    task_status: 'succeeded',
+    generation_metadata: {
+      domain_probe: { enabled: true, web_content_enabled: true }
+    }
+  }, {
+    status: 'succeeded',
+    task_start_time: 2000,
+    task_end_time: 6000
+  }, { formatTime: v => `T+${v}` })
+  const probeFollowStep = dnsWithProbe.find(s => s.key === 'domain_probe_follow_up')
+  assert.ok(probeFollowStep)
+  assert.equal(probeFollowStep.state, 'done')
+  assert.equal(probeFollowStep.badge, '域名直连探测')
+
+  // 3. Failed task without task_start_time does not show as queued
+  const failedBeforeStart = buildTaskTimeline({
+    task_kind: 'ip',
+    task_create_time: 1000,
+    task_end_time: 3000,
+    task_status: 'failed',
+    failure_reason: 'dispatch_rejected'
+  }, {
+    status: 'failed',
+    task_end_time: 3000,
+    failure_reason: 'dispatch_rejected'
+  }, { formatTime: v => `T+${v}` })
+  assert.deepEqual(failedBeforeStart.map(s => s.key), ['created', 'failed_before_start'])
+  assert.equal(failedBeforeStart[1].state, 'error')
+  assert.equal(failedBeforeStart[1].detail, 'dispatch_rejected')
 })
 
 test('buildTaskTimeline emits detailed execution, upload, projection, and derivation milestones', () => {

@@ -338,6 +338,135 @@ test('changing web enrichment marks the form dirty and submission restores its d
   assert.equal(p.hasUnsavedChanges.value, false)
 })
 
+test('domain_probe submits web_content_enabled and resets profile when switching back to IP', async () => {
+  const p = page(null, { defaultScanProfile: 'service_inventory', defaultScanPorts: '80,443' })
+  await p.loadScanSettings()
+  p.targetInput.value = 'example.org'
+  await nextTick()
+  p.scanProfile.value = 'domain_probe'
+  await nextTick()
+
+  assert.ok(p.pipelineSummary.value.scanner.some(step => step.includes('网页抓取')))
+  p.webContentEnabled.value = false
+  await nextTick()
+  assert.equal(p.pipelineSummary.value.scanner.some(step => step.includes('网页抓取')), false)
+
+  assert.equal(await p.submitTask(), true)
+  assert.equal(p.requests[0].url, '/api/task/create-dns')
+  assert.equal(p.requests[0].payload.scan_profile, 'domain_probe')
+  assert.equal(p.requests[0].payload.port, null)
+  assert.equal(p.requests[0].payload.web_content_enabled, false)
+
+  // Switching target from domain back to IP resets domain_probe to default profile
+  p.targetInput.value = 'example.org'
+  await nextTick()
+  p.scanProfile.value = 'domain_probe'
+  await nextTick()
+  p.targetInput.value = '192.0.2.1'
+  await nextTick()
+  assert.equal(p.scanProfile.value, 'service_inventory')
+})
+
+test('scannerSupportsTarget defensively allows scanners when plan_versions is absent', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  p.udpEnabled.value = true
+  await nextTick()
+  const olderBackend = {
+    supports_ipv4: true, ipv4_ready: true,
+    scan_capabilities: {
+      profiles: ['service_inventory'],
+      service_protocols: services.defaultUdpServiceValues,
+      max_service_probes: 41
+    }
+  }
+  const missingV4 = {
+    supports_ipv4: true, ipv4_ready: true,
+    scan_capabilities: {
+      profiles: ['service_inventory'],
+      plan_versions: [1, 3],
+      service_protocols: services.defaultUdpServiceValues,
+      max_service_probes: 41
+    }
+  }
+  assert.equal(p.scannerSupportsTarget(olderBackend), true)
+  assert.equal(p.scannerSupportsTarget(missingV4), false)
+
+  // Also test TCP-limited inventory (plan_version 3) when plan_versions is absent vs missing 3
+  p.udpEnabled.value = false
+  p.selectedTcpServices.value = ['http']
+  await nextTick()
+  const missingV3 = {
+    supports_ipv4: true, ipv4_ready: true,
+    scan_capabilities: { profiles: ['service_inventory'], plan_versions: [1, 2] }
+  }
+  assert.equal(p.scannerSupportsTarget(olderBackend), true)
+  assert.equal(p.scannerSupportsTarget(missingV3), false)
+})
+
+test('switching from a custom profile to a built-in profile or another custom profile resets leaked state', async () => {
+  const customWithPorts = {
+    id: 'custom-a',
+    name: 'Custom A',
+    baseProfile: 'service_inventory',
+    protocolType: 'both',
+    tcpServices: ['http'],
+    udpServices: ['dns_udp'],
+    ports: '8080',
+    udpPorts: '5353',
+    skipOpenTcp: false,
+    webContentEnabled: false
+  }
+  const customNoPorts = {
+    id: 'custom-b',
+    name: 'Custom B',
+    baseProfile: 'service_inventory',
+    protocolType: 'tcp',
+    tcpServices: [],
+    udpServices: [],
+    ports: '',
+    udpPorts: '',
+    skipOpenTcp: true,
+    webContentEnabled: true
+  }
+  const p = page(null, {
+    defaultScanProfile: 'port_only',
+    defaultScanPorts: '80,443',
+    customProfiles: [customWithPorts, customNoPorts]
+  })
+  await p.loadScanSettings()
+  p.scanProfile.value = 'custom:custom-a'
+  await nextTick()
+  assert.equal(p.port.value, '8080')
+  assert.equal(p.udpPort.value, '5353')
+  assert.equal(p.udpEnabled.value, true)
+  assert.equal(p.skipOpenTcp.value, false)
+  assert.equal(p.webContentEnabled.value, false)
+  assert.equal(p.independentUdpPorts.value, true)
+
+  // Switching to custom profile with empty ports clears previous ports
+  p.scanProfile.value = 'custom:custom-b'
+  await nextTick()
+  assert.equal(p.port.value, '')
+  assert.equal(p.udpPort.value, '')
+  assert.equal(p.udpEnabled.value, false)
+
+  // Switching back to custom-a then to built-in resets all custom state
+  p.scanProfile.value = 'custom:custom-a'
+  await nextTick()
+  p.scanProfile.value = 'service_inventory'
+  await nextTick()
+  assert.equal(p.port.value, '')
+  assert.equal(p.udpPort.value, '')
+  assert.equal(p.tcpEnabled.value, true)
+  assert.equal(p.udpEnabled.value, false)
+  assert.equal(p.skipOpenTcp.value, true)
+  assert.equal(p.webContentEnabled.value, true)
+  assert.equal(p.independentUdpPorts.value, false)
+  assert.equal(p.selectedTcpServices.value.length, services.tcpServiceChoices.length)
+  assert.equal(p.selectedUdpServices.value.length, services.defaultUdpServiceValues.length)
+})
+
 // Existing business fixtures select Chinese explicitly; locale behavior has its own tests.
 function localizedVm(code, context, options) {
   i18n.global.locale.value = 'zh-CN'

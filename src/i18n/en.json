@@ -7427,5 +7427,12 @@
   "网页抓取（落地页 / Favicon / JS）": "Web content fetch (landing page / favicon / JS)",
   "服务端派生：domain_endpoint 资产 / Web 技术栈 / 联合 CDN 识别": "Server derivation: domain_endpoint assets / Web tech / combined CDN detection",
   "当前模式不可用": "Current mode unavailable",
-  "该模式只能用于域名目标。": "This mode can only be used with domain targets."
+  "该模式只能用于域名目标。": "This mode can only be used with domain targets.",
+  "直连探测端口（可选）": "Direct probe ports (optional)",
+  "留空将按默认分层策略探测常见 Web 端口与解析 IP 已知开放端口。": "Leave blank to probe common web ports and known open ports on resolved IPs using the default tiered policy.",
+  "排队期间失败": "Failed while queued",
+  "任务在扫描器领取前失败": "Task failed before a scanner claimed it",
+  "域名直连探测联动": "Domain direct probe follow-up",
+  "已按解析结果调度域名直连探测子任务（SNI + Host）": "Scheduled domain direct probe subtasks (SNI + Host) from DNS results",
+  "解析完成后将自动生成域名直连探测子任务（SNI + Host）": "Will automatically generate domain direct probe subtasks (SNI + Host) after DNS completes"
 }

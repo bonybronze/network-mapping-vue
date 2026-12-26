@@ -220,10 +220,11 @@ function applyCustomProfileConfig(item) {
   skipOpenTcp.value = item.skipOpenTcp !== false
   webContentEnabled.value = item.webContentEnabled !== false
   if (item.protocolType === 'udp') {
+    port.value = ''
     udpPort.value = item.ports || ''
     independentUdpPorts.value = false
   } else {
-    if (item.ports) port.value = item.ports
+    port.value = item.ports || ''
     if (item.protocolType === 'both' && item.udpPorts) {
       independentUdpPorts.value = true
       udpPort.value = item.udpPorts
@@ -244,10 +245,21 @@ watch(availableProfiles, profiles => {
   }
 })
 
-watch(scanProfile, (value) => {
+watch(scanProfile, (value, prev) => {
   if (isCustomProfileValue(value)) {
     applyCustomProfileConfig(customProfiles.value.find(item => item.id === customProfileId(value)))
     return
+  }
+  if (isCustomProfileValue(prev)) {
+    tcpEnabled.value = true
+    udpEnabled.value = false
+    selectedTcpServices.value = [...defaultTcpServices]
+    selectedUdpServices.value = [...defaultUdpServices]
+    skipOpenTcp.value = true
+    webContentEnabled.value = true
+    independentUdpPorts.value = false
+    port.value = ''
+    udpPort.value = ''
   }
   if (value === 'full_scan' && !tcpEnabled.value) {
     tcpEnabled.value = true
@@ -274,7 +286,8 @@ const selectedScanProfileDescription = computed(() => (
 
 const scanRequiresPort = computed(() => resolvedBaseProfile.value !== 'dns_records')
 const webContentOverride = computed(() => (
-  hasTcp.value && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile.value)
+  resolvedBaseProfile.value === 'domain_probe'
+    || (hasTcp.value && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile.value))
     ? webContentEnabled.value
     : undefined
 ))
@@ -320,10 +333,13 @@ const targetAddressFamily = computed(() => {
 function scannerSupportsProfile(scanner) {
   const requiredProfile = isDnsTask.value ? 'dns_records' : effectiveScanProfile.value
   const profiles = scanner.scan_capabilities?.profiles
-  return Array.isArray(profiles) && profiles.includes(requiredProfile)
-    && (hasUdp.value
-      ? scanner.scan_capabilities?.plan_versions?.includes(4)
-      : (!inventory.value || scanner.scan_capabilities?.plan_versions?.includes(3)))
+  if (!Array.isArray(profiles) || !profiles.includes(requiredProfile)) return false
+  const planVersions = scanner.scan_capabilities?.plan_versions
+  if (Array.isArray(planVersions)) {
+    if (hasUdp.value) return planVersions.includes(4)
+    if (inventory.value) return planVersions.includes(3)
+  }
+  return true
 }
 
 function scannerSupportsTarget(scanner) {
@@ -356,7 +372,7 @@ watch(targetType, (value) => {
       scanProfile.value = isCustomProfileValue(defaultScanProfile.value) ? 'port_only' : defaultScanProfile.value
     }
   }
-  if (value !== 'domain' && scanProfile.value === 'dns_records') {
+  if (value !== 'domain' && ['dns_records', 'domain_probe'].includes(scanProfile.value)) {
     scanProfile.value = defaultScanProfile.value
   }
 })
@@ -794,17 +810,18 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
         </fieldset>
 
         <fieldset v-if="scanRequiresPort && !udpOnly" class="fieldset min-w-0 w-full">
-          <legend class="fieldset-legend"><label for="create_task_port">{{ isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口") }}</label></legend>
+          <legend class="fieldset-legend"><label for="create_task_port">{{ resolvedBaseProfile === 'domain_probe' ? tr("直连探测端口（可选）") : (isDnsTask ? tr("解析 IP 的目标端口") : tr("目标端口")) }}</label></legend>
           <input
             id="create_task_port"
             ref="portInputRef"
             v-model="port"
             class="task_input_items peer w-full"
             type="text"
-            :placeholder="defaultScanPorts || DEFAULT_SCAN_PORTS"
+            :placeholder="resolvedBaseProfile === 'domain_probe' ? '80,443,8080,8443' : (defaultScanPorts || DEFAULT_SCAN_PORTS)"
             :pattern="portPattern"
           />
-          <p v-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
+          <p v-if="resolvedBaseProfile === 'domain_probe'" class="text-xs text-base-content/60">{{ tr("留空将按默认分层策略探测常见 Web 端口与解析 IP 已知开放端口。") }}</p>
+          <p v-else-if="defaultScanPorts" class="text-xs text-base-content/60">{{ tr("留空使用系统自动任务的默认端口。") }}</p>
           <div class="max-h-0 overflow-hidden opacity-0 transition-all duration-200 ease-in-out peer-[&:not(:placeholder-shown):invalid]:mt-1 peer-[&:not(:placeholder-shown):invalid]:max-h-10 peer-[&:not(:placeholder-shown):invalid]:opacity-100 text-error text-xs"> {{ tr("请输入正确的端口") }} </div>
         </fieldset>
 
@@ -842,7 +859,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
             <span class="mt-0.5 block text-xs text-base-content/60">{{ tr("执行扫描器") }} · {{ dispatchModeSummary }}</span>
           </summary>
           <div class="collapse-content space-y-4">
-            <fieldset v-if="hasUdp || (hasTcp && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile))" class="fieldset rounded-lg bg-base-200/50 p-3 space-y-2">
+            <fieldset v-if="hasUdp || resolvedBaseProfile === 'domain_probe' || (hasTcp && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(resolvedBaseProfile))" class="fieldset rounded-lg bg-base-200/50 p-3 space-y-2">
               <legend class="fieldset-legend"><HelpTooltip :content="tr('控制服务探测使用的协议及参数；仅对支持的扫描模式生效。')">{{ tr("服务识别参数") }}</HelpTooltip></legend>
               <details v-if="hasTcp && supportsTransportChoice" ref="tcpServiceOptions" class="collapse collapse-arrow rounded-lg bg-base-100">
                 <summary class="collapse-title min-h-0 py-3 text-sm font-medium">
@@ -880,14 +897,14 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                 </label>
                 <p class="text-xs text-base-content/60">{{ tr("同一地址的 TCP 和 UDP 可以同时开放。关闭此选项可分别识别两者。") }}</p>
               </template>
-              <template v-if="hasTcp">
+              <template v-if="webContentOverride !== undefined">
                 <label class="label mt-2 cursor-pointer justify-start gap-2">
                   <input v-model="webContentEnabled" type="checkbox" class="checkbox checkbox-sm" />
                   <span class="text-sm">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
                 </label>
                 <p class="text-xs opacity-60">{{ tr("默认开启，并发异步抓取；支持 icon_md5、js_name、js_md5 搜索与图标展示。关闭后本任务不产生网页资产数据。") }}</p>
               </template>
-              <details v-if="udpTls || hasTcp" class="collapse collapse-arrow rounded-lg bg-base-100">
+              <details v-if="!isDnsTask && resolvedBaseProfile !== 'domain_probe' && (udpTls || hasTcp)" class="collapse collapse-arrow rounded-lg bg-base-100">
                 <summary class="collapse-title min-h-0 py-3 text-sm font-medium">{{ tr("高级识别参数（可选）") }}</summary>
                 <div class="collapse-content">
                   <div class="grid gap-3 sm:grid-cols-2">

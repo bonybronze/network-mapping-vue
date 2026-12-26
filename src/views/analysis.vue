@@ -33,15 +33,21 @@ const filters = ref({
   dimension: access?.value?.read_service_identification === false ? 'port' : 'service',
   topN: 5
 })
+const activeFilters = ref({ ...filters.value })
+let isMounted = false
 watch(canReadService, (allowed) => {
-  if (!allowed && filters.value.dimension === 'service') {
-    filters.value.dimension = 'port'
+  if (!allowed) {
+    if (filters.value.dimension === 'service') {
+      filters.value.dimension = 'port'
+    }
     if (activeFilters.value.dimension === 'service') {
       activeFilters.value.dimension = 'port'
+      if (isMounted) {
+        loadDistribution(activeFilters.value, true)
+      }
     }
   }
 }, { immediate: true })
-const activeFilters = ref({ ...filters.value })
 const scannerList = ref([])
 const scannerLoading = ref(false)
 const alerts = ref([])
@@ -203,6 +209,14 @@ async function loadChart(state, fetchChart, parse, clear) {
   }
 }
 
+function loadDistribution(snapshot = activeFilters.value, clear = true) {
+  const pageParams = { ...buildCommonParams(snapshot), page_window: true }
+  loadChart(distribution, (signal) => http.get('/api/analysis/distribution', {
+    params: { ...pageParams, dimension: snapshot.dimension, limit: snapshot.topN },
+    signal,
+  }), parseDistribution, clear)
+}
+
 function loadAnalysis() {
   const snapshot = { ...filters.value }
   const commonParams = buildCommonParams(snapshot)
@@ -213,10 +227,7 @@ function loadAnalysis() {
   lastCommonKey = commonKey
 
   const pageParams = { ...commonParams, page_window: true }
-  loadChart(distribution, (signal) => http.get('/api/analysis/distribution', {
-    params: { ...pageParams, dimension: snapshot.dimension, limit: snapshot.topN },
-    signal,
-  }), parseDistribution, commonChanged || distributionChanged)
+  loadDistribution(snapshot, commonChanged || distributionChanged)
   if (commonChanged || !distributionChanged) {
     loadChart(heatmap, (signal) => http.get('/api/analysis/discovery-heatmap', {
       params: pageParams,
@@ -409,6 +420,7 @@ const lastUpdatedLabel = computed(() => {
 })
 
 onMounted(() => {
+  isMounted = true
   loadScanners()
   loadAnalysis()
   heatmapResizeObserver = new ResizeObserver(scheduleSquareHeatmapCells)
@@ -427,6 +439,7 @@ watch([heatmapSeries, heatmapChartHeight, hasLoadedHeatmap], async () => {
 }, { flush: 'post' })
 
 onBeforeUnmount(() => {
+  isMounted = false
   distribution.request?.abort()
   heatmap.request?.abort()
   tasks.request?.abort()

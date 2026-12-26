@@ -6,7 +6,8 @@ const STAGE_LABELS = {
   port_discovery: () => tr('端口发现'),
   service_detection: () => tr('服务识别'),
   vulnerability_detection: () => tr('漏洞检测'),
-  dns_lookup: () => tr('DNS 查询')
+  dns_lookup: () => tr('DNS 查询'),
+  domain_probe: () => tr('域名直连探测')
 }
 
 const DISPATCH_LABELS = {
@@ -16,13 +17,17 @@ const DISPATCH_LABELS = {
 }
 
 export function formatShortDuration(startMs, endMs) {
-  if (typeof startMs !== 'number' || typeof endMs !== 'number' || endMs < startMs) return ''
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return ''
   const diff = endMs - startMs
   if (diff < 1000) return `${diff} ms`
-  const totalSeconds = diff / 1000
-  if (totalSeconds < 60) return tr('{0} 秒', [totalSeconds < 10 ? totalSeconds.toFixed(1) : Math.round(totalSeconds)])
-  const mins = Math.floor(totalSeconds / 60)
-  const secs = Math.round(totalSeconds % 60)
+  if (diff < 10000) {
+    const tenths = Math.round(diff / 100) / 10
+    if (tenths < 10) return tr('{0} 秒', [tenths.toFixed(1)])
+  }
+  const roundedSecs = Math.round(diff / 1000)
+  if (roundedSecs < 60) return tr('{0} 秒', [roundedSecs])
+  const mins = Math.floor(roundedSecs / 60)
+  const secs = roundedSecs % 60
   if (mins < 60) return secs > 0 ? tr('{0} 分 {1} 秒', [mins, secs]) : tr('{0} 分', [mins])
   const hours = Math.floor(mins / 60)
   const remMins = mins % 60
@@ -116,6 +121,17 @@ export function buildTaskTimeline(task, currentExecution, options = {}) {
         detail: tr('任务在扫描器领取前被取消'),
         badge: tr('已取消'),
         state: 'warning'
+      })
+      return steps
+    }
+    if (status === 'failed') {
+      steps.push({
+        key: 'failed_before_start',
+        time: endTime ? formatTime(endTime) : '-',
+        label: tr('排队期间失败'),
+        detail: exec.failure_reason || task.failure_reason || tr('任务在扫描器领取前失败'),
+        badge: tr('失败'),
+        state: 'error'
       })
       return steps
     }
@@ -362,6 +378,21 @@ export function buildTaskTimeline(task, currentExecution, options = {}) {
         ? tr('已按授权网段筛选解析 IP 并调度后续任务（{0}）', [followLabel])
         : tr('解析完成后将按授权网段自动生成后续任务（{0}）', [followLabel]),
       badge: followLabel,
+      state: endTime && status === 'succeeded' ? 'done' : 'pending'
+    })
+  }
+
+  const domainProbe = task.generation_metadata?.domain_probe
+  if (isDnsTask && domainProbe?.enabled) {
+    const probeLabel = scanProfileLabel('domain_probe')
+    steps.push({
+      key: 'domain_probe_follow_up',
+      time: endTime ? formatTime(endTime) : tr('待触发'),
+      label: tr('域名直连探测联动'),
+      detail: endTime
+        ? tr('已按解析结果调度域名直连探测子任务（SNI + Host）')
+        : tr('解析完成后将自动生成域名直连探测子任务（SNI + Host）'),
+      badge: probeLabel,
       state: endTime && status === 'succeeded' ? 'done' : 'pending'
     })
   }

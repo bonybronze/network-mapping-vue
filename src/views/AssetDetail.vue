@@ -829,7 +829,7 @@ const columnHelp = {
       <div v-else-if="historyItems.length === 0 && !historyError" class="py-16 text-center opacity-60">{{ tr("暂无历史记录。") }}</div>
       <div v-else class="mt-5 overflow-x-auto">
         <table class="table table-sm table-zebra">
-          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("类型") }}</th><th>{{ tr("状态") }}</th><th>{{ tr("协议 / 服务") }}</th><th>{{ tr("来源") }}</th><th>{{ tr("扫描器") }}</th><th>{{ tr("任务") }}</th><th>{{ tr("数据") }}</th></tr></thead>
+          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("类型") }}</th><th>{{ tr("状态") }}</th><th>{{ canReadService ? tr("协议 / 服务") : tr("协议") }}</th><th>{{ tr("来源") }}</th><th>{{ tr("扫描器") }}</th><th>{{ tr("任务") }}</th><th>{{ tr("数据") }}</th></tr></thead>
           <tbody>
             <template v-for="item in historyItems" :key="item.id">
               <tr>

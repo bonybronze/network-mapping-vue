@@ -206,7 +206,7 @@ function loadSearchMode() {
   if (initialQuery) return 'mapping'
   try {
     const saved = localStorage.getItem(SEARCH_MODE_KEY)
-    if (saved === 'statistics' || saved === 'domains') return saved
+    if (saved === 'statistics' || saved === 'domains' || saved === 'domain_endpoint') return saved
   } catch { /* Use the default when storage is unavailable. */ }
   return 'mapping'
 }
@@ -716,7 +716,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
-          <SearchDomainEndpointsTable v-if="searchMode === 'domain_endpoint'" :items="searchResult.items" />
+          <SearchDomainEndpointsTable v-if="searchMode === 'domain_endpoint'" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
           <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
         </div>
         <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">

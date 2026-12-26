@@ -7,12 +7,20 @@ defineProps({
     type: Array,
     default: () => [],
   },
+  canReadWeb: {
+    type: Boolean,
+    default: true,
+  },
+  canReadService: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 function endpointUrl(item) {
   const scheme = item.scheme || 'https'
   const port = item.port
-  const isDefault = (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443)
+  const isDefault = port == null || (scheme === 'http' && port === 80) || (scheme === 'https' && port === 443)
   return isDefault ? `${scheme}://${item.domain}` : `${scheme}://${item.domain}:${port}`
 }
 
@@ -45,7 +53,7 @@ function techList(item) {
           <th>{{ tr('状态与标题') }}</th>
           <th>{{ tr('关联 IP / CDN') }}</th>
           <th>{{ tr('TLS 证书') }}</th>
-          <th>{{ tr('技术栈 / 指纹') }}</th>
+          <th v-if="canReadWeb">{{ tr('技术栈 / 指纹') }}</th>
           <th>{{ tr('发现时间') }}</th>
         </tr>
       </thead>
@@ -55,6 +63,7 @@ function techList(item) {
             <div class="flex items-start gap-2">
               <img
                 v-if="item.icon_md5"
+                :key="item.icon_md5"
                 :src="`/api/assets/domain-favicon?icon_md5=${encodeURIComponent(item.icon_md5)}`"
                 alt=""
                 class="mt-0.5 size-4 shrink-0 rounded-xs object-contain"
@@ -75,7 +84,7 @@ function techList(item) {
               <span v-if="item.http_status_code" class="badge badge-xs font-mono" :class="statusClass(item.http_status_code)">
                 {{ item.http_status_code }}
               </span>
-              <span class="text-sm font-medium break-words">{{ item.title || item.banner || '-' }}</span>
+              <span class="text-sm font-medium break-words">{{ item.title || (canReadService ? item.banner : '') || '-' }}</span>
             </div>
             <div v-if="item.final_url" class="mt-0.5 truncate font-mono text-xs opacity-60" :title="item.final_url">
               {{ item.final_url }}
@@ -107,7 +116,7 @@ function techList(item) {
             </template>
             <span v-else class="opacity-50">-</span>
           </td>
-          <td class="align-top text-xs">
+          <td v-if="canReadWeb" class="align-top text-xs">
             <div class="flex flex-wrap gap-1">
               <span v-for="tech in techList(item)" :key="tech.id" class="badge badge-primary badge-soft badge-xs">
                 {{ tech.name || tech.id }}<template v-if="tech.version"> {{ tech.version }}</template>

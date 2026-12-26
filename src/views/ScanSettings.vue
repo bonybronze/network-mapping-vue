@@ -75,7 +75,10 @@ const hasUnsavedChanges = computed(() => (
 const editorSupportsUdpOnly = computed(() => editor.value.baseProfile === 'service_inventory')
 const editorSupportsBoth = computed(() => ['service_inventory', 'full_scan'].includes(editor.value.baseProfile))
 const editorShowsTcpServices = computed(() => (
-  editor.value.protocolType !== 'udp' && editor.value.baseProfile !== 'port_only'
+  editor.value.protocolType !== 'udp' && ['service_inventory', 'full_scan'].includes(editor.value.baseProfile)
+))
+const editorShowsWebContent = computed(() => (
+  editor.value.protocolType !== 'udp' && ['service_inventory', 'vulnerability_scan', 'full_scan'].includes(editor.value.baseProfile)
 ))
 const editorShowsUdpServices = computed(() => editor.value.protocolType !== 'tcp')
 
@@ -248,7 +251,7 @@ function customProfileSummary(item) {
     scanProfileLabel(item.baseProfile),
     protocolTypeLabel(item.protocolType)
   ]
-  if (item.protocolType !== 'udp' && item.baseProfile !== 'port_only') {
+  if (item.protocolType !== 'udp' && ['service_inventory', 'full_scan'].includes(item.baseProfile)) {
     parts.push(item.tcpServices?.length
       ? tr('TCP {0} 项', [item.tcpServices.length])
       : tr('TCP 自动全量'))
@@ -530,15 +533,17 @@ onMounted(fetchSettings)
           </fieldset>
         </div>
 
-        <div v-if="editorShowsTcpServices" class="space-y-2 rounded-lg bg-base-100 p-3">
-          <div class="text-xs font-semibold">{{ tr("TCP 服务类型") }}</div>
-          <ServiceProtocolPicker
-            v-model="editor.tcpServices"
-            :items="tcpServiceChoices"
-            :default-values="allTcpValues"
-            :hint="tr('全选表示按节点策略自动识别全部 TCP 服务；部分勾选表示仅尝试所选服务。')"
-          />
-          <label class="label mt-1 cursor-pointer justify-start gap-2">
+        <div v-if="editorShowsTcpServices || editorShowsWebContent" class="space-y-2 rounded-lg bg-base-100 p-3">
+          <template v-if="editorShowsTcpServices">
+            <div class="text-xs font-semibold">{{ tr("TCP 服务类型") }}</div>
+            <ServiceProtocolPicker
+              v-model="editor.tcpServices"
+              :items="tcpServiceChoices"
+              :default-values="allTcpValues"
+              :hint="tr('全选表示按节点策略自动识别全部 TCP 服务；部分勾选表示仅尝试所选服务。')"
+            />
+          </template>
+          <label v-if="editorShowsWebContent" class="label cursor-pointer justify-start gap-2" :class="editorShowsTcpServices ? 'mt-1' : ''">
             <input v-model="editor.webContentEnabled" type="checkbox" class="checkbox checkbox-xs" />
             <span class="text-xs">{{ tr("抓取网页内容（favicon / JS / 正文）") }}</span>
           </label>
