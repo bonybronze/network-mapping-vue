@@ -1,15 +1,47 @@
 import { canonicalSearchField, commonHttpHeaderNames } from './searchFields.js'
 
 const observedFields = new Set([
-  'asn', 'country', 'protocol', 'service', 'source',
+  'asn', 'org', 'country', 'protocol', 'service', 'source',
   'tls.mode', 'tls.version', 'tls.cipher', 'tls.self_signed',
   'os.family', 'os.distribution', 'os.version', 'os.confidence', 'os.status', 'os.score',
   'web.status', 'tech', 'product',
   'cdn', 'cdn.provider', 'cdn.kind', 'cdn.status',
   'http.header_name',
 ])
+const commonAsns = [
+  ['4134', 'China Telecom'],
+  ['4837', 'China Unicom'],
+  ['9808', 'China Mobile'],
+  ['13335', 'Cloudflare, Inc.'],
+  ['15169', 'Google LLC'],
+  ['16509', 'Amazon.com, Inc.'],
+  ['8075', 'Microsoft Corporation'],
+  ['45102', 'Alibaba (US) Technology Co., Ltd.'],
+  ['37963', 'Hangzhou Alibaba Advertising Co., Ltd.'],
+  ['132203', 'Tencent Building, Kejizhongyi Avenue'],
+  ['45090', 'Shenzhen Tencent Computer Systems Company Limited'],
+  ['136907', 'Huawei Cloud Service'],
+  ['14061', 'DigitalOcean, LLC'],
+  ['24940', 'Hetzner Online GmbH'],
+  ['16276', 'OVH SAS'],
+  ['20473', 'The Constant Company, LLC'],
+  ['63949', 'Akamai Connected Cloud'],
+  ['20940', 'Akamai International B.V.'],
+  ['54113', 'Fastly, Inc.'],
+  ['32934', 'Meta Platforms, Inc.'],
+]
+const commonAsnOrgMap = new Map(commonAsns.map(([asn, org]) => [asn, org]))
+const commonOrgAsnMap = new Map(commonAsns.map(([asn, org]) => [org.toLowerCase(), `AS${asn}`]))
+const commonCountries = [
+  'CN', 'US', 'HK', 'TW', 'JP', 'KR', 'SG', 'DE', 'GB', 'FR',
+  'NL', 'RU', 'CA', 'AU', 'IN', 'BR', 'VN', 'TH', 'ID', 'MY',
+  'SE', 'CH', 'IT', 'ES',
+]
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
+  ['asn', commonAsns.map(([asn]) => asn)],
+  ['org', commonAsns.map(([, org]) => org)],
+  ['country', commonCountries],
   ['protocol', ['tcp', 'udp']],
   ['service', [
     'http', 'https', 'ssh', 'dns', 'smtp', 'rdp', 'ftp', 'telnet',
@@ -39,6 +71,35 @@ const commonValues = new Map([
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])
 const displayLimit = 24
+const regionDisplayNames = new Map()
+
+function normalizeAsnKey(value) {
+  return String(value ?? '').trim().replace(/^as/i, '')
+}
+
+export function countryDisplayName(code, locale = 'zh-CN') {
+  const normalized = String(code ?? '').trim().toUpperCase()
+  if (!/^[A-Z]{2}$/.test(normalized)) return ''
+  const lang = locale || 'zh-CN'
+  let formatter = regionDisplayNames.get(lang)
+  if (formatter === undefined) {
+    try {
+      formatter = typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
+        ? new Intl.DisplayNames([lang], { type: 'region' })
+        : null
+    } catch {
+      formatter = null
+    }
+    regionDisplayNames.set(lang, formatter)
+  }
+  if (!formatter) return ''
+  try {
+    const name = formatter.of(normalized)
+    return name && name !== normalized ? name : ''
+  } catch {
+    return ''
+  }
+}
 
 export function searchObservationField(field) {
   const canonical = canonicalSearchField(field)
@@ -46,14 +107,39 @@ export function searchObservationField(field) {
 }
 
 export function supportsSearchValues(field) {
-  return Boolean(searchObservationField(field) || commonValues.has(field) || tagProperties.has(field))
+  const canonical = canonicalSearchField(field)
+  return Boolean(searchObservationField(canonical) || commonValues.has(canonical) || tagProperties.has(canonical))
 }
 
 export function quoteSearchValue(value, quote = '"') {
   return quote + value.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`) + quote
 }
 
-export function buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch = false } = {}) {
+function resolveSuggestionMeta(field, text, observedLabels, locale) {
+  if (field === 'asn') {
+    const label = observedLabels?.[text] || commonAsnOrgMap.get(normalizeAsnKey(text)) || ''
+    return label ? { meta: label } : null
+  }
+  if (field === 'org') {
+    const label = observedLabels?.[text] || commonOrgAsnMap.get(text.toLowerCase()) || ''
+    return label ? { meta: label } : null
+  }
+  if (field === 'country') {
+    const countryCode = /^[A-Z]{2}$/i.test(text) ? text.toUpperCase() : ''
+    if (!countryCode) return null
+    const meta = countryDisplayName(countryCode, locale)
+    return meta ? { countryCode, meta } : { countryCode }
+  }
+  return null
+}
+
+export function buildSearchValueSuggestions(
+  query,
+  context,
+  observed,
+  tags,
+  { suppressOnExactMatch = false, observedLabels = null, locale = 'zh-CN' } = {},
+) {
   if (!context) return []
   const { start, end, operator, prefix, quote } = context
   const field = canonicalSearchField(context.field)
@@ -70,19 +156,32 @@ export function buildSearchValueSuggestions(query, context, observed, tags, { su
   const before = query.slice(0, start)
   const suffix = query.slice(end)
   const normalizedPrefix = prefix.toLowerCase()
-  if (suppressOnExactMatch && normalizedPrefix && candidates.some(({ value }) => String(value ?? '').toLowerCase() === normalizedPrefix)) return []
+  const asnPrefix = field === 'asn' ? normalizeAsnKey(normalizedPrefix) : ''
+  const matchesPrefix = (key) => {
+    if (key.startsWith(normalizedPrefix)) return true
+    return field === 'asn' && normalizedPrefix.startsWith('as') && normalizeAsnKey(key).startsWith(asnPrefix)
+  }
+  if (suppressOnExactMatch && normalizedPrefix && candidates.some(({ value }) => {
+    const lower = String(value ?? '').toLowerCase()
+    return lower === normalizedPrefix || (field === 'asn' && normalizeAsnKey(lower) === asnPrefix && asnPrefix !== '')
+  })) return []
   const separator = start === end && operator !== ':' && !/[\s(]$/.test(before) ? ' ' : ''
   for (const candidate of candidates) {
     if (candidate.value == null) continue
     const text = String(candidate.value)
     const key = text.toLowerCase()
-    if (!text || !key.startsWith(normalizedPrefix) || seen.has(key)) continue
-    seen.add(key)
+    const dedupeKey = field === 'asn' ? normalizeAsnKey(key) : key
+    if (!text || !matchesPrefix(key) || seen.has(dedupeKey)) continue
+    seen.add(dedupeKey)
     const needsQuote = quote || field === 'tag' || field === 'tag.category' || /[\s(),=!~<>"'\\]/.test(text)
     const literal = needsQuote ? quoteSearchValue(text, quote || '"') : text
     const value = before + separator + literal + suffix
     if (value === query) continue
-    suggestions.push({ text, matchLength: prefix.length, value, observed: candidate.observed === true })
+    const matchLength = key.startsWith(normalizedPrefix) ? prefix.length : asnPrefix.length
+    const item = { text, matchLength, value, observed: candidate.observed === true }
+    const extra = resolveSuggestionMeta(field, text, observedLabels, locale)
+    if (extra) Object.assign(item, extra)
+    suggestions.push(item)
     if (suggestions.length === displayLimit) break
   }
   return suggestions

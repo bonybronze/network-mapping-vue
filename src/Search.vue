@@ -8,6 +8,7 @@ import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
 import SearchDomainAssets from '@/components/SearchDomainAssets.vue'
+import CountryFlag from '@/components/CountryFlag.vue'
 import { formatDateTime as formatSystemDateTime } from './i18n/time.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -58,13 +59,20 @@ const observedValueField = computed(() => {
   if (!canReadService.value && (field === 'service' || field === 'product')) return null
   return field
 })
-const valueSuggestions = computed(() => buildSearchValueSuggestions(
-  searchInput.value,
-  valueHint.value?.valueContext,
-  observedValueCatalog.get(observedValueField.value)?.values ?? [],
-  tagCatalog.value,
-  { suppressOnExactMatch: !manualValueHint.value && !syntaxHint.value?.valueContext },
-))
+const valueSuggestions = computed(() => {
+  const entry = observedValueCatalog.get(observedValueField.value)
+  return buildSearchValueSuggestions(
+    searchInput.value,
+    valueHint.value?.valueContext,
+    entry?.values ?? [],
+    tagCatalog.value,
+    {
+      suppressOnExactMatch: !manualValueHint.value && !syntaxHint.value?.valueContext,
+      observedLabels: entry?.labels ?? null,
+      locale: locale.value,
+    },
+  )
+})
 const searchSyntaxHint = computed(() => manualValueHint.value ?? syntaxHint.value ?? (valueSuggestions.value.length ? valueHint.value : null))
 const syntaxSuggestions = computed(() => {
   const values = valueSuggestions.value
@@ -576,7 +584,7 @@ async function loadTags() {
 async function loadObservedValues(field) {
   const previous = observedValueCatalog.get(field)
   if (previous?.loading || previous?.nextRequestAt > Date.now()) return
-  observedValueCatalog.set(field, { values: previous?.values ?? [], loading: true })
+  observedValueCatalog.set(field, { values: previous?.values ?? [], labels: previous?.labels ?? {}, loading: true })
   try {
     const { data } = await http.get('/api/search/values', {
       params: { field },
@@ -585,10 +593,11 @@ async function loadObservedValues(field) {
     })
     if (!Array.isArray(data?.values) || !Number.isFinite(data.retry_after_ms)) throw new Error('Invalid search values response')
     const values = data.values.filter((value) => typeof value === 'string')
+    const labels = data.labels && typeof data.labels === 'object' ? data.labels : {}
     const retryAfter = Math.min(Math.max(data.retry_after_ms, 1000), 120_000)
-    observedValueCatalog.set(field, { values, nextRequestAt: Date.now() + retryAfter })
+    observedValueCatalog.set(field, { values, labels, nextRequestAt: Date.now() + retryAfter })
   } catch {
-    observedValueCatalog.set(field, { values: [], nextRequestAt: Date.now() + 60_000 })
+    observedValueCatalog.set(field, { values: [], labels: {}, nextRequestAt: Date.now() + 60_000 })
   }
 }
 
@@ -740,7 +749,16 @@ onBeforeUnmount(() => {
                   @mousedown.prevent
                   @click="fillSuggestion(suggestion)"
                 >
-                  <span class="min-w-0 whitespace-pre-wrap wrap-anywhere" :class="{ 'text-base-content/50': suggestion.unobserved }">{{ suggestion.text.slice(0, suggestion.matchStart || 0) }}<span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(suggestion.matchStart || 0, (suggestion.matchStart || 0) + suggestion.matchLength) }}</span>{{ suggestion.text.slice((suggestion.matchStart || 0) + suggestion.matchLength) }}</span>
+                  <span class="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                    <span class="min-w-0 whitespace-pre-wrap wrap-anywhere" :class="{ 'text-base-content/50': suggestion.unobserved }">{{ suggestion.text.slice(0, suggestion.matchStart || 0) }}<span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(suggestion.matchStart || 0, (suggestion.matchStart || 0) + suggestion.matchLength) }}</span>{{ suggestion.text.slice((suggestion.matchStart || 0) + suggestion.matchLength) }}</span>
+                    <template v-if="suggestion.countryCode || suggestion.meta">
+                      <span class="font-sans text-base-content/40" aria-hidden="true">·</span>
+                      <span class="inline-flex min-w-0 items-center gap-1 font-sans text-xs text-base-content/50">
+                        <CountryFlag v-if="suggestion.countryCode" :code="suggestion.countryCode" />
+                        <span v-if="suggestion.meta" class="truncate">{{ suggestion.meta }}</span>
+                      </span>
+                    </template>
+                  </span>
                   <span v-if="suggestion.observed || suggestion.description" class="flex max-w-1/2 shrink-0 flex-wrap justify-end gap-x-2 text-right font-sans text-xs text-base-content/60">
                     <span v-if="suggestion.observed">{{ tr('已观测') }}</span>
                     <span v-if="suggestion.description">{{ suggestion.description }}</span>

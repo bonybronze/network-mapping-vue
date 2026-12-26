@@ -3,9 +3,12 @@ import test from 'node:test'
 import { getSearchSyntaxHint } from './searchSyntax.js'
 import { buildSearchValueSuggestions, searchObservationField, supportsSearchValues } from './searchValues.js'
 
-function suggestions(query, { observed = [], tags = [], includeValuePrefixes = false, suppressOnExactMatch = false } = {}) {
+function suggestions(
+  query,
+  { observed = [], observedLabels = null, tags = [], includeValuePrefixes = false, suppressOnExactMatch = false, locale = 'zh-CN' } = {},
+) {
   const context = getSearchSyntaxHint(query, { includeValuePrefixes })?.valueContext
-  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch })
+  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch, observedLabels, locale })
 }
 
 test('preserves complete-query history until explicit value completion', () => {
@@ -99,4 +102,68 @@ test('supports observed and common value suggestions for http.header_name', () =
     ['x-powered-by', true],
     ['x-frame-options', false],
   ])
+})
+
+test('attaches org metadata to asn suggestions and supports observed and fallback entries', () => {
+  assert.equal(searchObservationField('asn'), 'asn')
+  const values = suggestions('asn = ', {
+    observed: ['123'],
+    observedLabels: { 123: 'Example Telecom' },
+  })
+  assert.deepEqual(values[0], {
+    text: '123',
+    matchLength: 0,
+    value: 'asn = 123',
+    observed: true,
+    meta: 'Example Telecom',
+  })
+  const cloudflare = values.find(({ text }) => text === '13335')
+  assert.deepEqual(cloudflare, {
+    text: '13335',
+    matchLength: 0,
+    value: 'asn = 13335',
+    observed: false,
+    meta: 'Cloudflare, Inc.',
+  })
+  const prefixed = suggestions('asn = AS41', { includeValuePrefixes: true })
+  assert.equal(prefixed[0].text, '4134')
+  assert.equal(prefixed[0].meta, 'China Telecom')
+})
+
+test('attaches ASN metadata to org/as_org suggestions and supports observed and fallback entries', () => {
+  assert.equal(searchObservationField('org'), 'org')
+  assert.equal(searchObservationField('as_org'), 'org')
+  assert.equal(supportsSearchValues('as_org'), true)
+  const values = suggestions('as_org = ', {
+    observed: ['Example ISP'],
+    observedLabels: { 'Example ISP': 'AS64512' },
+  })
+  assert.deepEqual(values[0], {
+    text: 'Example ISP',
+    matchLength: 0,
+    value: 'as_org = "Example ISP"',
+    observed: true,
+    meta: 'AS64512',
+  })
+  const cf = values.find(({ text }) => text === 'Cloudflare, Inc.')
+  assert.equal(cf.observed, false)
+  assert.equal(cf.meta, 'AS13335')
+})
+
+test('attaches flag code and localized country name to country suggestions', () => {
+  const zhValues = suggestions('country = ', { observed: ['US'], locale: 'zh-CN' })
+  assert.equal(zhValues[0].text, 'US')
+  assert.equal(zhValues[0].observed, true)
+  assert.equal(zhValues[0].countryCode, 'US')
+  assert.ok(zhValues[0].meta.includes('美'))
+
+  const cnFallback = zhValues.find(({ text }) => text === 'CN')
+  assert.equal(cnFallback.observed, false)
+  assert.equal(cnFallback.countryCode, 'CN')
+  assert.ok(cnFallback.meta.includes('中'))
+
+  const enValues = suggestions('country = C', { includeValuePrefixes: true, locale: 'en' })
+  assert.equal(enValues[0].text, 'CN')
+  assert.equal(enValues[0].countryCode, 'CN')
+  assert.equal(enValues[0].meta, 'China')
 })
