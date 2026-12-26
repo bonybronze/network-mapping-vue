@@ -823,7 +823,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="showSearchCard" class="absolute z-20 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
+        <div v-if="showSearchCard" class="absolute z-40 mt-2 w-full rounded-xl border border-base-300 bg-base-100 shadow-lg">
           <div v-if="searchSyntaxHint">
             <p role="status" class="px-4 py-3 text-sm font-medium">{{ tr(valueSuggestions.length ? '字段值推荐' : searchSyntaxHint.message) }}</p>
             <template v-if="showSyntaxSuggestions">
