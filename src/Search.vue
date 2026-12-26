@@ -77,15 +77,18 @@ const valueSuggestions = computed(() => {
   const mergedLabels = dynamicEntry?.labels || entry?.labels
     ? { ...(dynamicEntry?.labels ?? {}), ...(entry?.labels ?? {}) }
     : null
+  const mergedObserved = dynamicEntry?.observedValues?.length
+    ? [...dynamicEntry.observedValues, ...(entry?.values ?? [])]
+    : (entry?.values ?? [])
   return buildSearchValueSuggestions(
     searchInput.value,
     valueHint.value?.valueContext,
-    entry?.values ?? [],
+    mergedObserved,
     tagCatalog.value,
     {
       suppressOnExactMatch: !manualValueHint.value && !syntaxHint.value?.valueContext,
       observedLabels: mergedLabels,
-      extraFallbackValues: dynamicEntry?.values ?? [],
+      extraFallbackValues: dynamicEntry?.fallbackValues ?? [],
       locale: locale.value,
     },
   )
@@ -645,13 +648,14 @@ async function loadDynamicValues(field, prefix, key) {
       signal: controller.signal,
     })
     if (controller.signal.aborted) return
-    const values = Array.isArray(data?.fallback_values) ? data.fallback_values.filter((value) => typeof value === 'string') : []
+    const observedValues = Array.isArray(data?.values) ? data.values.filter((value) => typeof value === 'string') : []
+    const fallbackValues = Array.isArray(data?.fallback_values) ? data.fallback_values.filter((value) => typeof value === 'string') : []
     const labels = data?.labels && typeof data.labels === 'object' ? data.labels : {}
     if (dynamicValueCatalog.size >= 64) {
       const oldestKey = dynamicValueCatalog.keys().next().value
       if (oldestKey !== undefined) dynamicValueCatalog.delete(oldestKey)
     }
-    dynamicValueCatalog.set(key, { values, labels })
+    dynamicValueCatalog.set(key, { observedValues, fallbackValues, labels })
   } catch {
     /* Fall back to observed and static suggestions when prefix lookup fails. */
   } finally {
