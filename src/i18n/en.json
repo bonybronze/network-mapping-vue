@@ -7558,5 +7558,10 @@
   "提交设备": "Submitting Device",
   "提交请求头": "Submission Request Headers",
   "IP 端点": "IP endpoints",
-  "结果视图": "Result view"
+  "结果视图": "Result view",
+  "TLS SNI 主机名": "TLS SNI hostname",
+  "TLS 证书综合匹配": "TLS certificate match",
+  "协议方案": "Protocol scheme",
+  "HTTP 状态码": "HTTP status code",
+  "HTTP 主机头": "HTTP Host header"
 }

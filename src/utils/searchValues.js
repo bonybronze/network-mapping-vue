@@ -11,10 +11,25 @@ const observedFields = new Set([
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
   ['protocol', ['tcp', 'udp']],
-  ['service', ['http', 'https', 'ssh', 'dns', 'smtp']],
-  ['tech', ['nginx', 'apache', 'vue', 'react', 'jquery']],
+  ['service', [
+    'http', 'https', 'ssh', 'dns', 'smtp', 'rdp', 'ftp', 'telnet',
+    'mysql', 'postgresql', 'redis', 'mongodb', 'smb', 'vnc', 'ldap',
+    'imap', 'pop3', 'snmp', 'ntp', 'mqtt', 'memcached', 'elasticsearch',
+    'mssql', 'oracle', 'rtsp', 'sip', 'kerberos', 'winrm',
+  ]],
+  ['tech', [
+    'nginx', 'apache', 'vue', 'react', 'jquery', 'iis', 'cloudflare',
+    'tomcat', 'php', 'wordpress', 'spring', 'express', 'bootstrap', 'openresty', 'caddy',
+  ]],
+  ['scheme', ['https', 'http', 'http3', 'tls']],
+  ['http.status', ['200', '301', '302', '400', '401', '403', '404', '500', '502', '503']],
+  ['os.family', ['linux', 'windows', 'macos', 'freebsd', 'unix', 'android', 'ios']],
+  ['os.confidence', ['high', 'medium', 'low']],
+  ['os.status', ['identified', 'unknown']],
+  ['web.status', ['identified', 'unknown']],
   ['tag.kind', ['info', 'malicious', 'benign']],
   ['tls.mode', ['direct', 'implicit', 'starttls']],
+  ['tls.version', ['TLSv1.3', 'TLSv1.2', 'TLSv1.1', 'TLSv1.0']],
   ['tls.self_signed', ['true', 'false']],
   ['cdn', ['true', 'false']],
   ['cdn.kind', ['cdn', 'waf', 'edge_proxy', 'cloud_hosting']],
@@ -23,7 +38,7 @@ const commonValues = new Map([
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])
-const displayLimit = 8
+const displayLimit = 24
 
 export function searchObservationField(field) {
   const canonical = canonicalSearchField(field)

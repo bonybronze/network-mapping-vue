@@ -50,8 +50,8 @@ test('keeps port syntax and manual input available without port value recommenda
 })
 
 test('prioritizes observed values, removes duplicates and caps displayed candidates', () => {
-  const values = suggestions('service = ', { observed: ['https', 'HTTPS', ...Array.from({ length: 10 }, (_, i) => `service.${i}`)] })
-  assert.equal(values.length, 8)
+  const values = suggestions('service = ', { observed: ['https', 'HTTPS', ...Array.from({ length: 30 }, (_, i) => `service.${i}`)] })
+  assert.equal(values.length, 24)
   assert.equal(values[0].text, 'https')
   assert.equal(values.filter(({ text }) => text.toLowerCase() === 'https').length, 1)
   assert.ok(values.every(({ observed }) => observed))
@@ -62,6 +62,18 @@ test('prioritizes observed values, removes duplicates and caps displayed candida
   assert.equal(searchObservationField('tag'), null)
   assert.equal(supportsSearchValues('tag'), true)
   assert.equal(supportsSearchValues('banner'), false)
+})
+
+test('recommends common services like rdp below observed values even when unobserved', () => {
+  const values = suggestions('service = ', { observed: ['http', 'ssh'] })
+  assert.deepEqual(values.slice(0, 2).map(({ text, observed }) => [text, observed]), [
+    ['http', true],
+    ['ssh', true],
+  ])
+  const rdp = values.find(({ text }) => text === 'rdp')
+  assert.deepEqual(rdp, { text: 'rdp', matchLength: 0, value: 'service = rdp', observed: false })
+  assert.ok(values.indexOf(rdp) > 1)
+  assert.ok(suggestions('service = r', { observed: ['redis'], includeValuePrefixes: true }).some(({ text, observed }) => text === 'rdp' && !observed))
 })
 
 test('offers tech value prefixes automatically while an exact candidate can restore history', () => {

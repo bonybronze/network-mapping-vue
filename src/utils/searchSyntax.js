@@ -1,5 +1,5 @@
 import { isIpv4Target, isIpv6Target } from './scanTargets.js'
-import { canonicalSearchField, matchHttpHeaderFieldSuggestions, searchFieldDescription, searchFieldNames } from './searchFields.js'
+import { canonicalSearchField, matchHttpHeaderFieldSuggestions, searchFieldDescription, searchFieldNames, searchFields } from './searchFields.js'
 
 const conditionKeywords = ['NOT', 'EXISTS', 'HAS_ENDPOINT']
 const equalityOperators = ['=', '!=']
@@ -12,7 +12,7 @@ const timeOperators = [...equalityOperators, ...rangeOperators]
 const exactSetOperators = [...equalityOperators, ...setOperators]
 // Mirror the operator restrictions in the backend DSL compiler, including aliases.
 const operatorsByField = new Map([
-  ...['port', 'tag.id', 'os.score'].map((field) => [field, numericOperators]),
+  ...['port', 'tag.id', 'os.score', 'http.status'].map((field) => [field, numericOperators]),
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, timeOperators]),
   ...['ip', 'domain.suffix', 'tech', 'product'].map((field) => [field, exactSetOperators]),
   ['tls.self_signed', equalityOperators],
@@ -83,14 +83,24 @@ export function getSearchSyntaxHint(query, { includeValuePrefixes = false } = {}
   function suggestAt(start, labels, { separator = '', field } = {}) {
     const typed = query.slice(start).trimEnd()
     const before = query.slice(0, start)
+    const lowerTyped = typed.toLowerCase()
     return labels.map((label) => {
       const text = typeof label === 'string' ? label : label.text
+      let matchStart = 0
       let matchLength = 0
       while (matchLength < typed.length && matchLength < text.length
         && typed[matchLength].toLowerCase() === text[matchLength].toLowerCase()) {
         matchLength++
       }
+      if (matchLength === 0 && lowerTyped) {
+        const index = text.toLowerCase().indexOf(lowerTyped)
+        if (index > 0) {
+          matchStart = index
+          matchLength = typed.length
+        }
+      }
       const suggestion = { text, matchLength, value: before + separator + text }
+      if (matchStart > 0) suggestion.matchStart = matchStart
       if (field) suggestion.field = field
       if (typeof label !== 'string') suggestion.operator = label.operator
       return suggestion
@@ -170,11 +180,32 @@ export function getSearchSyntaxHint(query, { includeValuePrefixes = false } = {}
         return { field, colon }
       }
       if (token.atEnd) {
-        const matches = headerMatches.length
-          ? headerMatches
-          : searchFieldNames.filter((name) => name.startsWith(word) && (inPredicate || !fieldsWithoutExists.has(canonicalSearchField(name))))
+        const allowed = (name) => inPredicate || !fieldsWithoutExists.has(canonicalSearchField(name))
+        let matches
+        if (headerMatches.length) {
+          matches = headerMatches
+        } else {
+          const prefixMatches = searchFieldNames.filter((name) => name.startsWith(word) && allowed(name))
+          const included = new Set(prefixMatches)
+          const includedCanonical = new Set(prefixMatches.map(canonicalSearchField))
+          const boundaryMatches = []
+          const innerMatches = []
+          for (const name of [...searchFields, ...searchFieldNames]) {
+            if (included.has(name) || !allowed(name)) continue
+            const index = name.indexOf(word)
+            if (index <= 0) continue
+            const canonical = canonicalSearchField(name)
+            if (name !== canonical && includedCanonical.has(canonical)) continue
+            included.add(name)
+            includedCanonical.add(canonical)
+            const prev = name[index - 1]
+            if (prev === '.' || prev === '_') boundaryMatches.push(name)
+            else innerMatches.push(name)
+          }
+          matches = [...prefixMatches, ...boundaryMatches, ...innerMatches]
+        }
         if (inPredicate && !headerMatches.length) matches.push(...conditionKeywords.filter((keyword) => keyword.startsWith(token.key)))
-        if (matches.length) throw new SyntaxHint('请补全搜索字段或关键字', suggestAt(token.start, matches.slice(0, 6)))
+        if (matches.length) throw new SyntaxHint('请补全搜索字段或关键字', suggestAt(token.start, matches.slice(0, 10)))
       }
     }
     throw new SyntaxHint(invalid.message)

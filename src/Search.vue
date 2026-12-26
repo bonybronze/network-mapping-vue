@@ -72,7 +72,12 @@ const syntaxSuggestions = computed(() => {
   const syntaxContext = searchSyntaxHint.value?.valueContext
   const syntax = searchSyntaxHint.value?.suggestions ?? []
   const valueDescription = describeSearchField(valueContext?.field, valueContext?.operator)
-  const valueOptions = values.map((suggestion) => ({ ...suggestion, description: valueDescription }))
+  const isObservedField = Boolean(observedValueField.value)
+  const valueOptions = values.map((suggestion) => ({
+    ...suggestion,
+    description: valueDescription,
+    unobserved: isObservedField && !suggestion.observed,
+  }))
   const syntaxOptions = syntax
     .filter((suggestion) => !values.some((value) => value.value === suggestion.value))
     .map((suggestion) => ({
@@ -735,7 +740,7 @@ onBeforeUnmount(() => {
                   @mousedown.prevent
                   @click="fillSuggestion(suggestion)"
                 >
-                  <span class="min-w-0 whitespace-pre-wrap wrap-anywhere"><span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(0, suggestion.matchLength) }}</span>{{ suggestion.text.slice(suggestion.matchLength) }}</span>
+                  <span class="min-w-0 whitespace-pre-wrap wrap-anywhere" :class="{ 'text-base-content/50': suggestion.unobserved }">{{ suggestion.text.slice(0, suggestion.matchStart || 0) }}<span v-if="suggestion.matchLength" class="font-semibold text-primary">{{ suggestion.text.slice(suggestion.matchStart || 0, (suggestion.matchStart || 0) + suggestion.matchLength) }}</span>{{ suggestion.text.slice((suggestion.matchStart || 0) + suggestion.matchLength) }}</span>
                   <span v-if="suggestion.observed || suggestion.description" class="flex max-w-1/2 shrink-0 flex-wrap justify-end gap-x-2 text-right font-sans text-xs text-base-content/60">
                     <span v-if="suggestion.observed">{{ tr('已观测') }}</span>
                     <span v-if="suggestion.description">{{ suggestion.description }}</span>
@@ -944,6 +949,7 @@ onBeforeUnmount(() => {
           <code class="block rounded bg-base-300 px-2 py-1">service = "smtps" AND tls.self_signed = true</code>
           <code class="block rounded bg-base-300 px-2 py-1">tls.not_after &lt; "2026-10-01T00:00:00Z"</code>
           <code class="block rounded bg-base-300 px-2 py-1">tls.san = "mail.example.com"</code>
+          <code class="block rounded bg-base-300 px-2 py-1">sni = "app.example.com" AND cert ~ "Let's Encrypt"</code>
         </div>
         <div class="rounded-lg bg-base-200 p-3 space-y-2">
           <p class="font-medium">{{ tr("网页资产字段（favicon / JS）") }}</p>
