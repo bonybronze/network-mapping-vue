@@ -80,6 +80,17 @@ const brandedIds = new Set([
   'shiny',
   'spring-boot-actuator',
   'traefik-dashboard',
+  'adminer',
+  'alertmanager',
+  'clickhouse',
+  'consul',
+  'jaeger',
+  'meilisearch',
+  'nats',
+  'qdrant',
+  'rabbitmq-management',
+  'vault',
+  'victoriametrics',
 ])
 
 export function webTechnologyIcon(id) {

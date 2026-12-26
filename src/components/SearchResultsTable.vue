@@ -26,6 +26,8 @@ import CdnBadge from '@/components/CdnBadge.vue'
 
 const props = defineProps({
   items: { type: Array, required: true },
+  canReadWeb: { type: Boolean, default: true },
+  canReadService: { type: Boolean, default: true },
 })
 
 // Single source of truth for <colgroup> and <thead>. `natural` columns (port,
@@ -37,10 +39,12 @@ const columns = computed(() => [
   { key: 'ip', label: 'IP', default: 204, min: 184, natural: true },
   { key: 'domains', label: tr('域名'), default: 215, min: 160 },
   { key: 'port', label: tr("端口"), default: 96, min: 88, natural: true },
-  { key: 'service', label: tr("服务"), default: 110, min: 96 },
-  { key: 'banner', label: 'Banner', default: 160, min: 110 },
+  ...(props.canReadService ? [
+    { key: 'service', label: tr("服务"), default: 110, min: 96 },
+    { key: 'banner', label: 'Banner', default: 160, min: 110 },
+  ] : []),
   { key: 'os', label: tr("系统线索"), default: 140, min: 112 },
-  { key: 'tech', label: tr("技术栈"), default: 180, min: 160, natural: true },
+  ...(props.canReadWeb ? [{ key: 'tech', label: tr("技术栈"), default: 180, min: 160, natural: true }] : []),
   { key: 'web', label: tr("网页 / TLS"), default: 200, min: 130 },
   { key: 'asn', label: tr("ASN / AS 组织"), default: 160, min: 150 },
   { key: 'location', label: tr("位置"), default: 136, min: 104 },
@@ -247,7 +251,7 @@ const columnHelp = {
         </tbody>
       </table>
     </div>
-    <WebTechnologyTrademarkNotice v-if="!hiddenKeys.includes('tech')" :endpoints="displayItems" />
+    <WebTechnologyTrademarkNotice v-if="canReadWeb && !hiddenKeys.includes('tech')" :endpoints="displayItems" />
     <ColumnSettingsModal
       ref="columnSettingsRef"
       :columns="columns"

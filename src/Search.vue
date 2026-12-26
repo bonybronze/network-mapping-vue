@@ -3,6 +3,7 @@ import { tr, uiText } from './i18n/index.js'
 import { Bolt } from '@lucide/vue'
 
 import SearchResultsTable from '@/components/SearchResultsTable.vue'
+import SearchDomainEndpointsTable from '@/components/SearchDomainEndpointsTable.vue'
 import SearchExportDialog from '@/components/SearchExportDialog.vue'
 import SearchStatisticsPanel from '@/components/SearchStatisticsPanel.vue'
 import SearchResultSummary from '@/components/SearchResultSummary.vue'
@@ -49,7 +50,12 @@ const automaticValueHint = computed(() => {
   return context?.prefix && !context.quote && supportsSearchValues(context.field) ? hint : null
 })
 const valueHint = computed(() => manualValueHint.value ?? automaticValueHint.value)
-const observedValueField = computed(() => searchObservationField(valueHint.value?.valueContext?.field))
+const observedValueField = computed(() => {
+  const field = searchObservationField(valueHint.value?.valueContext?.field)
+  if (!canReadWeb.value && (field === 'tech' || field === 'web.status')) return null
+  if (!canReadService.value && (field === 'service' || field === 'product')) return null
+  return field
+})
 const valueSuggestions = computed(() => buildSearchValueSuggestions(
   searchInput.value,
   valueHint.value?.valueContext,
@@ -87,6 +93,8 @@ const errorSpan = ref(null)
 const searchResult = ref(null)
 const currentAccess = ref(null)
 const isAdmin = computed(() => currentAccess.value?.role === 1)
+const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== false)
+const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const resultsTableRef = ref(null)
 const hasActiveView = computed(() => Boolean(searchResult.value || activeSearch.value || loading.value))
 const totalResults = computed(() => searchResult.value?.total || 0)
@@ -134,7 +142,7 @@ let searchRequest = null
 watch(searchMode, (mode) => {
   resetSearch()
   try {
-    if (mode === 'statistics' || mode === 'domains') localStorage.setItem(SEARCH_MODE_KEY, mode)
+    if (mode === 'statistics' || mode === 'domains' || mode === 'domain_endpoint') localStorage.setItem(SEARCH_MODE_KEY, mode)
     else localStorage.removeItem(SEARCH_MODE_KEY)
   } catch { /* Keep the current choice usable without storage. */ }
 }, { flush: 'sync' })
@@ -163,12 +171,12 @@ useResourceEvents(() => {
   if (run) federation.value = { ...current, status: run.status, merged_new: null }
 })
 
-const examples = [
+const examples = computed(() => [
   'ip IN 192.168.1.0/24 AND port IN (80, 443)',
-  'service = "https" AND banner ~ "nginx"',
-  'tech = "jquery@3.7.1"',
+  ...(canReadService.value ? ['service = "https" AND banner ~ "nginx"'] : []),
+  ...(canReadWeb.value ? ['tech = "jquery@3.7.1"'] : []),
   'os.family = "windows" AND os.confidence = "medium"',
-  'service = "smtps" AND tls.self_signed = true',
+  ...(canReadService.value ? ['service = "smtps" AND tls.self_signed = true'] : []),
   'tls.not_after < "2026-10-01T00:00:00Z"',
   'domain = "www.example.com" AND port = 443',
   'domain.suffix = "example.com" AND port = 443',
@@ -179,7 +187,7 @@ const examples = [
   'js_name ~ "jquery" AND port = 443',
   'http.header.server ~ "nginx" AND port = 443',
   'http.header ~ "X-Powered-By: PHP"',
-]
+])
 
 const supportedSyntax = tr("支持域名、AND、OR、NOT、括号、IN、标签及资产服务组合条件")
 const domainSyntax = tr('直接输入关键词，或 domain.suffix = "example.com" AND status = resolved')
@@ -198,7 +206,7 @@ function loadSearchMode() {
   if (initialQuery) return 'mapping'
   try {
     const saved = localStorage.getItem(SEARCH_MODE_KEY)
-    if (saved === 'statistics' || saved === 'domains') return saved
+    if (saved === 'statistics' || saved === 'domains' || saved === 'domain_endpoint') return saved
   } catch { /* Use the default when storage is unavailable. */ }
   return 'mapping'
 }
@@ -314,11 +322,12 @@ async function runSearch(nextOffset = 0, generateIfNeeded = false) {
     }
     const response = await http.post('/api/search/v2', {
       query,
+      asset_type: searchMode.value === 'domain_endpoint' ? 'domain_endpoint' : 'ip',
       limit: PAGE_SIZE,
       offset: nextOffset,
       sort_field: sortField.value,
       sort_order: sortOrder.value,
-      generate_if_needed: generateIfNeeded,
+      generate_if_needed: searchMode.value === 'domain_endpoint' ? false : generateIfNeeded,
     }, { signal: request.signal })
     if (sequence !== searchSequence) return
     if (generateIfNeeded) autoGeneration.value = response.data.auto_generation || null
@@ -474,6 +483,12 @@ onMounted(() => {
     if (currentAccess.value?.role !== 1 && searchMode.value === 'domains') {
       searchMode.value = 'mapping'
     }
+    if (currentAccess.value?.read_service_identification === false && statisticsGroup.value === 'service') {
+      statisticsGroup.value = 'port'
+    }
+    if (currentAccess.value?.read_web_detection === false && statisticsGroup.value === 'tech') {
+      statisticsGroup.value = 'port'
+    }
   }).catch(() => {})
   document.addEventListener('mousedown', onDocumentClick)
   // 深链接：/search.html?q=<语句>（favicon「按此图标搜索」等入口使用）。
@@ -543,6 +558,10 @@ onBeforeUnmount(() => {
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="mapping" />
               {{ tr('测绘') }}
+            </label>
+            <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
+              <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="domain_endpoint" />
+              {{ tr('域名端点') }}
             </label>
             <label class="flex cursor-pointer items-center gap-1 whitespace-nowrap">
               <input v-model="searchMode" class="radio radio-xs" name="search-mode" type="radio" value="statistics" />
@@ -622,6 +641,8 @@ onBeforeUnmount(() => {
         :group="statisticsGroup"
         :result="statisticsResult"
         :loading="loading"
+        :can-read-web="canReadWeb"
+        :can-read-service="canReadService"
         @update:group="changeStatisticsGroup"
       />
 
@@ -629,7 +650,7 @@ onBeforeUnmount(() => {
 
       <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
 
-      <section v-if="loading && !searchResult && searchMode === 'mapping'" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
+      <section v-if="loading && !searchResult && ['mapping', 'domain_endpoint'].includes(searchMode)" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-busy="true">
         <div class="mb-4 flex items-center justify-between gap-3">
           <div class="skeleton h-6 w-36"></div>
           <div class="flex items-center gap-2">
@@ -664,7 +685,7 @@ onBeforeUnmount(() => {
               </select>
             </div>
             <button
-              v-if="searchResult.items.length > 0"
+              v-if="searchMode !== 'domain_endpoint' && searchResult.items.length > 0"
               type="button"
               class="btn btn-outline btn-sm gap-1"
               :disabled="loading"
@@ -674,14 +695,29 @@ onBeforeUnmount(() => {
               <Bolt class="size-3.5" aria-hidden="true" />
               <span>{{ tr("显示列") }}</span>
             </button>
-            <button class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
+            <button v-if="searchMode !== 'domain_endpoint'" class="btn btn-outline btn-sm" :disabled="loading || searchResult.items.length === 0" @click="openExportDialog">
               {{ tr("导出") }}
             </button>
           </div>
         </div>
-        <div v-if="searchResult.items.length === 0" class="py-12 text-center opacity-60">{{ tr("没有匹配的资产。") }}</div>
+        <div v-if="searchResult.items.length === 0" class="py-12 text-center">
+          <p class="opacity-60">{{ tr("没有匹配的资产。") }}</p>
+          <div v-if="searchResult.dns_clue" role="status" class="alert alert-info alert-soft mx-auto mt-4 max-w-2xl text-left text-xs">
+            <div class="space-y-1">
+              <div class="font-medium">{{ tr('该域名已有 DNS 解析记录，但尚未执行域名直连探测（SNI + Host）：') }}</div>
+              <div v-if="searchResult.dns_clue.resolved_ips?.length" class="font-mono">
+                IP: {{ searchResult.dns_clue.resolved_ips.join(', ') }}
+              </div>
+              <div v-if="searchResult.dns_clue.known_open_ports?.length">
+                {{ tr('关联 IP 已知开放端口') }}:
+                <span class="font-mono">{{ searchResult.dns_clue.known_open_ports.map(p => `${p.ip}:${p.port}`).join(', ') }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
         <div v-else class="transition-opacity duration-150" :class="loading ? 'pointer-events-none opacity-60' : ''">
-          <SearchResultsTable ref="resultsTableRef" :items="searchResult.items" />
+          <SearchDomainEndpointsTable v-if="searchMode === 'domain_endpoint'" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
+          <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
         </div>
         <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">

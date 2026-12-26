@@ -16,6 +16,7 @@ The per-technology provider, exact upstream URL, Git blob SHA or file SHA-256, o
 - Shiny artwork from Posit hex-stickers. Trailing whitespace was removed; original paths are unchanged. [Posit collection and CC0 notice](https://opensource.posit.co/software/hex-stickers/)
 - The HAProxy icon identifies HAProxy Stats. HAProxy® is a registered trademark of HAProxy Technologies SAS. The upstream SVG is unchanged. [HAProxy trademark policy](https://www.haproxy.com/legal/haproxy-trademark-policy)
 - Keycloak is listed with custom trademark terms by Simple Icons. Phoenix LiveView, Spring Boot Actuator and Traefik Dashboard use the marks of Phoenix Framework, Spring Boot and Traefik Proxy, respectively. [Per-icon sources and terms](manifest.json)
+- Dashboard Icons (homarr-labs/dashboard-icons): brand logos for Adminer, Alertmanager, ClickHouse, Consul, Jaeger, Meilisearch, Qdrant, RabbitMQ (used for RabbitMQ Management), Vault, and VictoriaMetrics; NATS retrieved via Simple Icons through Dashboard Icons MCP. Trademarks remain the property of their respective owners and are used solely to identify detected technologies.
 
 ## Individual Simple Icons license attributions
 

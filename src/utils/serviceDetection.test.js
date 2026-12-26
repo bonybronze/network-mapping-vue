@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { automaticProbeOptions, automaticServiceRequirements, nativeEvidence, serviceLabel, supportsRequiredServices } from './serviceDetection.js'
+import { automaticProbeOptions, automaticServiceRequirements, nativeEvidence, serviceLabel, supportsRequiredServices, supportsTcpServices } from './serviceDetection.js'
 test('service inventory is automatic and UDP requirements follow the transport profile', () => {
   assert.deepEqual(automaticServiceRequirements('service_inventory'), [])
   assert.deepEqual(automaticServiceRequirements('vulnerability_scan'), [])
-  assert.deepEqual(automaticServiceRequirements('udp_inventory'), ['dns_udp', 'enip_udp', 'bacnet', 'snmp', 'coap', 'rpcbind_udp', 'sql_browser', 'http3', 'quic', 'dtls', 'tftp'])
+  assert.deepEqual(automaticServiceRequirements('udp_inventory'), [
+    'dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp',
+    'sql_browser', 'http3', 'quic', 'dtls', 'tftp', 'nbns', 'sip', 'memcached_udp'
+  ])
   // The retired passive profile has no automatic requirements anymore.
   assert.deepEqual(automaticServiceRequirements('udp_passive'), [])
 })
@@ -31,6 +34,15 @@ test('native evidence excludes truncated and unknown schemas', () => {
   assert.deepEqual(nativeEvidence({schema_version: 2, evidence: [item]}), [item])
   assert.equal(serviceLabel('dns'), 'DNS')
   assert.equal(serviceLabel('ssh'), 'ssh')
+  assert.equal(serviceLabel('nats'), 'NATS')
+  assert.equal(serviceLabel('socks5'), 'SOCKS5')
+  assert.equal(serviceLabel('rtsp'), 'RTSP')
+  assert.equal(serviceLabel('nbns'), 'NBNS')
+  assert.equal(serviceLabel('sip'), 'SIP')
+  assert.equal(serviceLabel('memcached_udp'), 'Memcached UDP')
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: ['nats'] } }, ['http', 'nats']), true)
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['nats']), false)
+  assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['http', 'ssh']), true)
 })
 
 test('protocol selection respects the advertised probe budget',()=>{assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dns','vnc'],max_service_probes:1}},['dns','vnc']),false);assert.equal(supportsRequiredServices({scan_capabilities:{service_protocols:['dot','doh'],max_service_probes:2}},['dot','doh']),true)})

@@ -45,7 +45,8 @@ export function intervalLabel(seconds) {
 export const monitorProfiles = [
   { value: 'port_only', get label() { return tr("仅端口") } },
   { value: 'service_inventory', get label() { return tr("服务识别") } },
-  { value: 'vulnerability_scan', get label() { return tr("全部") } },
+  { value: 'vulnerability_scan', get label() { return tr("漏洞扫描") } },
+  { value: 'full_scan', get label() { return tr("全部") } },
 ]
 export function profileLabel(value) {
   if (value === 'dns_records') return tr("仅 DNS")

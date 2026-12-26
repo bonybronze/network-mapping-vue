@@ -15,6 +15,8 @@ import ServiceProducts from '@/components/ServiceProducts.vue'
 const props = defineProps({
   port: { type: Object, required: true },
   ip: { type: String, default: '' },
+  canReadWeb: { type: Boolean, default: true },
+  canReadService: { type: Boolean, default: true },
 })
 
 const FIELD_LABELS = {
@@ -57,14 +59,14 @@ function fieldValue(key, value) {
   return String(value)
 }
 
-const envelope = computed(() => serviceEnvelope(props.port))
-const blocks = computed(() => evidenceBlocks(props.port).filter((block) => block.fields.length || block.truncated))
+const envelope = computed(() => props.canReadService ? serviceEnvelope(props.port) : null)
+const blocks = computed(() => props.canReadService ? evidenceBlocks(props.port).filter((block) => block.fields.length || block.truncated) : [])
 const tls = computed(() => tlsSummary(props.port))
 const hasOs = computed(() => props.port.os && props.port.os.status && props.port.os.status !== 'unknown')
-const hasWeb = computed(() => ['identified', 'partial'].includes(props.port.web?.status))
+const hasWeb = computed(() => props.canReadWeb && ['identified', 'partial'].includes(props.port.web?.status))
 const hasWebAssets = computed(() => Boolean(props.port.favicon || props.port.icon_md5 || props.port.js_names?.length))
-const hasFingerprintMatch = computed(() => props.port.c2_fingerprint?.status === 'matched' || Boolean(props.port.last_c2_fingerprint))
-const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length || tls.value || hasOs.value || hasWeb.value || hasWebAssets.value || props.port.banner || props.port.product_identification || hasFingerprintMatch.value))
+const hasFingerprintMatch = computed(() => props.canReadService && (props.port.c2_fingerprint?.status === 'matched' || Boolean(props.port.last_c2_fingerprint)))
+const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length || tls.value || hasOs.value || hasWeb.value || hasWebAssets.value || (props.canReadService && (props.port.banner || props.port.product_identification)) || hasFingerprintMatch.value))
 </script>
 
 <template>
@@ -83,7 +85,7 @@ const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length
       <p v-if="port.service_stale" class="mt-2 text-xs text-warning">{{ tr("服务信息早于最近端口观察") }}</p>
     </section>
 
-    <section v-if="envelope || port.product_identification" class="min-w-0 rounded-lg border border-base-300/60 bg-base-100 p-3">
+    <section v-if="canReadService && (envelope || port.product_identification)" class="min-w-0 rounded-lg border border-base-300/60 bg-base-100 p-3">
       <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("服务识别") }}</h4>
       <dl v-if="envelope" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
         <template v-if="envelope.probe"><dt class="opacity-60">{{ tr("选用探针") }}</dt><dd class="min-w-0 break-words">{{ serviceLabel(envelope.probe) }}</dd></template>
@@ -147,7 +149,7 @@ const hasAnything = computed(() => Boolean(envelope.value || blocks.value.length
       </div>
     </section>
 
-    <section v-if="port.banner" class="rounded-lg border border-base-300/60 bg-base-100 p-3 md:col-span-2 xl:col-span-3">
+    <section v-if="canReadService && port.banner" class="rounded-lg border border-base-300/60 bg-base-100 p-3 md:col-span-2 xl:col-span-3">
       <h4 class="mb-2 text-xs font-semibold opacity-60">Banner</h4>
       <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{{ port.banner }}</pre>
     </section>

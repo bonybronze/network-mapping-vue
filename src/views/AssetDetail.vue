@@ -53,6 +53,9 @@ const MAP_UNIT_DISPLAY_NAMES = {
 }
 
 const ipInput = ref('')
+const currentAccess = ref(null)
+const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== false)
+const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const loading = ref(false)
 const errorMessage = ref('')
 const summary = ref(null)
@@ -85,10 +88,10 @@ const mapRenderKey = ref(0)
 // 行尾展开更多观察信息。computed 表头随语言切换更新。
 const portColumns = computed(() => [
   { key: 'port', label: tr("端口") },
-  { key: 'service', label: tr("协议 / 服务") },
-  { key: 'banner', label: 'Banner' },
+  { key: 'service', label: canReadService.value ? tr("协议 / 服务") : tr("协议") },
+  ...(canReadService.value ? [{ key: 'banner', label: 'Banner' }] : []),
   { key: 'os', label: tr("系统线索") },
-  { key: 'tech', label: tr("技术栈") },
+  ...(canReadWeb.value ? [{ key: 'tech', label: tr("技术栈") }] : []),
   { key: 'first_seen_at', label: tr("首次发现") },
   { key: 'last_seen_at', label: tr("最近发现") },
   { key: 'source', label: tr("来源") },
@@ -556,6 +559,9 @@ async function removeTag(tag) {
 
 onMounted(() => {
   ipInput.value = assetIp.value
+  http.get('/api/access').then((response) => {
+    currentAccess.value = response.data?.data || null
+  }).catch(() => {})
   loadWorldMap()
   loadAsset()
 })
@@ -614,9 +620,9 @@ const columnHelp = {
             </div>
           </div>
 
-          <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="mt-5 grid gap-3 sm:grid-cols-2" :class="canReadService ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
             <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("端口总数") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.port_count }}</p></div>
-            <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("识别服务") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.service_count }}</p></div>
+            <div v-if="canReadService" class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("识别服务") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.service_count }}</p></div>
             <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("数据来源") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.scanner_count }}</p></div>
             <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("观察记录") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.observation_count }}</p></div>
           </div>
@@ -778,7 +784,7 @@ const columnHelp = {
                       <Transition name="port-detail">
                         <div v-show="expandedPortKey === portRowKey(port)" class="port-detail-transition sticky left-0" :style="{ width: portsTableWidth ? `${portsTableWidth}px` : '100%' }">
                           <div class="max-h-[36rem] overflow-y-auto bg-base-200/60 p-4">
-                            <PortDetailPanel :port="port" :ip="summary.ip" />
+                            <PortDetailPanel :port="port" :ip="summary.ip" :can-read-web="canReadWeb" :can-read-service="canReadService" />
                           </div>
                         </div>
                       </Transition>
@@ -805,7 +811,7 @@ const columnHelp = {
         </section>
       </template>
     </div>
-    <WebTechnologyTrademarkNotice class="mx-auto max-w-screen-2xl px-4" :endpoints="ports" />
+    <WebTechnologyTrademarkNotice v-if="canReadWeb" class="mx-auto max-w-screen-2xl px-4" :endpoints="ports" />
   </main>
 
   <dialog ref="historyDialogRef" class="modal">
@@ -823,7 +829,7 @@ const columnHelp = {
       <div v-else-if="historyItems.length === 0 && !historyError" class="py-16 text-center opacity-60">{{ tr("暂无历史记录。") }}</div>
       <div v-else class="mt-5 overflow-x-auto">
         <table class="table table-sm table-zebra">
-          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("类型") }}</th><th>{{ tr("状态") }}</th><th>{{ tr("协议 / 服务") }}</th><th>{{ tr("来源") }}</th><th>{{ tr("扫描器") }}</th><th>{{ tr("任务") }}</th><th>{{ tr("数据") }}</th></tr></thead>
+          <thead><tr><th>{{ tr("时间") }}</th><th>{{ tr("类型") }}</th><th>{{ tr("状态") }}</th><th>{{ canReadService ? tr("协议 / 服务") : tr("协议") }}</th><th>{{ tr("来源") }}</th><th>{{ tr("扫描器") }}</th><th>{{ tr("任务") }}</th><th>{{ tr("数据") }}</th></tr></thead>
           <tbody>
             <template v-for="item in historyItems" :key="item.id">
               <tr>

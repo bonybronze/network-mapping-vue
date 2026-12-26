@@ -7,7 +7,7 @@ import { useTheme } from '@/composables/useTheme'
 import { formatDateTime as formatSystemDateTime, formatTime as formatSystemClock } from '../i18n/time.js'
 import { calendarDate, mondayDate, addCalendarDays, calendarMidnight, timeSettings } from '../i18n/time.js'
 import axios from 'axios'
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, useId } from 'vue'
 import AppAlert from '@/components/AppAlert.vue'
 import AnalyticsRecalculate from '@/components/AnalyticsRecalculate.vue'
 import AnalyticsRecalculateStatus from '@/components/AnalyticsRecalculateStatus.vue'
@@ -16,6 +16,8 @@ import StatisticsChart from '@/components/StatisticsChart.vue'
 import { renderChartTooltip } from '@/utils/chartTooltip'
 import http from '@/utils/http'
 
+const access = inject('access', null)
+const canReadService = computed(() => access?.value?.read_service_identification !== false)
 const formFieldId = useId()
 const { isDark } = useTheme()
 const ApexChart = defineAsyncComponent(() => import('@/components/ApexChart.js'))
@@ -28,10 +30,24 @@ const filters = ref({
   weeks: 12,
   scannerId: '',
   taskSource: '',
-  dimension: 'service',
+  dimension: access?.value?.read_service_identification === false ? 'port' : 'service',
   topN: 5
 })
 const activeFilters = ref({ ...filters.value })
+let isMounted = false
+watch(canReadService, (allowed) => {
+  if (!allowed) {
+    if (filters.value.dimension === 'service') {
+      filters.value.dimension = 'port'
+    }
+    if (activeFilters.value.dimension === 'service') {
+      activeFilters.value.dimension = 'port'
+      if (isMounted) {
+        loadDistribution(activeFilters.value, true)
+      }
+    }
+  }
+}, { immediate: true })
 const scannerList = ref([])
 const scannerLoading = ref(false)
 const alerts = ref([])
@@ -193,6 +209,14 @@ async function loadChart(state, fetchChart, parse, clear) {
   }
 }
 
+function loadDistribution(snapshot = activeFilters.value, clear = true) {
+  const pageParams = { ...buildCommonParams(snapshot), page_window: true }
+  loadChart(distribution, (signal) => http.get('/api/analysis/distribution', {
+    params: { ...pageParams, dimension: snapshot.dimension, limit: snapshot.topN },
+    signal,
+  }), parseDistribution, clear)
+}
+
 function loadAnalysis() {
   const snapshot = { ...filters.value }
   const commonParams = buildCommonParams(snapshot)
@@ -203,10 +227,7 @@ function loadAnalysis() {
   lastCommonKey = commonKey
 
   const pageParams = { ...commonParams, page_window: true }
-  loadChart(distribution, (signal) => http.get('/api/analysis/distribution', {
-    params: { ...pageParams, dimension: snapshot.dimension, limit: snapshot.topN },
-    signal,
-  }), parseDistribution, commonChanged || distributionChanged)
+  loadDistribution(snapshot, commonChanged || distributionChanged)
   if (commonChanged || !distributionChanged) {
     loadChart(heatmap, (signal) => http.get('/api/analysis/discovery-heatmap', {
       params: pageParams,
@@ -399,6 +420,7 @@ const lastUpdatedLabel = computed(() => {
 })
 
 onMounted(() => {
+  isMounted = true
   loadScanners()
   loadAnalysis()
   heatmapResizeObserver = new ResizeObserver(scheduleSquareHeatmapCells)
@@ -417,6 +439,7 @@ watch([heatmapSeries, heatmapChartHeight, hasLoadedHeatmap], async () => {
 }, { flush: 'post' })
 
 onBeforeUnmount(() => {
+  isMounted = false
   distribution.request?.abort()
   heatmap.request?.abort()
   tasks.request?.abort()
@@ -486,7 +509,7 @@ onBeforeUnmount(() => {
           <fieldset class="fieldset min-w-0 w-full">
             <legend class="fieldset-legend"><label :for="`${formFieldId}-4`">{{ tr("分布维度") }}</label></legend>
             <select :id="`${formFieldId}-4`" v-model="filters.dimension" class="select select-bordered w-full">
-              <option value="service">{{ tr("识别服务") }}</option>
+              <option v-if="canReadService" value="service">{{ tr("识别服务") }}</option>
               <option value="port">{{ tr("开放端口") }}</option>
             </select>
           </fieldset>
