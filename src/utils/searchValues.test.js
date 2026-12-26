@@ -5,10 +5,10 @@ import { buildSearchValueSuggestions, searchObservationField, supportsSearchValu
 
 function suggestions(
   query,
-  { observed = [], observedLabels = null, tags = [], includeValuePrefixes = false, suppressOnExactMatch = false, locale = 'zh-CN' } = {},
+  { observed = [], observedLabels = null, extraFallbackValues = [], tags = [], includeValuePrefixes = false, suppressOnExactMatch = false, locale = 'zh-CN' } = {},
 ) {
   const context = getSearchSyntaxHint(query, { includeValuePrefixes })?.valueContext
-  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch, observedLabels, locale })
+  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch, observedLabels, extraFallbackValues, locale })
 }
 
 test('preserves complete-query history until explicit value completion', () => {
@@ -166,4 +166,37 @@ test('attaches flag code and localized country name to country suggestions', () 
   assert.equal(enValues[0].text, 'CN')
   assert.equal(enValues[0].countryCode, 'CN')
   assert.equal(enValues[0].meta, 'China')
+
+  const exactAsn = suggestions('asn = 3462', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    extraFallbackValues: ['3462', '34620'],
+    observedLabels: { 3462: 'Data Communication Business Group' },
+  })
+  assert.deepEqual(exactAsn[0], {
+    text: '3462',
+    matchLength: 4,
+    value: 'asn = 3462',
+    observed: false,
+    meta: 'Data Communication Business Group',
+  })
+
+  const exactCountry = suggestions('country = CN', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    locale: 'en',
+  })
+  assert.equal(exactCountry[0].text, 'CN')
+  assert.equal(exactCountry[0].countryCode, 'CN')
+  assert.equal(exactCountry[0].meta, 'China')
+
+  const nauru = suggestions('country = nr', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    locale: 'zh-CN',
+  })
+  assert.equal(nauru[0].text, 'NR')
+  assert.equal(nauru[0].countryCode, 'NR')
+  assert.equal(nauru[0].observed, false)
+  assert.ok(nauru[0].meta.includes('瑙鲁'))
 })

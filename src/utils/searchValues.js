@@ -1,3 +1,4 @@
+import flagCountries from 'flag-icons/country.json' with { type: 'json' }
 import { canonicalSearchField, commonHttpHeaderNames } from './searchFields.js'
 
 const observedFields = new Set([
@@ -32,11 +33,21 @@ const commonAsns = [
 ]
 const commonAsnOrgMap = new Map(commonAsns.map(([asn, org]) => [asn, org]))
 const commonOrgAsnMap = new Map(commonAsns.map(([asn, org]) => [org.toLowerCase(), `AS${asn}`]))
-const commonCountries = [
+const priorityCountries = [
   'CN', 'US', 'HK', 'TW', 'JP', 'KR', 'SG', 'DE', 'GB', 'FR',
   'NL', 'RU', 'CA', 'AU', 'IN', 'BR', 'VN', 'TH', 'ID', 'MY',
   'SE', 'CH', 'IT', 'ES',
 ]
+const commonCountries = (() => {
+  const seen = new Set(priorityCountries)
+  const rest = Array.isArray(flagCountries)
+    ? flagCountries
+      .filter((item) => item?.iso && /^[a-z]{2}$/i.test(String(item.code || '')))
+      .map((item) => String(item.code).toUpperCase())
+      .filter((code) => !seen.has(code))
+    : []
+  return [...priorityCountries, ...rest]
+})()
 const relativeTimes = ['now-1h', 'now-24h', 'now-7d', 'now-30d']
 const commonValues = new Map([
   ['asn', commonAsns.map(([asn]) => asn)],
@@ -70,6 +81,7 @@ const commonValues = new Map([
   ...['first_seen', 'last_seen', 'tls.not_before', 'tls.not_after'].map((field) => [field, relativeTimes]),
 ])
 const tagProperties = new Map([['tag', 'name'], ['tag.id', 'id'], ['tag.category', 'category_name']])
+const metadataFields = new Set(['asn', 'org', 'country'])
 const displayLimit = 24
 const regionDisplayNames = new Map()
 
@@ -138,7 +150,7 @@ export function buildSearchValueSuggestions(
   context,
   observed,
   tags,
-  { suppressOnExactMatch = false, observedLabels = null, locale = 'zh-CN' } = {},
+  { suppressOnExactMatch = false, observedLabels = null, extraFallbackValues = [], locale = 'zh-CN' } = {},
 ) {
   if (!context) return []
   const { start, end, operator, prefix, quote } = context
@@ -149,6 +161,7 @@ export function buildSearchValueSuggestions(
   const candidates = [
     ...observedValues.map((value) => ({ value, observed: true })),
     ...catalogValues.map((value) => ({ value })),
+    ...extraFallbackValues.map((value) => ({ value })),
     ...(commonValues.get(field) ?? []).map((value) => ({ value })),
   ]
   const suggestions = []
@@ -157,13 +170,20 @@ export function buildSearchValueSuggestions(
   const suffix = query.slice(end)
   const normalizedPrefix = prefix.toLowerCase()
   const asnPrefix = field === 'asn' ? normalizeAsnKey(normalizedPrefix) : ''
-  const matchesPrefix = (key) => {
-    if (key.startsWith(normalizedPrefix)) return true
-    return field === 'asn' && normalizedPrefix.startsWith('as') && normalizeAsnKey(key).startsWith(asnPrefix)
+  const findMatch = (key) => {
+    if (!normalizedPrefix) return { matched: true, matchStart: 0, matchLength: 0 }
+    if (key.startsWith(normalizedPrefix)) return { matched: true, matchStart: 0, matchLength: prefix.length }
+    if (field === 'asn' && normalizedPrefix.startsWith('as') && normalizeAsnKey(key).startsWith(asnPrefix)) {
+      return { matched: true, matchStart: 0, matchLength: asnPrefix.length }
+    }
+    if (field === 'org') {
+      const index = key.indexOf(normalizedPrefix)
+      if (index > 0) return { matched: true, matchStart: index, matchLength: prefix.length }
+    }
+    return { matched: false, matchStart: 0, matchLength: 0 }
   }
-  if (suppressOnExactMatch && normalizedPrefix && candidates.some(({ value }) => {
-    const lower = String(value ?? '').toLowerCase()
-    return lower === normalizedPrefix || (field === 'asn' && normalizeAsnKey(lower) === asnPrefix && asnPrefix !== '')
+  if (suppressOnExactMatch && !metadataFields.has(field) && normalizedPrefix && candidates.some(({ value }) => {
+    return String(value ?? '').toLowerCase() === normalizedPrefix
   })) return []
   const separator = start === end && operator !== ':' && !/[\s(]$/.test(before) ? ' ' : ''
   for (const candidate of candidates) {
@@ -171,15 +191,16 @@ export function buildSearchValueSuggestions(
     const text = String(candidate.value)
     const key = text.toLowerCase()
     const dedupeKey = field === 'asn' ? normalizeAsnKey(key) : key
-    if (!text || !matchesPrefix(key) || seen.has(dedupeKey)) continue
+    const match = findMatch(key)
+    if (!text || !match.matched || seen.has(dedupeKey)) continue
     seen.add(dedupeKey)
     const needsQuote = quote || field === 'tag' || field === 'tag.category' || /[\s(),=!~<>"'\\]/.test(text)
     const literal = needsQuote ? quoteSearchValue(text, quote || '"') : text
     const value = before + separator + literal + suffix
-    if (value === query) continue
-    const matchLength = key.startsWith(normalizedPrefix) ? prefix.length : asnPrefix.length
-    const item = { text, matchLength, value, observed: candidate.observed === true }
     const extra = resolveSuggestionMeta(field, text, observedLabels, locale)
+    if (value === query && !extra?.meta && !extra?.countryCode) continue
+    const item = { text, matchLength: match.matchLength, value, observed: candidate.observed === true }
+    if (match.matchStart > 0) item.matchStart = match.matchStart
     if (extra) Object.assign(item, extra)
     suggestions.push(item)
     if (suggestions.length === displayLimit) break

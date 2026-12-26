@@ -35,7 +35,10 @@ const showSearchCard = ref(false)
 const manualValueTarget = ref(null)
 const tagCatalog = ref([])
 const observedValueCatalog = shallowReactive(new Map())
+const dynamicValueCatalog = shallowReactive(new Map())
 const observedValuesController = new AbortController()
+let dynamicValueTimer = null
+let dynamicValueController = null
 const manualValueHint = computed(() => {
   const target = manualValueTarget.value
   if (!target || searchMode.value === 'domains') return null
@@ -59,8 +62,21 @@ const observedValueField = computed(() => {
   if (!canReadService.value && (field === 'service' || field === 'product')) return null
   return field
 })
+const dynamicValueQuery = computed(() => {
+  if (!showSearchCard.value) return null
+  const field = observedValueField.value
+  if (field !== 'asn' && field !== 'org') return null
+  const prefix = valueHint.value?.valueContext?.prefix?.trim() || ''
+  const minLength = field === 'org' ? 2 : 1
+  if (prefix.length < minLength || prefix.length > 80) return null
+  return { field, prefix, key: `${field}:${prefix.toLowerCase()}` }
+})
 const valueSuggestions = computed(() => {
   const entry = observedValueCatalog.get(observedValueField.value)
+  const dynamicEntry = dynamicValueQuery.value ? dynamicValueCatalog.get(dynamicValueQuery.value.key) : null
+  const mergedLabels = dynamicEntry?.labels || entry?.labels
+    ? { ...(dynamicEntry?.labels ?? {}), ...(entry?.labels ?? {}) }
+    : null
   return buildSearchValueSuggestions(
     searchInput.value,
     valueHint.value?.valueContext,
@@ -68,7 +84,8 @@ const valueSuggestions = computed(() => {
     tagCatalog.value,
     {
       suppressOnExactMatch: !manualValueHint.value && !syntaxHint.value?.valueContext,
-      observedLabels: entry?.labels ?? null,
+      observedLabels: mergedLabels,
+      extraFallbackValues: dynamicEntry?.values ?? [],
       locale: locale.value,
     },
   )
@@ -152,6 +169,19 @@ watch(showSearchCard, (shown) => { if (!shown) manualValueTarget.value = null },
 watch(manualValueHint, (hint) => { if (!hint) manualValueTarget.value = null })
 watch(() => showSearchCard.value ? observedValueField.value : null, (field) => {
   if (field) loadObservedValues(field)
+})
+watch(() => dynamicValueQuery.value?.key ?? null, () => {
+  if (dynamicValueTimer) {
+    clearTimeout(dynamicValueTimer)
+    dynamicValueTimer = null
+  }
+  const target = dynamicValueQuery.value
+  if (!target) return
+  if (dynamicValueCatalog.has(target.key)) return
+  dynamicValueTimer = setTimeout(() => {
+    dynamicValueTimer = null
+    loadDynamicValues(target.field, target.prefix, target.key)
+  }, 150)
 })
 watch(syntaxSuggestions, (suggestions, previous) => {
   const selected = previous[activeSuggestion.value]
@@ -302,7 +332,9 @@ function describeSearchField(field, operator) {
 
 async function fillSuggestion(suggestion) {
   manualValueTarget.value = null
+  const unchanged = suggestion.value === searchInput.value
   searchInput.value = suggestion.value
+  if (unchanged) showSearchCard.value = false
   await nextTick()
   searchInputRef.value?.focus()
   searchInputRef.value?.setSelectionRange(suggestion.value.length, suggestion.value.length)
@@ -601,6 +633,32 @@ async function loadObservedValues(field) {
   }
 }
 
+async function loadDynamicValues(field, prefix, key) {
+  if (dynamicValueCatalog.has(key)) return
+  dynamicValueController?.abort()
+  const controller = new AbortController()
+  dynamicValueController = controller
+  try {
+    const { data } = await http.get('/api/search/values', {
+      params: { field, q: prefix },
+      timeout: 1500,
+      signal: controller.signal,
+    })
+    if (controller.signal.aborted) return
+    const values = Array.isArray(data?.fallback_values) ? data.fallback_values.filter((value) => typeof value === 'string') : []
+    const labels = data?.labels && typeof data.labels === 'object' ? data.labels : {}
+    if (dynamicValueCatalog.size >= 64) {
+      const oldestKey = dynamicValueCatalog.keys().next().value
+      if (oldestKey !== undefined) dynamicValueCatalog.delete(oldestKey)
+    }
+    dynamicValueCatalog.set(key, { values, labels })
+  } catch {
+    /* Fall back to observed and static suggestions when prefix lookup fails. */
+  } finally {
+    if (dynamicValueController === controller) dynamicValueController = null
+  }
+}
+
 function previousPage() {
   runSearch(Math.max(0, offset.value - PAGE_SIZE))
 }
@@ -661,6 +719,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentClick)
   resetSearch()
+  if (dynamicValueTimer) clearTimeout(dynamicValueTimer)
+  dynamicValueController?.abort()
   observedValuesController.abort()
 })
 </script>
