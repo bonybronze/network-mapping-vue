@@ -24,8 +24,10 @@ const searchDocsUrl = 'https://docs.abdc.world/s/SEARCH_SYNTAX/'
 const STORAGE_KEY = 'network_mapping_search_history'
 const SEARCH_MODE_KEY = 'network_mapping_search_mode'
 const SEARCH_VIEW_KEY = 'network_mapping_search_result_view'
+const SEARCH_PAGE_SIZE_KEY = 'network_mapping_search_page_size'
 const MAX_HISTORY = 12
-const PAGE_SIZE = 50
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50, 100]
+const DEFAULT_PAGE_SIZE = 10
 
 const searchParams = new URLSearchParams(window.location.search)
 const initialQuery = searchParams.get('q')?.trim() || ''
@@ -138,9 +140,10 @@ const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== fa
 const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const resultsTableRef = ref(null)
 const hasActiveView = computed(() => Boolean(searchResult.value || activeSearch.value || loading.value))
+const pageSize = ref(loadPageSize())
 const totalResults = computed(() => searchResult.value?.total || 0)
-const totalPages = computed(() => Math.max(1, Math.ceil(totalResults.value / PAGE_SIZE)))
-const currentPage = computed(() => Math.floor(offset.value / PAGE_SIZE) + 1)
+const totalPages = computed(() => Math.max(1, Math.ceil(totalResults.value / pageSize.value)))
+const currentPage = computed(() => Math.floor(offset.value / pageSize.value) + 1)
 const pageStart = computed(() => (searchResult.value?.items?.length ? offset.value + 1 : 0))
 const pageEnd = computed(() => offset.value + (searchResult.value?.items?.length || 0))
 const visiblePageNumbers = computed(() => {
@@ -154,7 +157,7 @@ const visiblePageNumbers = computed(() => {
 })
 function goToPage(page) {
   const target = Math.max(1, Math.min(totalPages.value, page))
-  const nextOffset = (target - 1) * PAGE_SIZE
+  const nextOffset = (target - 1) * pageSize.value
   if (nextOffset !== offset.value) runSearch(nextOffset)
 }
 const searchMode = ref(loadSearchMode())
@@ -269,6 +272,14 @@ function loadSearchMode() {
     if (saved === 'statistics' || saved === 'domains') return saved
   } catch { /* Use the default when storage is unavailable. */ }
   return 'mapping'
+}
+
+function loadPageSize() {
+  try {
+    const saved = Number(localStorage.getItem(SEARCH_PAGE_SIZE_KEY))
+    if (PAGE_SIZE_OPTIONS.includes(saved)) return saved
+  } catch { /* Use the default when storage is unavailable. */ }
+  return DEFAULT_PAGE_SIZE
 }
 
 function loadResultView() {
@@ -435,7 +446,7 @@ async function runView(view, nextOffset = 0, generateIfNeeded = false) {
     const response = await http.post('/api/search/v2', {
       query: activeSearch.value.query,
       asset_type: view,
-      limit: PAGE_SIZE,
+      limit: pageSize.value,
       offset: nextOffset,
       sort_field: sortField.value,
       sort_order: sortOrder.value,
@@ -664,11 +675,17 @@ async function loadDynamicValues(field, prefix, key) {
 }
 
 function previousPage() {
-  runSearch(Math.max(0, offset.value - PAGE_SIZE))
+  runSearch(Math.max(0, offset.value - pageSize.value))
 }
 
 function nextPage() {
-  if (searchResult.value && offset.value + PAGE_SIZE < searchResult.value.total) runSearch(offset.value + PAGE_SIZE)
+  if (searchResult.value && offset.value + pageSize.value < searchResult.value.total) runSearch(offset.value + pageSize.value)
+}
+
+function changePageSize() {
+  if (!PAGE_SIZE_OPTIONS.includes(pageSize.value)) pageSize.value = DEFAULT_PAGE_SIZE
+  try { localStorage.setItem(SEARCH_PAGE_SIZE_KEY, String(pageSize.value)) } catch { /* Keep the choice for this page only. */ }
+  rerunActiveViewForSort()
 }
 
 function changeSortField() {
@@ -686,7 +703,7 @@ function openExportDialog() {
   exportNotice.value = null
   exportDialogRef.value?.open({
     query: activeSearch.value.query,
-    page: { offset: offset.value, limit: PAGE_SIZE, count: searchResult.value.items.length },
+    page: { offset: offset.value, limit: pageSize.value, count: searchResult.value.items.length },
     sortField: sortField.value,
     sortOrder: sortOrder.value,
   })
@@ -968,11 +985,23 @@ onBeforeUnmount(() => {
             <SearchDomainEndpointsTable v-if="resultView === 'domain_endpoint'" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
             <SearchResultsTable v-else ref="resultsTableRef" :items="searchResult.items" :can-read-web="canReadWeb" :can-read-service="canReadService" />
           </div>
-          <div v-if="searchResult.total > PAGE_SIZE" class="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2 text-xs opacity-70">
+          <div v-if="searchResult.total > 0" class="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-base-content/70">
               <span>{{ tr('第 {0} / {1} 页 · 第 {2}–{3} 条', [currentPage, totalPages, pageStart, pageEnd]) }}</span>
+              <label class="inline-flex items-center gap-1.5">
+                <span>{{ tr('每页') }}</span>
+                <select
+                  v-model.number="pageSize"
+                  class="select select-bordered select-xs w-auto min-w-0 text-base-content"
+                  :aria-label="tr('每页数量')"
+                  :disabled="loading"
+                  @change="changePageSize"
+                >
+                  <option v-for="size in PAGE_SIZE_OPTIONS" :key="size" :value="size">{{ size }} {{ tr('条') }}</option>
+                </select>
+              </label>
             </div>
-            <div class="join">
+            <div v-if="totalPages > 1" class="join">
               <button type="button" class="btn btn-sm join-item" :disabled="loading || currentPage === 1" @click="goToPage(1)">{{ tr("首页") }}</button>
               <button type="button" class="btn btn-sm join-item" :disabled="loading || offset === 0" @click="previousPage">{{ tr("上一页") }}</button>
               <template v-for="(page, index) in visiblePageNumbers" :key="page">
@@ -986,7 +1015,7 @@ onBeforeUnmount(() => {
                   @click="goToPage(page)"
                 >{{ page }}</button>
               </template>
-              <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + PAGE_SIZE >= totalResults" @click="nextPage">{{ tr("下一页") }}</button>
+              <button type="button" class="btn btn-sm join-item" :disabled="loading || offset + pageSize >= totalResults" @click="nextPage">{{ tr("下一页") }}</button>
             </div>
           </div>
         </template>
