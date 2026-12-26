@@ -15,8 +15,21 @@ function apiPath(config = {}) {
 function shouldHandleUnauthorizedResponse(response) {
   const path = apiPath(response?.config)
   if (!path) return false
-  const publicPage = ['/login', '/login.html', '/do-not-scan', '/do-not-scan.html'].includes(window.location.pathname)
-  return !publicPage || (path !== '/api/login' && path !== '/api/totp/verify' && path !== '/api/do-not-scan/requests')
+  const publicPage = [
+    '/login',
+    '/login.html',
+    '/do-not-scan',
+    '/do-not-scan.html',
+    '/do-not-scan/query',
+    '/do-not-scan/query.html',
+  ].includes(window.location.pathname)
+  return !publicPage || ![
+    '/api/login',
+    '/api/totp/verify',
+    '/api/do-not-scan/status',
+    '/api/do-not-scan/requests',
+    '/api/do-not-scan/requests/query',
+  ].includes(path)
 }
 
 const http = axios.create({ withCredentials: true })

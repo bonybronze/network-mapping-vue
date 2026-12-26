@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { CheckCircle2, Globe, Network, ShieldAlert } from '@lucide/vue'
+import { Ban, CheckCircle2, Globe, Network, ShieldAlert } from '@lucide/vue'
 import { tr } from './i18n/index.js'
 import AppAlert from './components/AppAlert.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -18,6 +18,10 @@ const domainTargetsText = ref('')
 const contactEmail = ref('')
 const userType = ref('enterprise')
 
+const statusLoading = ref(true)
+const featureEnabled = ref(true)
+const statusError = ref('')
+
 const verificationConfig = ref(null)
 const verificationLoading = ref(true)
 const verificationError = ref('')
@@ -32,7 +36,8 @@ const parsedIpTargets = computed(() => parseTargetLines(ipTargetsText.value))
 const parsedDomainTargets = computed(() => parseTargetLines(domainTargetsText.value))
 const verificationRequired = computed(() => requiresHumanVerification(verificationConfig.value))
 const canSubmit = computed(() => (
-  !!verificationConfig.value
+  featureEnabled.value
+  && !!verificationConfig.value
   && !verificationLoading.value
   && !verificationError.value
   && (!verificationRequired.value || !!verificationToken.value)
@@ -50,6 +55,25 @@ function showAlert(type, message, description = '') {
 
 function closeAlert() {
   alertState.value.visible = false
+}
+
+async function loadFeatureStatus() {
+  statusLoading.value = true
+  statusError.value = ''
+  try {
+    const response = await http.get('/api/do-not-scan/status', { timeout: 10000 })
+    featureEnabled.value = response.data?.data?.enabled !== false
+    if (featureEnabled.value) {
+      await loadVerificationConfig()
+    } else {
+      verificationLoading.value = false
+    }
+  } catch {
+    statusError.value = tr('功能状态加载失败，请检查网络或稍后重试。')
+    verificationLoading.value = false
+  } finally {
+    statusLoading.value = false
+  }
 }
 
 async function loadVerificationConfig() {
@@ -113,6 +137,11 @@ async function handleSubmit() {
       return
     }
 
+    if (response.status === 403 && response.data?.code === 'do_not_scan_disabled') {
+      featureEnabled.value = false
+      return
+    }
+
     showAlert(
       'error',
       response.data?.message || tr('提交申请失败'),
@@ -132,11 +161,11 @@ function submitAnother() {
   submittedRecord.value = null
   closeAlert()
   verificationToken.value = ''
-  loadVerificationConfig()
+  loadFeatureStatus()
 }
 
 onMounted(() => {
-  loadVerificationConfig()
+  loadFeatureStatus()
 })
 </script>
 
@@ -167,7 +196,36 @@ onMounted(() => {
     </header>
 
     <main class="flex grow items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
-      <div v-if="submittedRecord" class="card card-lg w-full max-w-xl border-base-300 bg-base-100 card-border">
+      <div v-if="statusLoading" class="card card-lg w-full max-w-xl border-base-300 bg-base-100 card-border">
+        <div class="card-body items-center py-12 text-center">
+          <span class="loading loading-spinner loading-md" />
+          <p class="mt-2 text-sm opacity-70">{{ tr("正在加载页面配置…") }}</p>
+        </div>
+      </div>
+
+      <div v-else-if="statusError" class="card card-lg w-full max-w-xl border-base-300 bg-base-100 card-border">
+        <div class="card-body items-center gap-4 py-10 text-center">
+          <p class="text-sm text-error" role="alert">{{ statusError }}</p>
+          <button type="button" class="btn btn-outline btn-sm" @click="loadFeatureStatus">
+            {{ tr("重试") }}
+          </button>
+        </div>
+      </div>
+
+      <div v-else-if="!featureEnabled" class="card card-lg w-full max-w-xl border-base-300 bg-base-100 card-border">
+        <div class="card-body items-center gap-4 py-10 text-center">
+          <div class="flex size-14 items-center justify-center rounded-full bg-base-300 text-base-content/70">
+            <Ban class="size-7" aria-hidden="true" />
+          </div>
+          <h1 class="text-xl font-bold">{{ tr("不要扫描功能已关闭") }}</h1>
+          <p class="max-w-md text-sm text-base-content/70">
+            {{ tr("管理员当前已关闭不要扫描申请与查询功能。如有需要，请联系站点管理员。") }}
+          </p>
+          <a href="/login" class="btn btn-neutral btn-sm mt-2">{{ tr("返回登录") }}</a>
+        </div>
+      </div>
+
+      <div v-else-if="submittedRecord" class="card card-lg w-full max-w-xl border-base-300 bg-base-100 card-border">
         <div class="card-body items-center gap-4 text-center">
           <div class="flex size-14 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 class="size-8" aria-hidden="true" />
@@ -197,10 +255,13 @@ onMounted(() => {
           </div>
 
           <div class="card-actions mt-2 flex-wrap justify-center gap-3">
-            <button type="button" class="btn btn-neutral" @click="submitAnother">
+            <a :href="`/do-not-scan/query?id=${encodeURIComponent(submittedRecord.id)}`" class="btn btn-neutral">
+              {{ tr("查询申请进度") }}
+            </a>
+            <button type="button" class="btn btn-outline" @click="submitAnother">
               {{ tr("继续提交新申请") }}
             </button>
-            <a href="/login" class="btn btn-outline">
+            <a href="/login" class="btn btn-ghost">
               {{ tr("返回登录") }}
             </a>
           </div>
@@ -335,7 +396,10 @@ onMounted(() => {
           </div>
 
           <div class="card-actions items-center justify-between gap-3 pt-2">
-            <a href="/login" class="link link-hover text-sm opacity-75">{{ tr("返回登录") }}</a>
+            <div class="flex flex-wrap items-center gap-4 text-sm">
+              <a href="/do-not-scan/query" class="link link-hover opacity-75">{{ tr("查询申请进度") }}</a>
+              <a href="/login" class="link link-hover opacity-75">{{ tr("返回登录") }}</a>
+            </div>
             <button
               type="submit"
               class="btn btn-neutral min-w-36"

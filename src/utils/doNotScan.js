@@ -99,6 +99,27 @@ export function isValidDomainTarget(raw) {
   return DOMAIN_REGEX.test(value)
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function validateDoNotScanQuery({ id = '', contactEmail = '' } = {}) {
+  const trimmedId = String(id).trim()
+  if (!UUID_REGEX.test(trimmedId)) {
+    return { valid: false, message: tr('请输入有效的申请编号（UUID 格式）') }
+  }
+  const trimmedEmail = String(contactEmail).trim()
+  if (!trimmedEmail || trimmedEmail.length > 254 || !EMAIL_REGEX.test(trimmedEmail)) {
+    return { valid: false, message: tr('请填写有效的联系邮箱') }
+  }
+  return {
+    valid: true,
+    message: '',
+    payload: {
+      id: trimmedId,
+      contact_email: trimmedEmail,
+    },
+  }
+}
+
 export function validateDoNotScanForm({
   title = '',
   ipTargetsText = '',

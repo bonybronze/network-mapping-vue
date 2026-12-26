@@ -20,6 +20,7 @@ const { focusField: focusCapsLockField, updateCapsLock, clearCapsLock, isCapsLoc
 const oidc = ref(null)
 const oidcRedirect = ref('')
 const registrationInvitation = ref('')
+const doNotScanEnabled = ref(false)
 const { resolvedTheme } = useTheme()
 const verificationConfig = ref(null)
 const verificationLoading = ref(true)
@@ -87,6 +88,9 @@ onMounted(() => {
   loadVerificationConfig()
   http.get('/api/auth/oidc/status', { timeout: 5000 }).then(response => {
     oidc.value = response.data?.data
+  }).catch(() => {})
+  http.get('/api/do-not-scan/status', { timeout: 5000 }).then(response => {
+    doNotScanEnabled.value = Boolean(response.data?.data?.enabled)
   }).catch(() => {})
   nextTick(() => {
     usernameInputRef.value?.focus()
@@ -326,8 +330,9 @@ function backToLogin() {
               <button v-if="oidc?.enabled" type="button" class="btn btn-outline w-full" @click="startOidc">
                 {{ registrationInvitation ? tr('接受邀请并使用企业身份登录') : oidc.display_name || tr('企业单点登录') }}
               </button>
-              <div class="w-full pt-1 text-center">
+              <div v-if="doNotScanEnabled" class="flex w-full items-center justify-center gap-4 pt-1 text-center">
                 <a href="/do-not-scan" class="link link-hover text-xs opacity-70">{{ tr("不要扫描申请") }}</a>
+                <a href="/do-not-scan/query" class="link link-hover text-xs opacity-70">{{ tr("查询申请进度") }}</a>
               </div>
             </div>
           </div>

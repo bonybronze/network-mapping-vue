@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Check, ExternalLink, Eye, RefreshCw, Search, ShieldBan, X } from '@lucide/vue'
+import { Check, ExternalLink, Eye, Mail, RefreshCw, Save, Search, ShieldBan, SlidersHorizontal, X } from '@lucide/vue'
 import { tr } from '../i18n/index.js'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import AppAlert from '@/components/AppAlert.vue'
+import DeviceInfoBadge from '@/components/DeviceInfoBadge.vue'
 import TablePagination from '@/components/TablePagination.vue'
 import http from '@/utils/http'
+import { deviceTypeLabel } from '@/utils/clientDevice.js'
 import { requestStatusLabel, userTypeLabel } from '@/utils/doNotScan.js'
 
 const PAGE_SIZE = 20
@@ -19,6 +21,18 @@ const items = ref([])
 const loading = ref(false)
 const actionLoading = ref(false)
 const alerts = ref([])
+
+const settingsLoading = ref(false)
+const settingsSaving = ref(false)
+const settingsForm = ref({ enabled: true, auto_send_email: false })
+const savedSettings = ref({ enabled: true, auto_send_email: false })
+const settingsRevision = ref(0)
+const mailConfigured = ref(false)
+
+const settingsDirty = computed(() => (
+  settingsForm.value.enabled !== savedSettings.value.enabled
+  || settingsForm.value.auto_send_email !== savedSettings.value.auto_send_email
+))
 
 const detailRecord = ref(null)
 const reviewDialog = ref({
@@ -49,6 +63,57 @@ function statusBadgeClass(status) {
   if (status === 'approved') return 'badge-success'
   if (status === 'rejected') return 'badge-error'
   return 'badge-warning'
+}
+
+function headerEntries(headers) {
+  if (!headers || typeof headers !== 'object') return []
+  return Object.entries(headers)
+}
+
+async function loadSettings() {
+  settingsLoading.value = true
+  try {
+    const response = await http.get('/api/admin/do-not-scan/settings')
+    const data = response.data?.data || {}
+    const next = {
+      enabled: data.enabled !== false,
+      auto_send_email: Boolean(data.auto_send_email),
+    }
+    settingsForm.value = { ...next }
+    savedSettings.value = { ...next }
+    settingsRevision.value = Number(data.revision || 0)
+    mailConfigured.value = Boolean(data.mail_configured)
+  } catch (error) {
+    pushAlert('error', tr('读取不要扫描功能配置失败'), error?.response?.data?.message || '')
+  } finally {
+    settingsLoading.value = false
+  }
+}
+
+async function saveSettings() {
+  if (settingsSaving.value || !settingsDirty.value) return
+  settingsSaving.value = true
+  try {
+    const response = await http.put('/api/admin/do-not-scan/settings', {
+      enabled: settingsForm.value.enabled,
+      auto_send_email: settingsForm.value.auto_send_email,
+      expected_revision: settingsRevision.value,
+    })
+    const data = response.data?.data || {}
+    const next = {
+      enabled: data.enabled !== false,
+      auto_send_email: Boolean(data.auto_send_email),
+    }
+    settingsForm.value = { ...next }
+    savedSettings.value = { ...next }
+    settingsRevision.value = Number(data.revision || 0)
+    mailConfigured.value = Boolean(data.mail_configured)
+    pushAlert('success', tr('不要扫描功能配置已保存'))
+  } catch (error) {
+    pushAlert('error', tr('保存不要扫描功能配置失败'), error?.response?.data?.message || '')
+  } finally {
+    settingsSaving.value = false
+  }
 }
 
 async function loadRequests() {
@@ -152,6 +217,7 @@ async function submitReviewDecision() {
 }
 
 onMounted(() => {
+  loadSettings()
   loadRequests()
 })
 </script>
@@ -186,6 +252,10 @@ onMounted(() => {
           <ExternalLink class="size-4" aria-hidden="true" />
           {{ tr("打开申请页面") }}
         </a>
+        <a href="/do-not-scan/query" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm gap-1.5">
+          <ExternalLink class="size-4" aria-hidden="true" />
+          {{ tr("打开查询页面") }}
+        </a>
         <router-link to="/setting/runtime" class="btn btn-ghost btn-sm">
           {{ tr("查看运行排除策略") }}
         </router-link>
@@ -193,6 +263,69 @@ onMounted(() => {
           <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" aria-hidden="true" />
           {{ tr("刷新") }}
         </button>
+      </div>
+    </div>
+
+    <div class="card card-border border-base-300 bg-base-100">
+      <div class="card-body gap-4 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <SlidersHorizontal class="size-4 opacity-70" aria-hidden="true" />
+            <h2 class="text-base font-semibold">{{ tr("功能控制与邮件通知") }}</h2>
+          </div>
+          <button
+            type="button"
+            class="btn btn-neutral btn-sm gap-1.5"
+            :disabled="settingsLoading || settingsSaving || !settingsDirty"
+            @click="saveSettings"
+          >
+            <Save class="size-4" aria-hidden="true" />
+            {{ settingsSaving ? tr("保存中...") : tr("保存配置") }}
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label class="flex cursor-pointer items-start justify-between gap-4 rounded-box border border-base-300 bg-base-200/40 p-3.5">
+            <div class="min-w-0">
+              <div class="text-sm font-medium">{{ tr("开启不要扫描功能") }}</div>
+              <p class="mt-1 text-xs opacity-70">
+                {{ tr("关闭后将停用公开的不要扫描申请与进度查询入口，管理后台仍可查看历史记录。") }}
+              </p>
+            </div>
+            <input
+              v-model="settingsForm.enabled"
+              type="checkbox"
+              class="toggle toggle-primary mt-0.5 shrink-0"
+              :disabled="settingsLoading || settingsSaving"
+            >
+          </label>
+
+          <label class="flex cursor-pointer items-start justify-between gap-4 rounded-box border border-base-300 bg-base-200/40 p-3.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2 text-sm font-medium">
+                <Mail class="size-4 opacity-70" aria-hidden="true" />
+                <span>{{ tr("自动发送邮件至提交邮箱") }}</span>
+                <span v-if="!settingsLoading && !mailConfigured" class="badge badge-warning badge-xs">
+                  {{ tr("未配置发信邮箱") }}
+                </span>
+              </div>
+              <p class="mt-1 text-xs opacity-70">
+                {{ tr("开启后，在用户提交申请以及管理员审核通过/拒绝时，系统将自动发送通知邮件到提交的联系邮箱。") }}
+              </p>
+            </div>
+            <input
+              v-model="settingsForm.auto_send_email"
+              type="checkbox"
+              class="toggle toggle-primary mt-0.5 shrink-0"
+              :disabled="settingsLoading || settingsSaving"
+            >
+          </label>
+        </div>
+
+        <div v-if="settingsForm.auto_send_email && !settingsLoading && !mailConfigured" role="alert" class="alert alert-warning text-xs">
+          <span>{{ tr("当前尚未配置可用的邮件通知渠道或 SMTP 发件服务器，自动发信将在完成邮件配置后生效。") }}</span>
+          <router-link to="/setting/notifications" class="btn btn-ghost btn-xs shrink-0">{{ tr("前往通知渠道配置") }}</router-link>
+        </div>
       </div>
     </div>
 
@@ -361,6 +494,21 @@ onMounted(() => {
             <div class="text-xs opacity-65">{{ tr("来源 IP") }}</div>
             <div class="mt-0.5 font-mono">{{ detailRecord.source_ip || '—' }}</div>
           </div>
+          <div>
+            <div class="text-xs opacity-65">{{ tr("设备类型") }}</div>
+            <div class="mt-0.5 font-medium">
+              {{ deviceTypeLabel(detailRecord.client_device?.deviceType) || tr("未知") }}
+              <span v-if="detailRecord.client_device?.deviceModel" class="ml-1 text-xs opacity-70">
+                ({{ detailRecord.client_device.deviceModel }})
+              </span>
+            </div>
+          </div>
+          <div>
+            <div class="text-xs opacity-65">{{ tr("提交设备") }}</div>
+            <div class="mt-1">
+              <DeviceInfoBadge :device="detailRecord.client_device" :user-agent="detailRecord.user_agent || ''" />
+            </div>
+          </div>
           <div v-if="detailRecord.reviewed_at">
             <div class="text-xs opacity-65">{{ tr("审核人") }}</div>
             <div class="mt-0.5">{{ detailRecord.reviewed_by_username || '—' }}</div>
@@ -393,6 +541,29 @@ onMounted(() => {
             </div>
             <div v-if="detailRecord.domain_targets?.length" class="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-box border border-base-300 p-2.5">
               <span v-for="target in detailRecord.domain_targets" :key="target" class="badge badge-outline font-mono text-xs">{{ target }}</span>
+            </div>
+            <p v-else class="text-xs opacity-55">{{ tr("无") }}</p>
+          </div>
+
+          <div>
+            <div class="mb-1.5 text-xs font-semibold opacity-70">
+              {{ tr("提交请求头") }}
+            </div>
+            <div v-if="headerEntries(detailRecord.request_headers).length" class="max-h-48 overflow-y-auto rounded-box border border-base-300 bg-base-200/40 p-2.5">
+              <dl class="space-y-1.5 font-mono text-xs">
+                <div
+                  v-for="[name, value] in headerEntries(detailRecord.request_headers)"
+                  :key="name"
+                  class="grid grid-cols-1 gap-0.5 sm:grid-cols-[11rem_1fr] sm:gap-2"
+                >
+                  <dt class="font-semibold text-base-content/70 break-all">{{ name }}</dt>
+                  <dd class="break-all text-base-content">{{ value }}</dd>
+                </div>
+              </dl>
+            </div>
+            <div v-else-if="detailRecord.user_agent" class="rounded-box border border-base-300 bg-base-200/40 p-2.5 font-mono text-xs break-all">
+              <span class="font-semibold text-base-content/70">user-agent: </span>
+              <span>{{ detailRecord.user_agent }}</span>
             </div>
             <p v-else class="text-xs opacity-55">{{ tr("无") }}</p>
           </div>

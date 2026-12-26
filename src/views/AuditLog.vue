@@ -44,7 +44,8 @@ const categoryLabels = {
   get configuration() { return tr("系统配置") },
   get data_access() { return tr("数据访问") },
   get backup() { return tr("数据备份") },
-  get audit() { return tr("审计系统") }
+  get audit() { return tr("审计系统") },
+  get do_not_scan() { return tr("排除扫描") }
 }
 
 const actionLabels = {
@@ -88,6 +89,10 @@ const actionLabels = {
   get 'backup.es.slm.execute_retention'() { return tr("触发 ES SLM 保留期清理") },
   get 'backup.es.restore_mode.enter'() { return tr("进入 ES 备份恢复模式") },
   get 'backup.es.restore_mode.exit'() { return tr("退出 ES 备份恢复模式") },
+  get 'do_not_scan.submit'() { return tr("提交不要扫描申请") },
+  get 'do_not_scan.approve'() { return tr("通过不要扫描申请") },
+  get 'do_not_scan.reject'() { return tr("拒绝不要扫描申请") },
+  get 'do_not_scan.settings_update'() { return tr("更新不要扫描配置") },
   get 'cli.backup.es.restore_mode.enter'() { return tr("CLI 进入 ES 备份恢复模式") },
   get 'cli.backup.es.restore_mode.exit'() { return tr("CLI 退出 ES 备份恢复模式") },
   get 'audit.query'() { return tr("查询审计日志") },

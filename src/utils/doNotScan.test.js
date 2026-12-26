@@ -8,6 +8,7 @@ import {
   requestStatusLabel,
   userTypeLabel,
   validateDoNotScanForm,
+  validateDoNotScanQuery,
 } from './doNotScan.js'
 
 test('parses and validates IPv4, IPv6, CIDR and domain targets', () => {
@@ -75,4 +76,19 @@ test('validates Do Not Scan form fields and builds request payload', () => {
   } finally {
     i18n.global.locale.value = previous
   }
+})
+
+test('validates Do Not Scan public query inputs', () => {
+  const ok = validateDoNotScanQuery({
+    id: '019c0000-0000-7000-8000-000000000001',
+    contactEmail: 'security@example.com',
+  })
+  assert.equal(ok.valid, true)
+  assert.deepEqual(ok.payload, {
+    id: '019c0000-0000-7000-8000-000000000001',
+    contact_email: 'security@example.com',
+  })
+
+  assert.equal(validateDoNotScanQuery({ id: 'not-a-uuid', contactEmail: 'security@example.com' }).valid, false)
+  assert.equal(validateDoNotScanQuery({ id: '019c0000-0000-7000-8000-000000000001', contactEmail: 'bad' }).valid, false)
 })
