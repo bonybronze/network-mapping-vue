@@ -1,14 +1,21 @@
 <script setup>
+import { computed } from 'vue'
 import { tr } from '../i18n/index.js'
-import LanguageSelect from './LanguageSelect.vue'
+import ErrorPage from './ErrorPage.vue'
+import { resolveStartupErrorStatus } from '../utils/errorPages.js'
 
-defineProps({ retry: { type: Function, required: true } })
+const props = defineProps({
+  retry: { type: Function, required: true },
+  statusCode: { type: [Number, String], default: null },
+})
+
+const resolvedStatus = computed(() => resolveStartupErrorStatus(props.statusCode))
 </script>
 
 <template>
-  <main class="flex min-h-screen flex-col items-center justify-center gap-4 bg-base-200 p-6">
-    <LanguageSelect />
-    <p role="alert">{{ tr('应用初始化失败，请检查网络或部署配置后重试。') }}</p>
-    <button type="button" class="btn btn-neutral btn-sm" @click="retry">{{ tr('重新加载') }}</button>
-  </main>
+  <ErrorPage
+    :status-code="resolvedStatus"
+    :description="tr('应用初始化失败，请检查网络或部署配置后重试。')"
+    :on-retry="retry"
+  />
 </template>

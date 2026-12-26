@@ -36,7 +36,7 @@ const props = defineProps({
 // sparse ones stay compact. Every minimum fits the header label plus chevron.
 // computed 而非 setup 常量：tr() 读取响应式 locale，语言切换时表头随页面更新。
 const columns = computed(() => [
-  { key: 'ip', label: 'IP', default: 204, min: 184, natural: true },
+  { key: 'ip', label: 'IP', default: 172, min: 152, natural: true },
   { key: 'domains', label: tr('域名'), default: 215, min: 160 },
   { key: 'port', label: tr("端口"), default: 96, min: 88, natural: true },
   ...(props.canReadService ? [

@@ -26,7 +26,10 @@ async function start() {
       window.location.replace(loginUrl())
       return
     }
-    const fallback = createApp(StartupFailure, { retry: () => { fallback.unmount(); start() } }).use(i18n)
+    const fallback = createApp(StartupFailure, {
+      statusCode: error.response?.status,
+      retry: () => { fallback.unmount(); start() },
+    }).use(i18n)
     fallback.mount(root)
   }
 }

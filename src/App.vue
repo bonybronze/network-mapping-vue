@@ -9,6 +9,7 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Bell, BookOpenText, Group, Radar } from '@lucide/vue'
 import http, { clearSessionToken } from './utils/http'
 import ReLoginModal from './components/ReLoginModal.vue'
+import ErrorPage from './components/ErrorPage.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
 import SidebarVersionUpdates from '@/components/SidebarVersionUpdates.vue'
@@ -20,7 +21,7 @@ import { canAccessPage, defaultPage } from './utils/pageAccess.js'
 const route = useRoute()
 const router = useRouter()
 const navbarTitle = computed(() => tr(route.meta?.title || '仪表盘'))
-watch(navbarTitle, title => { document.title = `${title} · Cyberspace Mapping` }, { immediate: true })
+const isErrorRoute = computed(() => Boolean(route.meta?.isErrorPage))
 const logoutLoading = ref(false)
 const drawerOpen = ref(true)
 const activeSettingsTab = ref('user')
@@ -41,6 +42,17 @@ watch([isAdmin, () => route.path], ([admin, path]) => {
     ? 'system' : 'user'
 }, { immediate: true })
 const canOpenPage = computed(() => canAccessPage(access.value, route.path))
+const isRedirectingHome = computed(() => Boolean(access.value && route.path === '/' && !canOpenPage.value))
+const showForbiddenPage = computed(() => Boolean(access.value && !isErrorRoute.value && !canOpenPage.value && !isRedirectingHome.value))
+const forbiddenDescription = computed(() => (
+  isAdmin.value && (route.name === 'backup-management' || route.name === 'postgresql-backup-management')
+    ? tr('当前部署不提供应用内备份管理。')
+    : tr('当前账号未获授予此页面的权限。')
+))
+const fallbackHomePath = computed(() => access.value ? defaultPage(access.value) : '/')
+watch([navbarTitle, isErrorRoute, showForbiddenPage], ([title, isError, forbidden]) => {
+  if (!isError && !forbidden) document.title = `${title} · Cyberspace Mapping`
+}, { immediate: true })
 const frontendVersion = packageInfo.version
 const serverVersion = ref('')
 const maintenanceStatus = ref(null)
@@ -252,7 +264,14 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restor
 </script>
 
 <template>
-  <div class="font-sans bg-base-200 drawer lg:drawer-open">
+  <router-view v-if="isErrorRoute" />
+  <ErrorPage
+    v-else-if="showForbiddenPage"
+    :status-code="403"
+    :description="forbiddenDescription"
+    :home-path="fallbackHomePath"
+  />
+  <div v-else class="font-sans bg-base-200 drawer lg:drawer-open">
     <input id="my-drawer-4" v-model="drawerOpen" type="checkbox" class="drawer-toggle" />
 
     <div class="drawer-content">
@@ -311,9 +330,6 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restor
       </div>
 
       <router-view v-if="canOpenPage" />
-      <div v-else-if="access" class="page-shell">
-        <p class="alert alert-info">{{ isAdmin && (route.name === 'backup-management' || route.name === 'postgresql-backup-management') ? tr('当前部署不提供应用内备份管理。') : tr('当前账号未获授予此页面的权限。') }}</p>
-      </div>
     </div>
 
     <div class="drawer-side is-drawer-close:overflow-visible rounded-tr-xl rounded-br-xl border-r-2 border-r-base-300">
@@ -693,6 +709,11 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restor
                 <li v-if="isAdmin">
                   <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/scan">
                     <span class="whitespace-nowrap">{{ tr("扫描设置") }}</span>
+                  </router-link>
+                </li>
+                <li v-if="isAdmin">
+                  <router-link class="sidebar-submenu-item" exact-active-class="active" to="/setting/do-not-scan">
+                    <span class="whitespace-nowrap">{{ tr("排除扫描审核") }}</span>
                   </router-link>
                 </li>
                 <li v-if="isAdmin">

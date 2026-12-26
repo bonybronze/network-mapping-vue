@@ -10,6 +10,7 @@ const adapters = {
 }
 
 const SUPPORTED_PROVIDERS = new Set(['turnstile', 'recaptcha', 'geetest'])
+const SUPPORTED_ACTIONS = new Set(['login', 'do_not_scan'])
 
 export function parseHumanVerificationConfig(value) {
   if (!value || value.schema_version !== 1 || !Array.isArray(value.actions)) {
@@ -18,12 +19,17 @@ export function parseHumanVerificationConfig(value) {
   if (value.provider === 'none' && value.actions.length === 0 && value.widget === null) {
     return { schema_version: 1, provider: 'none', actions: [], widget: null }
   }
-  if (SUPPORTED_PROVIDERS.has(value.provider) && value.actions.length === 1 && value.actions[0] === 'login'
-    && typeof value.widget?.site_key === 'string' && value.widget.site_key.trim()) {
+  if (
+    SUPPORTED_PROVIDERS.has(value.provider)
+    && value.actions.length > 0
+    && value.actions.every((action) => SUPPORTED_ACTIONS.has(action))
+    && typeof value.widget?.site_key === 'string'
+    && value.widget.site_key.trim()
+  ) {
     return {
       schema_version: 1,
       provider: value.provider,
-      actions: ['login'],
+      actions: [...value.actions],
       widget: {
         site_key: value.widget.site_key,
         theme: value.widget.theme || 'auto',
@@ -44,10 +50,10 @@ export function verificationAdapter(config) {
   return adapter
 }
 
-export function loginProof(config, proof) {
+export function loginProof(config, proof, action = 'login') {
   if (!config) throw new Error(tr("请等待登录验证配置加载完成。"))
   const policy = parseHumanVerificationConfig(config)
-  if (!requiresHumanVerification(policy)) return {}
+  if (!requiresHumanVerification(policy, action)) return {}
   if (policy.provider === 'geetest') {
     if (
       !proof || typeof proof !== 'object'

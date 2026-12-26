@@ -17,6 +17,10 @@ test('shows history for empty input and complete search expressions', () => {
     'http.header.server ~ "nginx"', 'header.Content-Type = "application/json"',
     'header.x-frame-options IN ("DENY", "SAMEORIGIN")', 'EXISTS(http.header.x-jenkins)',
     'NOT EXISTS(http.header.strict-transport-security)', 'has_endpoint(http.header.server:nginx)',
+    'sni = "app.example.com" AND cert ~ "Let\'s Encrypt"',
+    'tls.sni = "pay.example.com" AND tls.cert = "CN=example.com"',
+    'domain_suffix = "example.com" AND scheme = "https" AND http.status = 200 AND cdn_flag = true',
+    'http.host = "app.example.com"',
   ]) {
     assert.equal(getSearchSyntaxHint(query), null, query)
   }
@@ -63,6 +67,9 @@ test('suggests the available operators for each field, including aliases', () =>
     ['http.header', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
     ['http.header_name', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
     ['http.header.server', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
+    ['sni', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
+    ['cert', ['=', '!=', '~', '!~', 'IN', 'NOT IN', 'EXISTS']],
+    ['http.status', ['=', '!=', '>', '>=', '<', '<=', 'IN', 'NOT IN', 'EXISTS']],
   ]
   for (const [field, operators] of cases) {
     const hint = getSearchSyntaxHint(field)
@@ -121,6 +128,34 @@ test('includes the meaning of the operator on both syntax and value suggestions'
     const description = searchOperatorDescription(operator)
     assert.ok(description && Object.hasOwn(english, description), operator)
   }
+})
+
+test('matches field segments and substrings with matchStart highlighting', () => {
+  const sanHint = getSearchSyntaxHint('san')
+  assert.equal(sanHint.message, '请补全搜索字段或关键字')
+  assert.deepEqual(sanHint.suggestions[0], {
+    text: 'tls.san',
+    matchStart: 4,
+    matchLength: 3,
+    value: 'tls.san',
+  })
+
+  const issuerHint = getSearchSyntaxHint('port = 443 AND issuer')
+  assert.deepEqual(issuerHint.suggestions[0], {
+    text: 'tls.issuer',
+    matchStart: 4,
+    matchLength: 6,
+    value: 'port = 443 AND tls.issuer',
+  })
+
+  const statusHint = getSearchSyntaxHint('status')
+  const texts = statusHint.suggestions.map(({ text }) => text)
+  assert.equal(texts[0], 'status_code')
+  assert.ok(texts.includes('http.status'))
+  assert.ok(texts.includes('os.status'))
+  const httpStatus = statusHint.suggestions.find(({ text }) => text === 'http.status')
+  assert.equal(httpStatus.matchStart, 5)
+  assert.equal(httpStatus.matchLength, 6)
 })
 
 test('flags unfamiliar fields and malformed expressions immediately', () => {

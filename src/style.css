@@ -9,11 +9,17 @@
     scrollbar-gutter: stable;
     --maintenance-label-bg: #fef3c7;
     --maintenance-label-text: #78350f;
+    --error-code-color: #09090b;
 }
 
 :root[data-theme="dark"] {
     --maintenance-label-bg: #452f12;
     --maintenance-label-text: #fde68a;
+    --error-code-color: #f8fafc;
+}
+
+.error-status-code {
+    color: var(--error-code-color);
 }
 
 /* Monochrome tech icons (black fill or currentColor stroke rendered via <img>)

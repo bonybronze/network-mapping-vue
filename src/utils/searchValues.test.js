@@ -3,9 +3,12 @@ import test from 'node:test'
 import { getSearchSyntaxHint } from './searchSyntax.js'
 import { buildSearchValueSuggestions, searchObservationField, supportsSearchValues } from './searchValues.js'
 
-function suggestions(query, { observed = [], tags = [], includeValuePrefixes = false, suppressOnExactMatch = false } = {}) {
+function suggestions(
+  query,
+  { observed = [], observedLabels = null, extraFallbackValues = [], tags = [], includeValuePrefixes = false, suppressOnExactMatch = false, locale = 'zh-CN' } = {},
+) {
   const context = getSearchSyntaxHint(query, { includeValuePrefixes })?.valueContext
-  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch })
+  return buildSearchValueSuggestions(query, context, observed, tags, { suppressOnExactMatch, observedLabels, extraFallbackValues, locale })
 }
 
 test('preserves complete-query history until explicit value completion', () => {
@@ -50,8 +53,8 @@ test('keeps port syntax and manual input available without port value recommenda
 })
 
 test('prioritizes observed values, removes duplicates and caps displayed candidates', () => {
-  const values = suggestions('service = ', { observed: ['https', 'HTTPS', ...Array.from({ length: 10 }, (_, i) => `service.${i}`)] })
-  assert.equal(values.length, 8)
+  const values = suggestions('service = ', { observed: ['https', 'HTTPS', ...Array.from({ length: 30 }, (_, i) => `service.${i}`)] })
+  assert.equal(values.length, 24)
   assert.equal(values[0].text, 'https')
   assert.equal(values.filter(({ text }) => text.toLowerCase() === 'https').length, 1)
   assert.ok(values.every(({ observed }) => observed))
@@ -62,6 +65,18 @@ test('prioritizes observed values, removes duplicates and caps displayed candida
   assert.equal(searchObservationField('tag'), null)
   assert.equal(supportsSearchValues('tag'), true)
   assert.equal(supportsSearchValues('banner'), false)
+})
+
+test('recommends common services like rdp below observed values even when unobserved', () => {
+  const values = suggestions('service = ', { observed: ['http', 'ssh'] })
+  assert.deepEqual(values.slice(0, 2).map(({ text, observed }) => [text, observed]), [
+    ['http', true],
+    ['ssh', true],
+  ])
+  const rdp = values.find(({ text }) => text === 'rdp')
+  assert.deepEqual(rdp, { text: 'rdp', matchLength: 0, value: 'service = rdp', observed: false })
+  assert.ok(values.indexOf(rdp) > 1)
+  assert.ok(suggestions('service = r', { observed: ['redis'], includeValuePrefixes: true }).some(({ text, observed }) => text === 'rdp' && !observed))
 })
 
 test('offers tech value prefixes automatically while an exact candidate can restore history', () => {
@@ -87,4 +102,101 @@ test('supports observed and common value suggestions for http.header_name', () =
     ['x-powered-by', true],
     ['x-frame-options', false],
   ])
+})
+
+test('attaches org metadata to asn suggestions and supports observed and fallback entries', () => {
+  assert.equal(searchObservationField('asn'), 'asn')
+  const values = suggestions('asn = ', {
+    observed: ['123'],
+    observedLabels: { 123: 'Example Telecom' },
+  })
+  assert.deepEqual(values[0], {
+    text: '123',
+    matchLength: 0,
+    value: 'asn = 123',
+    observed: true,
+    meta: 'Example Telecom',
+  })
+  const cloudflare = values.find(({ text }) => text === '13335')
+  assert.deepEqual(cloudflare, {
+    text: '13335',
+    matchLength: 0,
+    value: 'asn = 13335',
+    observed: false,
+    meta: 'Cloudflare, Inc.',
+  })
+  const prefixed = suggestions('asn = AS41', { includeValuePrefixes: true })
+  assert.equal(prefixed[0].text, '4134')
+  assert.equal(prefixed[0].meta, 'China Telecom')
+})
+
+test('attaches ASN metadata to org/as_org suggestions and supports observed and fallback entries', () => {
+  assert.equal(searchObservationField('org'), 'org')
+  assert.equal(searchObservationField('as_org'), 'org')
+  assert.equal(supportsSearchValues('as_org'), true)
+  const values = suggestions('as_org = ', {
+    observed: ['Example ISP'],
+    observedLabels: { 'Example ISP': 'AS64512' },
+  })
+  assert.deepEqual(values[0], {
+    text: 'Example ISP',
+    matchLength: 0,
+    value: 'as_org = "Example ISP"',
+    observed: true,
+    meta: 'AS64512',
+  })
+  const cf = values.find(({ text }) => text === 'Cloudflare, Inc.')
+  assert.equal(cf.observed, false)
+  assert.equal(cf.meta, 'AS13335')
+})
+
+test('attaches flag code and localized country name to country suggestions', () => {
+  const zhValues = suggestions('country = ', { observed: ['US'], locale: 'zh-CN' })
+  assert.equal(zhValues[0].text, 'US')
+  assert.equal(zhValues[0].observed, true)
+  assert.equal(zhValues[0].countryCode, 'US')
+  assert.ok(zhValues[0].meta.includes('美'))
+
+  const cnFallback = zhValues.find(({ text }) => text === 'CN')
+  assert.equal(cnFallback.observed, false)
+  assert.equal(cnFallback.countryCode, 'CN')
+  assert.ok(cnFallback.meta.includes('中'))
+
+  const enValues = suggestions('country = C', { includeValuePrefixes: true, locale: 'en' })
+  assert.equal(enValues[0].text, 'CN')
+  assert.equal(enValues[0].countryCode, 'CN')
+  assert.equal(enValues[0].meta, 'China')
+
+  const exactAsn = suggestions('asn = 3462', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    extraFallbackValues: ['3462', '34620'],
+    observedLabels: { 3462: 'Data Communication Business Group' },
+  })
+  assert.deepEqual(exactAsn[0], {
+    text: '3462',
+    matchLength: 4,
+    value: 'asn = 3462',
+    observed: false,
+    meta: 'Data Communication Business Group',
+  })
+
+  const exactCountry = suggestions('country = CN', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    locale: 'en',
+  })
+  assert.equal(exactCountry[0].text, 'CN')
+  assert.equal(exactCountry[0].countryCode, 'CN')
+  assert.equal(exactCountry[0].meta, 'China')
+
+  const nauru = suggestions('country = nr', {
+    includeValuePrefixes: true,
+    suppressOnExactMatch: true,
+    locale: 'zh-CN',
+  })
+  assert.equal(nauru[0].text, 'NR')
+  assert.equal(nauru[0].countryCode, 'NR')
+  assert.equal(nauru[0].observed, false)
+  assert.ok(nauru[0].meta.includes('瑙鲁'))
 })
