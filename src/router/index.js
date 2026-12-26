@@ -70,7 +70,12 @@ const router = createRouter({
     { path: '/user/info', component: () => import('../views/PersonalInfo.vue'), meta: { title: '个人信息' } },
     { path: '/user/security', component: () => import('../views/UserSecurity.vue'), meta: { title: '用户安全' } },
     { path: '/user/groups', component: () => import('../views/ConfigGroups.vue'), meta: { title: '组配置' } },
-    { path: '/:pathMatch(.*)*', component: () => import('../views/NotFound-404.vue'), meta: { title: '404' } }
+    { path: '/403', component: () => import('../views/ErrorView.vue'), meta: { title: '禁止访问', isErrorPage: true, errorStatus: 403 } },
+    { path: '/404', component: () => import('../views/ErrorView.vue'), meta: { title: '页面未找到', isErrorPage: true, errorStatus: 404 } },
+    { path: '/500', component: () => import('../views/ErrorView.vue'), meta: { title: '服务器内部错误', isErrorPage: true, errorStatus: 500 } },
+    { path: '/503', component: () => import('../views/ErrorView.vue'), meta: { title: '服务暂不可用', isErrorPage: true, errorStatus: 503 } },
+    { path: '/error/:code(400|403|404|405|429|500|502|503|504)', component: () => import('../views/ErrorView.vue'), meta: { title: '访问出错', isErrorPage: true } },
+    { path: '/:pathMatch(.*)*', component: () => import('../views/NotFound-404.vue'), meta: { title: '页面未找到', isErrorPage: true, errorStatus: 404 } }
   ]
 })
 
