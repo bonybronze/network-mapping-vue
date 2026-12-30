@@ -59,7 +59,7 @@ test('search results table renders fixed columns, compact cells and the tech bad
     assert.match(html, />端口<\/span>/)
     assert.match(html, />443<\/span><span[^>]*>\/tcp<\/span>/)
     assert.doesNotMatch(html, /关联域名/)
-    assert.match(html, /q=domain\+%3D\+%22host\.example\.com%22&amp;generate=0/)
+    assert.match(html, /\/asset\.html\?domain=host\.example\.com/)
     assert.doesNotMatch(html, /cert\.example\.com|provider\.example\.com/)
 
     // Tech chips render fully with icons. The "共N条" badge only appears when the

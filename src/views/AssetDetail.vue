@@ -59,6 +59,7 @@ import {
   resolveCountryCodeFromSummary,
   validCoordinate,
 } from '../utils/assetMap.js'
+import { parseAssetLookupTarget } from '../utils/assetTarget.js'
 
 const { isDark, resolvedTheme } = useTheme()
 const HISTORY_PAGE_SIZE = 50
@@ -542,9 +543,14 @@ function constrainLocationMapPan() {
 }
 
 function submitIp() {
-  const ip = ipInput.value.trim()
-  if (!ip) return
-  window.location.assign(`/asset.html?ip=${encodeURIComponent(ip)}`)
+  const raw = ipInput.value.trim()
+  if (!raw) return
+  const parsed = parseAssetLookupTarget(raw)
+  if (parsed) {
+    window.location.assign(parsed.url)
+    return
+  }
+  window.location.assign(`/asset.html?ip=${encodeURIComponent(raw)}`)
 }
 
 async function loadAsset() {
@@ -736,8 +742,8 @@ const columnHelp = {
               <input
                 v-model="ipInput"
                 class="min-w-0 flex-1 font-mono text-xs"
-                :aria-label="tr(&quot;快速跳转 IP&quot;)"
-                :placeholder="tr(&quot;192.0.2.1 或 2001:db8::1&quot;)"
+                :aria-label="tr(&quot;快速跳转 IP 或域名&quot;)"
+                :placeholder="tr(&quot;输入 IP 或域名，如 example.com&quot;)"
               />
             </label>
             <button class="btn btn-neutral btn-sm join-item" :disabled="loading">{{ loading ? tr("加载中") : tr("搜索") }}</button>

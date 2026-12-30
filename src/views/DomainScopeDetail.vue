@@ -688,7 +688,10 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
               <li v-for="task in detail.tasks" :key="task.task_id"><router-link class="link" :to="`/task/${task.task_id}`">{{ task.stage === 'dns' ? tr('DNS 解析') : tr('端口扫描') }}</router-link> · {{ jobStatuses[task.status] || task.status }} · {{ formatDateTime(task.created_at) }}</li>
             </ul>
           </div>
-          <a v-if="detail.addresses?.length" class="btn btn-sm btn-outline" :href="`/search.html?q=${encodeURIComponent(`domain = &quot;${detail.domain}&quot;`)}`">{{ tr('在资产搜索中查看') }}</a>
+          <div class="flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-neutral" :href="`/asset.html?domain=${encodeURIComponent(detail.domain)}`" target="_blank" rel="noopener noreferrer">{{ tr('查看域名资产详情') }}</a>
+            <a v-if="detail.addresses?.length" class="btn btn-sm btn-outline" :href="`/search.html?q=${encodeURIComponent(`domain = &quot;${detail.domain}&quot;`)}`">{{ tr('在资产搜索中查看') }}</a>
+          </div>
         </template>
       </aside>
     </div>
