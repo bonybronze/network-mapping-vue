@@ -5723,7 +5723,7 @@
   "待导入域名": "Domains to import",
   "提交 {0}，接受 {1}，新增 {2}，忽略 {3}（范围外或被排除）。": "{0} submitted, {1} accepted, {2} new, {3} ignored (out of scope or excluded).",
   "置信度 {0}": "Confidence {0}",
-  "没有「访问所有资产详情」权限，仅显示列表中的信息。": "Without the \"Access all asset details\" permission only list information is shown.",
+  "当前账号无权查看该资产详情，仅显示列表中的信息。": "This account cannot view asset details; only list information is shown.",
   "所属根域": "Root domain",
   "扩展深度": "Expansion depth",
   "下次解析": "Next resolution",
