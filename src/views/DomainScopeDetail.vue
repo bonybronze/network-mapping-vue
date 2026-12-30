@@ -666,7 +666,7 @@ onBeforeUnmount(() => { disposed = true; requests.abort() })
             <span class="badge badge-outline">{{ tr('置信度 {0}', [detail.confidence]) }}</span>
             <span v-if="detail.in_authorized_network" class="badge badge-success badge-soft">{{ tr('授权网段内') }}</span>
           </div>
-          <p v-if="!detail.detail_allowed && detail.detail_allowed !== undefined" class="alert alert-warning alert-soft text-sm">{{ tr('没有「访问所有资产详情」权限，仅显示列表中的信息。') }}</p>
+          <p v-if="!detail.detail_allowed && detail.detail_allowed !== undefined" class="alert alert-warning alert-soft text-sm">{{ tr('当前账号无权查看该资产详情，仅显示列表中的信息。') }}</p>
           <dl class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2 text-sm">
             <dt class="opacity-60">{{ tr('所属根域') }}</dt><dd class="font-mono">{{ detail.suffix || tr('（网段匹配）') }}</dd>
             <dt class="opacity-60">{{ tr('来源') }}</dt><dd><span v-for="source in detail.sources" :key="source" class="badge badge-outline badge-sm mr-1">{{ assetSources[source] || source }}</span></dd>

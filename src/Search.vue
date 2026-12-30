@@ -906,8 +906,6 @@ onBeforeUnmount(() => {
 
       <SearchDomainAssets v-if="isAdmin && searchMode === 'domains' && activeSearch" :query="activeSearch.query" :run="domainRun" />
 
-      <p v-if="searchResult && currentAccess?.search_all_data && !currentAccess?.read_all_assets" class="alert alert-info mt-6" role="status">{{ tr('搜索包含所有测绘数据，但您未获授权查看所有资产详情；部分详情和图标可能无法访问。') }}</p>
-
       <section v-if="showResultSection" class="mt-6 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-base-300/80 pb-3">
           <div class="flex items-center gap-2.5">

@@ -30,8 +30,8 @@ test('analysis access is independent from result access', () => {
     }
     assert.ok(rolePermissions(role).some(permission => permission.id === 'access_analysis'))
     assert.ok(!accessForm(role).permissions.includes('access_analysis'))
-    assert.ok(rolePermissions(role).some(permission => permission.id === 'read_all_assets'))
-    assert.ok(!accessForm(role).permissions.includes('read_all_assets'))
+    assert.ok(!rolePermissions(role).some(permission => permission.id === 'search_all_data' || permission.id === 'read_all_assets'))
+    assert.ok(!accessForm(role, { permissions: ['read_results', 'search_all_data', 'read_all_assets'] }).permissions.includes('read_all_assets'))
     assert.ok(rolePermissions(role).some(permission => permission.id === 'read_web_detection'))
     assert.ok(accessForm(role).permissions.includes('read_web_detection'))
     assert.ok(rolePermissions(role).some(permission => permission.id === 'read_service_identification'))

@@ -24,7 +24,7 @@ const grantedPermissions = computed(() => {
     return available.filter((item) => Boolean(props.access[item.id]))
   }
   if (props.legacyUser) {
-    return available.filter((item) => !['search_all_data', 'read_all_assets', 'access_analysis'].includes(item.id))
+    return available.filter((item) => item.id !== 'access_analysis')
   }
   return []
 })
