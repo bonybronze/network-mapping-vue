@@ -49,6 +49,20 @@ const incomplete = computed(() => props.data?.service_detection_status === 'inco
         <p v-else-if="item.module === 'nats'">NATS {{ item.result.server_version }} · {{ tr("协议版本") }} {{ item.result.protocol_version }}</p>
         <p v-else-if="item.module === 'socks5'">SOCKS5 · {{ item.result.auth_method }}</p>
         <p v-else-if="item.module === 'rtsp'">RTSP {{ item.result.rtsp_version }} · {{ tr("状态码") }} {{ item.result.status_code }}</p>
+        <p v-else-if="item.module === 'kafka'">Kafka ApiVersions · API {{ item.result.api_count }}</p>
+        <p v-else-if="item.module === 'cassandra'">Cassandra CQL {{ item.result.cql_version }} · {{ tr("协议版本") }} v{{ item.result.protocol_version }}</p>
+        <p v-else-if="item.module === 'clickhouse_native'">
+          ClickHouse Native
+          <span v-if="item.result.server_version"> {{ item.result.server_version }}</span>
+          <span v-else> · {{ tr("错误码") }} {{ item.result.error_code }}<span v-if="item.result.auth_required"> {{ tr("· 需要认证") }}</span></span>
+        </p>
+        <p v-else-if="item.module === 'rsync'">Rsync · {{ tr("协议版本") }} {{ item.result.protocol_version }}</p>
+        <p v-else-if="item.module === 'ike'">IKE v{{ item.result.ike_version }} · Exchange {{ item.result.exchange_type }}</p>
+        <p v-else-if="item.module === 'ipmi'">RMCP v{{ item.result.rmcp_version }} · {{ item.result.ipmi_supported ? tr("支持 IPMI") : 'ASF' }}</p>
+        <p v-else-if="item.module === 'cldap'">
+          CLDAP Root DSE<span v-if="item.result.result_code !== undefined"> · {{ tr("响应码：") }}{{ item.result.result_code }}</span>
+        </p>
+        <p v-else-if="item.module === 'l2tp'">L2TP v{{ item.result.protocol_version }} · {{ item.result.message_type?.toUpperCase() }}</p>
         <p v-else-if="item.module === 'elasticsearch_transport'">{{ tr("传输协议版本") }} {{ item.result.transport_version }} · {{ item.result.transport }}</p>
         <p v-else-if="['ldap','ldaps'].includes(item.module)">
           Root DSE · {{ tr("响应码：") }}{{ item.result.result_code }}

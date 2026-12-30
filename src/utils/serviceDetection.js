@@ -8,7 +8,11 @@ export const tcpInventoryServices = [
   { value: 'elasticsearch_transport', label: 'Elasticsearch-compatible Transport', port: 9300, tls: true, category: 'database' },
   { value: 'nats', label: 'NATS', port: 4222, category: 'messaging' },
   { value: 'socks5', label: 'SOCKS5', port: 1080, category: 'web' },
-  { value: 'rtsp', label: 'RTSP', port: 554, category: 'web' }
+  { value: 'rtsp', label: 'RTSP', port: 554, category: 'web' },
+  { value: 'kafka', label: 'Kafka', port: 9092, category: 'messaging' },
+  { value: 'cassandra', label: 'Cassandra (CQL)', port: 9042, category: 'database' },
+  { value: 'clickhouse_native', label: 'ClickHouse Native', port: 9000, category: 'database' },
+  { value: 'rsync', label: 'Rsync', port: 873, category: 'remote' }
 ]
 
 export const nativeServices = [
@@ -74,7 +78,11 @@ export const udpServices = [
   { value: 'tftp', label: 'TFTP', port: 69, category: 'remote' },
   { value: 'nbns', label: 'NBNS', port: 137, category: 'network' },
   { value: 'sip', label: 'SIP', port: 5060, category: 'network' },
-  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, category: 'database' }
+  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, category: 'database' },
+  { value: 'ike', label: 'IKE / IPsec', port: 500, category: 'network' },
+  { value: 'ipmi', label: 'IPMI / RMCP', port: 623, category: 'remote' },
+  { value: 'cldap', label: 'CLDAP', port: 389, category: 'network' },
+  { value: 'l2tp', label: 'L2TP', port: 1701, category: 'network' }
 ]
 
 export const defaultUdpServiceValues = udpServices.map(service => service.value)
