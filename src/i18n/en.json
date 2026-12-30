@@ -7563,5 +7563,14 @@
   "TLS 证书综合匹配": "TLS certificate match",
   "协议方案": "Protocol scheme",
   "HTTP 状态码": "HTTP status code",
-  "HTTP 主机头": "HTTP Host header"
+  "HTTP 主机头": "HTTP Host header",
+  "省/州级定位": "Province/state-level location",
+  "省/州": "Province / state",
+  "省/州区划": "Provinces and states",
+  "资产所在省/州": "Asset province/state",
+  "点击查看省/州区划": "Click to view provinces/states",
+  "国家/地区": "Country / region",
+  "地图层级": "Map level",
+  "回到资产位置": "Focus asset location",
+  "当前视图：{0}": "Current view: {0}"
 }

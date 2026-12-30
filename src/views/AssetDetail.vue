@@ -1,11 +1,11 @@
 <script setup>
 import HelpTooltip from '@/components/HelpTooltip.vue'
-import { tr } from '../i18n/index.js'
+import { locale, tr } from '../i18n/index.js'
 
 import ServiceLabel from '@/components/ServiceLabel.vue'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, markRaw, onMounted, ref, watch } from 'vue'
-import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp } from '@lucide/vue'
+import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp, Crosshair } from '@lucide/vue'
 import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
 import CountryFlag from '../components/CountryFlag.vue'
@@ -30,27 +30,24 @@ import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import http from '../utils/http'
 import { formatLocation } from '../utils/location'
 import ChartCsvExport from '@/components/ChartCsvExport.vue'
+import {
+  MAP_COUNTRY_NAMES,
+  buildSubdivisionMap,
+  computeCountryFitBBox,
+  countryCenter,
+  featureCenter,
+  formatCountryDisplayName,
+  localizedFeatureLabel,
+  normalizeAdmin1Map,
+  normalizeWorldMap,
+  resolveAssetRegionFeature,
+  resolveCountryCodeFromSummary,
+  validCoordinate,
+} from '../utils/assetMap.js'
 
 const { isDark, resolvedTheme } = useTheme()
 const HISTORY_PAGE_SIZE = 50
 const PORT_PAGE_SIZE = 20
-const MAP_COUNTRY_NAMES = {
-  US: 'United States of America',
-  CD: 'Dem. Rep. Congo',
-  CF: 'Central African Rep.',
-  DO: 'Dominican Rep.',
-  PS: 'Palestine',
-  TL: 'Timor-Leste',
-  HK: 'Hong Kong（China）',
-  MO: 'Macao（China）',
-  TW: 'Taiwan（China）',
-}
-const MAP_UNIT_DISPLAY_NAMES = {
-  'Hong Kong': 'Hong Kong（China）',
-  Macao: 'Macao（China）',
-  Macau: 'Macao（China）',
-  Taiwan: 'Taiwan（China）',
-}
 
 const ipInput = ref('')
 const currentAccess = ref(null)
@@ -81,6 +78,9 @@ const mapError = ref('')
 const mapLoading = ref(true)
 const assetMapComponent = ref(null)
 const worldCountriesGeometry = ref(null)
+const admin1Index = ref(null)
+const mapLevel = ref('region')
+const focusedCountryCode = ref('')
 const assetMapRef = ref(null)
 const mapRenderKey = ref(0)
 
@@ -163,10 +163,37 @@ const location = computed(() => {
   if (!summary.value) return '-'
   return formatLocation(summary.value)
 })
+const assetCountryCode = computed(() => resolveCountryCodeFromSummary(summary.value, worldCountriesGeometry.value))
+const assetRegionFeature = computed(() => resolveAssetRegionFeature(summary.value, worldCountriesGeometry.value, admin1Index.value))
+const effectiveFocusedCountryCode = computed(() => focusedCountryCode.value || assetCountryCode.value)
+const focusedSubdivisions = computed(() => {
+  const code = effectiveFocusedCountryCode.value
+  return (code && admin1Index.value?.byCountryCode?.get(code)) || []
+})
+const hasSubdivisionData = computed(() => focusedSubdivisions.value.length > 0)
+const activeMapLevel = computed(() => (mapLevel.value === 'region' && hasSubdivisionData.value ? 'region' : 'country'))
+const activeMapGeometry = computed(() => {
+  if (!worldCountriesGeometry.value) return null
+  if (activeMapLevel.value === 'region') {
+    return markRaw(buildSubdivisionMap(worldCountriesGeometry.value, admin1Index.value, effectiveFocusedCountryCode.value))
+  }
+  return worldCountriesGeometry.value
+})
+const focusedCountryLabel = computed(() => {
+  const code = effectiveFocusedCountryCode.value
+  if (!code || !worldCountriesGeometry.value) return ''
+  const match = worldCountriesGeometry.value.features.find((feature) => feature.properties?.iso_a2 === code)
+  return match ? localizedFeatureLabel(match.properties, locale.value) : code
+})
+const assetRegionLabel = computed(() => (
+  assetRegionFeature.value ? localizedFeatureLabel(assetRegionFeature.value.properties, locale.value) : ''
+))
 const mapPoint = computed(() => {
   if (!summary.value) return null
   const latitude = validCoordinate(summary.value.latitude, 90)
   const longitude = validCoordinate(summary.value.longitude, 180)
+  const matchedRegion = assetRegionFeature.value
+  const regionLabel = matchedRegion ? localizedFeatureLabel(matchedRegion.properties, locale.value) : ''
   if (latitude !== null && longitude !== null) {
     return {
       lat: latitude,
@@ -174,52 +201,115 @@ const mapPoint = computed(() => {
       name: summary.value.ip,
       value: 1,
       location: location.value,
-      precision: summary.value.city_name ? tr("城市级定位") : tr("坐标定位"),
+      regionLabel,
+      precision: summary.value.city_name
+        ? tr("城市级定位")
+        : (summary.value.region_name || matchedRegion) ? tr("省/州级定位") : tr("坐标定位"),
     }
   }
 
-  const countryCode = String(summary.value.country_code || '').trim().toUpperCase()
+  const regionCoordinates = featureCenter(matchedRegion)
+  if (regionCoordinates) {
+    return {
+      lat: regionCoordinates[1],
+      lon: regionCoordinates[0],
+      name: summary.value.ip,
+      value: 1,
+      location: location.value,
+      regionLabel,
+      precision: tr("省/州级定位"),
+    }
+  }
+
+  const countryCode = assetCountryCode.value || String(summary.value.country_code || '').trim().toUpperCase()
   const countryName = String(summary.value.country_name || '').trim()
-  const country = MAP_COUNTRY_NAMES[countryCode] || MAP_UNIT_DISPLAY_NAMES[countryName] || countryName
-  if (!country) return null
+  const country = MAP_COUNTRY_NAMES[countryCode] || formatCountryDisplayName(countryName)
+  if (!country && !countryCode) return null
   return {
+    countryCode,
     country,
     name: summary.value.ip,
     value: 1,
     location: location.value,
-    get precision() { return tr("国家/地区级定位") },
+    regionLabel: '',
+    precision: tr("国家/地区级定位"),
   }
 })
 const mapCoordinates = computed(() => {
   const point = mapPoint.value
   return point ? pointCoordinates(point) : null
 })
+const mapViewFit = computed(() => {
+  if (activeMapLevel.value === 'region' && focusedSubdivisions.value.length) {
+    const anchor = effectiveFocusedCountryCode.value === assetCountryCode.value ? mapCoordinates.value : null
+    return computeCountryFitBBox(focusedSubdivisions.value, anchor) || 'world'
+  }
+  return 'world'
+})
 const mapCsvData = computed(() => ({
-  headers: [tr("IP 地址"), tr("地理位置"), tr("定位精度"), tr("纬度"), tr("经度")],
+  headers: [tr("IP 地址"), tr("地理位置"), tr("省/州"), tr("定位精度"), tr("纬度"), tr("经度")],
   rows: mapPoint.value ? [[
     mapPoint.value.name,
     mapPoint.value.location,
+    summary.value?.region_name || assetRegionFeature.value?.properties?.name || '',
     mapPoint.value.precision,
     mapPoint.value.lat ?? null,
     mapPoint.value.lon ?? null
   ]] : []
 }))
-const countryTooltipSeries = computed(() => ({
-  type: 'choropleth',
-  rawName: "国家和地区", get name() { return tr("国家和地区") },
-  joinBy: 'name',
-  data: (worldCountriesGeometry.value?.features || [])
-    .filter((feature) => feature.properties?.name)
-    .map((feature) => ({ name: feature.properties.name, value: 1, kind: 'country' })),
-  scale: { type: 'ordinal', palette: [isDark.value ? '#374151' : '#e8ecf2'] },
-  stroke: { color: isDark.value ? '#64748b' : '#cbd5e1', width: 1 },
-}))
-const mapCanRender = computed(() => Boolean(assetMapComponent.value && worldCountriesGeometry.value && mapCoordinates.value))
+const regionChoroplethSeries = computed(() => {
+  const level = activeMapLevel.value
+  const activeRegionId = assetRegionFeature.value?.properties?.id || ''
+  const activeIso = assetCountryCode.value
+  const currentLocale = locale.value
+  const features = activeMapGeometry.value?.features || []
+  const palette = level === 'region'
+    ? (isDark.value ? ['#283241', '#38465a', '#1d4ed8'] : ['#eef2f6', '#dbe4f0', '#93c5fd'])
+    : (isDark.value ? ['#374151', '#374151', '#1e40af'] : ['#e8ecf2', '#e8ecf2', '#bfdbfe'])
+
+  return {
+    type: 'choropleth',
+    rawName: level === 'region' ? "省/州区划" : "国家和地区",
+    get name() { return level === 'region' ? tr("省/州区划") : tr("国家和地区") },
+    joinBy: 'id',
+    data: features
+      .filter((feature) => feature.properties?.id)
+      .map((feature) => {
+        const props = feature.properties
+        const isRegion = props.map_level === 'region'
+        const isAssetRegion = isRegion && Boolean(activeRegionId) && props.id === activeRegionId
+        const isAssetCountry = !isRegion && Boolean(activeIso) && props.iso_a2 === activeIso
+        let value = 1
+        if (level === 'region') {
+          value = isAssetRegion ? 3 : isRegion ? 2 : 1
+        } else {
+          value = isAssetCountry ? 3 : 1
+        }
+        return {
+          id: props.id,
+          name: props.name,
+          label: localizedFeatureLabel(props, currentLocale),
+          admin: props.admin || '',
+          iso_a2: props.iso_a2 || '',
+          iso_3166_2: props.iso_3166_2 || '',
+          map_level: props.map_level || 'country',
+          isAssetRegion,
+          isAssetCountry,
+          hasSubdivisions: Boolean(props.iso_a2 && admin1Index.value?.byCountryCode?.get(props.iso_a2)?.length),
+          value,
+          kind: isRegion ? 'region' : 'country',
+        }
+      }),
+    scale: { type: 'threshold', breaks: [1.5, 2.5], palette },
+    stroke: { color: isDark.value ? '#64748b' : '#cbd5e1', width: level === 'region' ? 0.85 : 1 },
+  }
+})
+const mapCanRender = computed(() => Boolean(assetMapComponent.value && activeMapGeometry.value && mapCoordinates.value))
 const mapSeries = computed(() => {
   const point = mapPoint.value
   const coordinates = mapCoordinates.value
-  if (!point || !coordinates) return [countryTooltipSeries.value]
-  return [countryTooltipSeries.value, {
+  if (!point || !coordinates) return [regionChoroplethSeries.value]
+  return [regionChoroplethSeries.value, {
     type: 'marker',
     rawName: "资产位置", get name() { return tr("资产位置") },
     shape: 'pin',
@@ -232,6 +322,7 @@ const mapSeries = computed(() => {
       value: point.value,
       kind: 'asset',
       location: point.location,
+      regionLabel: point.regionLabel,
       precision: point.precision,
     }],
   }]
@@ -244,9 +335,10 @@ const mapOptions = computed(() => ({
     animations: { enabled: true },
   },
   geo: {
-    map: worldCountriesGeometry.value,
+    map: activeMapGeometry.value,
+    keyField: 'id',
     projection: 'plateCarree',
-    view: { fit: 'world', padding: 24 },
+    view: { fit: mapViewFit.value, padding: 24 },
     fill: isDark.value ? '#374151' : '#e8ecf2',
   },
   legend: { show: false },
@@ -254,11 +346,29 @@ const mapOptions = computed(() => ({
     enabled: true,
     followCursor: true,
     formatter({ name, datum }) {
+      if (datum?.kind === 'region') {
+        const title = escapeHtml(datum.label || name || datum.name)
+        const meta = [datum.admin, datum.iso_3166_2].filter(Boolean).join(' · ')
+        const badge = datum.isAssetRegion
+          ? `<div style="margin-top:3px;font-size:11px;color:${isDark.value ? '#93c5fd' : '#2563eb'}">${escapeHtml(tr("资产所在省/州"))}</div>`
+          : ''
+        return `<div style="font-weight:600">${title}</div>${meta ? `<div style="margin-top:2px;opacity:.7;font-size:12px">${escapeHtml(meta)}</div>` : ''}${badge}`
+      }
       if (datum?.kind === 'country') {
-        return `<div style="font-weight:600">${escapeHtml(name || datum.name)}</div>`
+        const title = escapeHtml(datum.label || name || datum.name)
+        const hint = datum.hasSubdivisions
+          ? `<div style="margin-top:2px;opacity:.65;font-size:11px">${escapeHtml(tr("点击查看省/州区划"))}</div>`
+          : ''
+        return `<div style="font-weight:600">${title}</div>${hint}`
       }
       const point = datum || {}
-      return `<div style="font-weight:600">${escapeHtml(point.name)}</div><div style="margin-top:2px">${escapeHtml(point.location)}</div><div style="margin-top:2px;opacity:.65;font-size:12px">${escapeHtml(point.precision)}</div>`
+      const coordText = Number.isFinite(point.lat) && Number.isFinite(point.lon)
+        ? `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}`
+        : ''
+      return `<div style="font-weight:600">${escapeHtml(point.name)}</div>`
+        + `<div style="margin-top:2px">${escapeHtml(point.location)}</div>`
+        + `${point.regionLabel ? `<div style="margin-top:2px;opacity:.8;font-size:12px">${escapeHtml(tr("省/州"))}：${escapeHtml(point.regionLabel)}</div>` : ''}`
+        + `<div style="margin-top:2px;opacity:.65;font-size:12px">${escapeHtml([point.precision, coordText].filter(Boolean).join(' · '))}</div>`
     },
   },
   interaction: {
@@ -281,12 +391,6 @@ function formatTime(timestamp) {
   return formatSystemDateTime(new Date(timestamp))
 }
 
-function validCoordinate(value, maximum) {
-  if (value === null || value === undefined || value === '') return null
-  const coordinate = Number(value)
-  return Number.isFinite(coordinate) && Math.abs(coordinate) <= maximum ? coordinate : null
-}
-
 function escapeHtml(value) {
   return String(value || '').replace(/[&<>'"]/g, (character) => ({
     '&': '&amp;',
@@ -297,47 +401,31 @@ function escapeHtml(value) {
   })[character])
 }
 
-function countryCenter(countryName) {
-  const countries = worldCountriesGeometry.value?.features.filter((feature) => (
-    feature.properties?.name === countryName || feature.properties?.ADMIN === countryName
-  )) || []
-  const bounds = countries.map((country) => geometryBounds(country.geometry)).filter(Boolean)
-  if (!bounds.length) return null
-  const west = Math.min(...bounds.map((item) => item.west))
-  const east = Math.max(...bounds.map((item) => item.east))
-  const south = Math.min(...bounds.map((item) => item.south))
-  const north = Math.max(...bounds.map((item) => item.north))
-  return [(west + east) / 2, (south + north) / 2]
-}
-
-function normalizeWorldMap(geoJson) {
-  if (geoJson?.type !== 'FeatureCollection' || !Array.isArray(geoJson.features)) {
-    throw new Error('invalid GeoJSON feature collection')
-  }
-
-  return markRaw({
-    ...geoJson,
-    features: geoJson.features.map((feature) => {
-      const sourceName = String(feature.properties?.NAME || feature.properties?.NAME_EN || '').trim()
-      const name = MAP_UNIT_DISPLAY_NAMES[sourceName] || sourceName
-      return {
-        ...feature,
-        properties: { ...feature.properties, name },
-      }
-    }),
-  })
-}
-
 async function loadWorldMap() {
   try {
     // A failed map module must not prevent the asset page from mounting.
+    // Admin-1 subdivisions load alongside Admin-0 and degrade cleanly if unavailable.
+    const admin0Request = fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`)
+    const admin1Request = fetch(`${import.meta.env.BASE_URL}maps/ne_10m_admin_1_states_provinces.geojson`).catch(() => null)
     const [response, { default: component }] = await Promise.all([
-      fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`),
+      admin0Request,
       import('vue-apexmaps'),
     ])
     if (!response.ok) throw new Error(`map data request failed with status ${response.status}`)
-    worldCountriesGeometry.value = normalizeWorldMap(await response.json())
+    worldCountriesGeometry.value = markRaw(normalizeWorldMap(await response.json()))
     assetMapComponent.value = markRaw(component)
+
+    admin1Request.then(async (admin1Response) => {
+      if (!admin1Response?.ok) return
+      try {
+        admin1Index.value = markRaw(normalizeAdmin1Map(await admin1Response.json()))
+        if (mapLevel.value === 'region' && focusedSubdivisions.value.length) {
+          mapRenderKey.value += 1
+        }
+      } catch (admin1Error) {
+        console.warn('load admin-1 map subdivisions failed', admin1Error)
+      }
+    })
   } catch (error) {
     console.error('load detailed world map failed', error)
     mapError.value = tr('地图加载失败，请稍后重试。')
@@ -348,31 +436,38 @@ async function loadWorldMap() {
 
 function pointCoordinates(point) {
   if (Number.isFinite(point.lat) && Number.isFinite(point.lon)) return [point.lon, point.lat]
-  const center = countryCenter(point.country)
+  const center = countryCenter(worldCountriesGeometry.value, point.countryCode, point.country)
   return center || null
 }
 
-function geometryBounds(geometry) {
-  let west = Infinity
-  let east = -Infinity
-  let south = Infinity
-  let north = -Infinity
-
-  function visit(coordinates) {
-    if (!Array.isArray(coordinates)) return
-    if (Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])) {
-      west = Math.min(west, coordinates[0])
-      east = Math.max(east, coordinates[0])
-      south = Math.min(south, coordinates[1])
-      north = Math.max(north, coordinates[1])
-      return
-    }
-    coordinates.forEach(visit)
-  }
-
-  visit(geometry?.coordinates)
-  return Number.isFinite(west) ? { west, east, south, north } : null
+function setMapLevel(nextLevel) {
+  if (nextLevel === 'region' && !hasSubdivisionData.value) return
+  if (mapLevel.value === nextLevel) return
+  mapLevel.value = nextLevel
+  mapRenderKey.value += 1
 }
+
+function focusAssetLocation() {
+  focusedCountryCode.value = assetCountryCode.value
+  if (hasSubdivisionData.value) {
+    mapLevel.value = 'region'
+  }
+  mapRenderKey.value += 1
+}
+
+function handleMapFeatureClick(payload) {
+  const datum = payload?.datum
+  if (!datum || datum.kind !== 'country' || !datum.iso_a2) return
+  const subdivisions = admin1Index.value?.byCountryCode?.get(datum.iso_a2)
+  if (!subdivisions?.length) return
+  focusedCountryCode.value = datum.iso_a2
+  mapLevel.value = 'region'
+  mapRenderKey.value += 1
+}
+
+watch(assetCountryCode, (code) => {
+  focusedCountryCode.value = code || ''
+})
 
 function clampCameraOffset(offset, start, end, viewportSize) {
   const visibleEdge = Math.min(64, viewportSize / 3)
@@ -639,9 +734,47 @@ const columnHelp = {
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 class="font-semibold">{{ tr("IP 地理位置") }}</h2>
-                  <p class="mt-1 text-sm opacity-60">{{ mapPoint?.precision || tr("未提供可用的地理位置") }}</p>
+                  <p class="mt-1 text-sm opacity-60">
+                    {{ mapPoint?.precision || tr("未提供可用的地理位置") }}
+                    <template v-if="activeMapLevel === 'region' && focusedCountryLabel">
+                      · {{ tr("当前视图：{0}", [focusedCountryLabel]) }}
+                    </template>
+                    <template v-else-if="assetRegionLabel">
+                      · {{ assetRegionLabel }}
+                    </template>
+                  </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                  <div v-if="mapCanRender && !mapError" class="join" role="group" :aria-label="tr(&quot;地图层级&quot;)">
+                    <button
+                      type="button"
+                      class="btn btn-xs join-item"
+                      :class="activeMapLevel === 'country' ? 'btn-neutral' : 'btn-outline'"
+                      :aria-pressed="activeMapLevel === 'country'"
+                      @click="setMapLevel('country')"
+                    >
+                      {{ tr("国家/地区") }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs join-item"
+                      :class="activeMapLevel === 'region' ? 'btn-neutral' : 'btn-outline'"
+                      :disabled="!hasSubdivisionData"
+                      :aria-pressed="activeMapLevel === 'region'"
+                      @click="setMapLevel('region')"
+                    >
+                      {{ tr("省/州") }}
+                    </button>
+                  </div>
+                  <button
+                    v-if="mapCanRender && !mapError && effectiveFocusedCountryCode && effectiveFocusedCountryCode !== assetCountryCode"
+                    type="button"
+                    class="btn btn-ghost btn-xs gap-1"
+                    @click="focusAssetLocation"
+                  >
+                    <Crosshair class="size-3.5" aria-hidden="true" />
+                    {{ tr("回到资产位置") }}
+                  </button>
                   <span v-if="mapPoint" class="badge badge-outline gap-1.5">
                     <CountryFlag :code="summary.country_code" />
                     {{ location }}
@@ -662,6 +795,7 @@ const columnHelp = {
                 :options="mapOptions"
                 :series="mapSeries"
                 :height="360"
+                @feature-click="handleMapFeatureClick"
                 @pan-end="constrainLocationMapPan"
                 @zoom="constrainLocationMapPan"
                 @resized="constrainLocationMapPan"
