@@ -12,7 +12,12 @@ export const tcpInventoryServices = [
   { value: 'kafka', label: 'Kafka', port: 9092, category: 'messaging' },
   { value: 'cassandra', label: 'Cassandra (CQL)', port: 9042, category: 'database' },
   { value: 'clickhouse_native', label: 'ClickHouse Native', port: 9000, category: 'database' },
-  { value: 'rsync', label: 'Rsync', port: 873, category: 'remote' }
+  { value: 'rsync', label: 'Rsync', port: 873, category: 'remote' },
+  { value: 'zookeeper', label: 'ZooKeeper', port: 2181, category: 'messaging' },
+  { value: 'oracle_tns', label: 'Oracle TNS', port: 1521, category: 'database' },
+  { value: 'kerberos', label: 'Kerberos', port: 88, category: 'network' },
+  { value: 'pptp', label: 'PPTP', port: 1723, category: 'network' },
+  { value: 'iec104', label: 'IEC 104', port: 2404, category: 'industrial' }
 ]
 
 export const nativeServices = [

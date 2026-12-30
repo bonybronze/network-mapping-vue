@@ -7619,5 +7619,10 @@
   "暂无扫描记录，该目标处于自动更新冷却期内。": "No scan records yet. This target is currently in automatic update cooldown.",
   "自动更新暂不可用，请稍后重试。": "Automatic update is temporarily unavailable. Try again later.",
   "错误码": "Error code",
-  "支持 IPMI": "IPMI supported"
+  "支持 IPMI": "IPMI supported",
+  "HTTP 响应头": "HTTP response headers",
+  "协商超时": "Negotiated timeout",
+  "只读": "Read-only",
+  "结果码": "Result code",
+  "测试帧已确认": "test frame confirmed"
 }
