@@ -49,6 +49,10 @@ import {
   normalizeDomainTarget,
   parseAssetLookupTarget,
 } from '../utils/assetTarget.js'
+import {
+  formatDetailAutoGeneration,
+  shouldTriggerDetailGeneration,
+} from '../utils/assetAutoGeneration.js'
 
 const { isDark, resolvedTheme } = useTheme()
 
@@ -59,10 +63,12 @@ const canReadService = computed(() => currentAccess.value?.read_service_identifi
 
 const loading = ref(false)
 const errorMessage = ref('')
+const autoGeneration = ref(null)
 const summary = ref(null)
 const endpoints = ref([])
 const dnsRecords = ref([])
 const resolvedIps = ref([])
+const initialGenerateEnabled = shouldTriggerDetailGeneration(window.location.search)
 
 const expandedEndpointKey = ref(null)
 const selectedRecordType = ref('ALL')
@@ -565,7 +571,13 @@ async function loadWorldMap() {
   }
 }
 
-async function loadDomainAsset() {
+const autoGenerationNotice = computed(() => formatDetailAutoGeneration(autoGeneration.value, {
+  hasData: Boolean(summary.value),
+  tr,
+  formatTime,
+}))
+
+async function loadDomainAsset({ generate = initialGenerateEnabled } = {}) {
   mapRenderKey.value += 1
   showCdnDetails.value = false
   expandedEndpointKey.value = null
@@ -576,6 +588,7 @@ async function loadDomainAsset() {
   dnsRecords.value = []
   resolvedIps.value = []
   errorMessage.value = ''
+  autoGeneration.value = null
 
   if (!assetDomain.value) {
     errorMessage.value = tr("请输入需要查看的域名。")
@@ -584,16 +597,26 @@ async function loadDomainAsset() {
 
   loading.value = true
   try {
-    const response = await http.get('/api/assets/domain-summary', {
-      params: { domain: assetDomain.value },
-    })
+    const params = { domain: assetDomain.value }
+    if (!generate) params.generate = '0'
+    const response = await http.get('/api/assets/domain-summary', { params })
     const data = response.data?.data || {}
     summary.value = data.summary || null
     endpoints.value = Array.isArray(data.endpoints) ? data.endpoints : []
     dnsRecords.value = Array.isArray(data.dns_records) ? data.dns_records : []
     resolvedIps.value = Array.isArray(data.resolved_ips) ? data.resolved_ips : []
+    autoGeneration.value = data.auto_generation || null
   } catch (error) {
-    errorMessage.value = error.response?.data?.message || tr("域名资产聚合数据加载失败。")
+    const responseAutoGen = error.response?.data?.auto_generation || null
+    autoGeneration.value = responseAutoGen
+    const notice = formatDetailAutoGeneration(responseAutoGen, {
+      hasData: false,
+      tr,
+      formatTime,
+    })
+    if (!notice?.suppressesError) {
+      errorMessage.value = error.response?.data?.message || tr("域名资产聚合数据加载失败。")
+    }
   } finally {
     loading.value = false
   }
@@ -651,6 +674,31 @@ onMounted(() => {
       </header>
 
       <div v-if="errorMessage" role="alert" class="alert alert-error"><span>{{ errorMessage }}</span></div>
+
+      <div
+        v-if="autoGenerationNotice"
+        role="status"
+        class="alert alert-soft flex flex-wrap items-center justify-between gap-3 text-sm"
+        :class="autoGenerationNotice.tone === 'warning' ? 'alert-warning' : 'alert-info'"
+      >
+        <span>{{ autoGenerationNotice.message }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            v-if="autoGenerationNotice.taskId"
+            :href="`/task/${autoGenerationNotice.taskId}`"
+            class="btn btn-outline btn-xs"
+            target="_blank"
+            rel="noopener"
+          >{{ tr("查看任务") }}</a>
+          <button
+            v-if="autoGenerationNotice.showRefresh"
+            type="button"
+            class="btn btn-neutral btn-xs"
+            :disabled="loading"
+            @click="loadDomainAsset({ generate: false })"
+          >{{ tr("刷新数据") }}</button>
+        </div>
+      </div>
 
       <div v-if="loading" class="flex justify-center py-24"><span class="loading loading-spinner loading-lg"></span></div>
 

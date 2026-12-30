@@ -60,6 +60,10 @@ import {
   validCoordinate,
 } from '../utils/assetMap.js'
 import { parseAssetLookupTarget } from '../utils/assetTarget.js'
+import {
+  formatDetailAutoGeneration,
+  shouldTriggerDetailGeneration,
+} from '../utils/assetAutoGeneration.js'
 
 const { isDark, resolvedTheme } = useTheme()
 const HISTORY_PAGE_SIZE = 50
@@ -71,7 +75,9 @@ const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== fa
 const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const loading = ref(false)
 const errorMessage = ref('')
+const autoGeneration = ref(null)
 const summary = ref(null)
+const initialGenerateEnabled = shouldTriggerDetailGeneration(window.location.search)
 const ports = ref([])
 const portsLoading = ref(false)
 const portsTotal = ref(0)
@@ -553,7 +559,13 @@ function submitIp() {
   window.location.assign(`/asset.html?ip=${encodeURIComponent(raw)}`)
 }
 
-async function loadAsset() {
+const autoGenerationNotice = computed(() => formatDetailAutoGeneration(autoGeneration.value, {
+  hasData: Boolean(summary.value),
+  tr,
+  formatTime,
+}))
+
+async function loadAsset({ generate = initialGenerateEnabled } = {}) {
   mapRenderKey.value += 1
   showCdnDetails.value = false
   summary.value = null
@@ -561,25 +573,46 @@ async function loadAsset() {
   portsTotal.value = 0
   portsOffset.value = 0
   errorMessage.value = ''
+  autoGeneration.value = null
   if (!assetIp.value) {
     errorMessage.value = tr("请输入需要查看的资产 IP。")
     return
   }
   loading.value = true
   try {
-    const [summaryResponse, portsResponse] = await Promise.all([
-      http.get('/api/assets/summary', { params: { ip: assetIp.value } }),
+    const summaryParams = { ip: assetIp.value }
+    if (!generate) summaryParams.generate = '0'
+    const [summaryResult, portsResult] = await Promise.allSettled([
+      http.get('/api/assets/summary', { params: summaryParams }),
       http.get('/api/assets/ports', {
         params: { ip: assetIp.value, limit: PORT_PAGE_SIZE, offset: 0 },
       }),
     ])
-    summary.value = summaryResponse.data?.data?.summary || null
-    if (summary.value) summary.value.tags = Array.isArray(summary.value.tags) ? summary.value.tags : []
-    const portsData = portsResponse.data?.data || {}
-    ports.value = portsData.items || []
-    portsTotal.value = Number(portsData.total) || 0
-  } catch (error) {
-    errorMessage.value = error.response?.data?.message || tr("资产聚合数据加载失败。")
+    if (summaryResult.status === 'fulfilled') {
+      const summaryData = summaryResult.value.data?.data || {}
+      summary.value = summaryData.summary || null
+      autoGeneration.value = summaryData.auto_generation || null
+      if (summary.value) summary.value.tags = Array.isArray(summary.value.tags) ? summary.value.tags : []
+      if (portsResult.status === 'fulfilled') {
+        const portsData = portsResult.value.data?.data || {}
+        ports.value = portsData.items || []
+        portsTotal.value = Number(portsData.total) || 0
+      } else if (portsResult.reason?.response?.status !== 404) {
+        errorMessage.value = portsResult.reason?.response?.data?.message || tr("端口数据加载失败。")
+      }
+    } else {
+      const error = summaryResult.reason
+      const responseAutoGen = error?.response?.data?.auto_generation || null
+      autoGeneration.value = responseAutoGen
+      const notice = formatDetailAutoGeneration(responseAutoGen, {
+        hasData: false,
+        tr,
+        formatTime,
+      })
+      if (!notice?.suppressesError) {
+        errorMessage.value = error?.response?.data?.message || tr("资产聚合数据加载失败。")
+      }
+    }
   } finally {
     loading.value = false
   }
@@ -757,6 +790,31 @@ const columnHelp = {
       </header>
 
       <div v-if="errorMessage" role="alert" class="alert alert-error"><span>{{ errorMessage }}</span></div>
+
+      <div
+        v-if="autoGenerationNotice"
+        role="status"
+        class="alert alert-soft flex flex-wrap items-center justify-between gap-3 text-sm"
+        :class="autoGenerationNotice.tone === 'warning' ? 'alert-warning' : 'alert-info'"
+      >
+        <span>{{ autoGenerationNotice.message }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            v-if="autoGenerationNotice.taskId"
+            :href="`/task/${autoGenerationNotice.taskId}`"
+            class="btn btn-outline btn-xs"
+            target="_blank"
+            rel="noopener"
+          >{{ tr("查看任务") }}</a>
+          <button
+            v-if="autoGenerationNotice.showRefresh"
+            type="button"
+            class="btn btn-neutral btn-xs"
+            :disabled="loading"
+            @click="loadAsset({ generate: false })"
+          >{{ tr("刷新数据") }}</button>
+        </div>
+      </div>
 
       <div v-if="loading" class="flex justify-center py-24"><span class="loading loading-spinner loading-lg"></span></div>
 

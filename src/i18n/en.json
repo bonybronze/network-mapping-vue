@@ -7612,5 +7612,10 @@
   "仅看有效": "Active only",
   "暂无匹配的 DNS 解析记录。": "No matching DNS records.",
   "记录值": "Value",
-  "查看域名资产详情": "View domain asset details"
+  "查看域名资产详情": "View domain asset details",
+  "已创建目标更新任务，扫描完成后可刷新查看。": "Target update task created. Refresh after the scan finishes to view updated data.",
+  "暂无扫描记录，已自动创建扫描任务并在后台执行中。": "No scan records yet. An automatic scan task has been created and is running in the background.",
+  "暂无扫描记录，该目标已有扫描任务正在排队或执行中。": "No scan records yet. A scan task for this target is already queued or running.",
+  "暂无扫描记录，该目标处于自动更新冷却期内。": "No scan records yet. This target is currently in automatic update cooldown.",
+  "自动更新暂不可用，请稍后重试。": "Automatic update is temporarily unavailable. Try again later."
 }
