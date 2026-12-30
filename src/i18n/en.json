@@ -7572,5 +7572,17 @@
   "国家/地区": "Country / region",
   "地图层级": "Map level",
   "回到资产位置": "Focus asset location",
-  "当前视图：{0}": "Current view: {0}"
+  "当前视图：{0}": "Current view: {0}",
+  "快速跳转 IP": "Jump to IP address",
+  "在搜索中查看": "View in search",
+  "点击国家可切换至省/州级视图": "Click a country to switch to province/state view",
+  "网络与发现": "Network and discovery",
+  "网络属性": "Network attributes",
+  "经纬度": "Coordinates",
+  "发现与指纹": "Discovery and fingerprints",
+  "查看判定详情": "View classification details",
+  "关联域名": "Associated domains",
+  "端口与服务": "Ports and services",
+  "列设置": "Columns",
+  "显示第 {0}–{1} 条，共 {2} 条": "Showing {0}–{1} of {2}"
 }

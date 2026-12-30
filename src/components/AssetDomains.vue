@@ -6,6 +6,7 @@ import { tr } from '../i18n/index.js'
 const props = defineProps({
   domains: { type: Array, default: () => [] },
   compact: { type: Boolean, default: false },
+  listClass: { type: String, default: '' },
 })
 
 const expanded = ref(false)
@@ -32,7 +33,7 @@ function searchUrl(domain) {
 
 <template>
   <div v-if="domains.length">
-    <ul :class="compact ? 'space-y-1' : 'grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3'">
+    <ul :class="compact ? 'space-y-1' : (listClass || 'grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3')">
       <li v-for="domain in visible" :key="domain" class="group/domain flex min-w-0 items-center gap-0.5">
         <a :href="searchUrl(domain)" class="link min-w-0 break-all font-mono" :class="compact ? 'text-xs' : 'text-sm'" target="_blank" rel="noopener noreferrer">{{ domain }}</a>
         <button

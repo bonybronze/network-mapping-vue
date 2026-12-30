@@ -4,8 +4,23 @@ import { locale, tr } from '../i18n/index.js'
 
 import ServiceLabel from '@/components/ServiceLabel.vue'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
-import { computed, markRaw, onMounted, ref, watch } from 'vue'
-import { Bolt, ChevronDown, ChevronsUpDown, ChevronUp, Crosshair } from '@lucide/vue'
+import { computed, markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  Activity,
+  Bolt,
+  Check,
+  ChevronDown,
+  ChevronsUpDown,
+  ChevronUp,
+  Copy,
+  Crosshair,
+  ExternalLink,
+  Layers,
+  Network,
+  Radar,
+  Search,
+  Tags,
+} from '@lucide/vue'
 import 'apexmaps/apexmaps.css'
 import AssetTags from '../components/AssetTags.vue'
 import CountryFlag from '../components/CountryFlag.vue'
@@ -145,13 +160,46 @@ function togglePortExpand(port) {
 watch(ports, () => { expandedPortKey.value = null })
 
 const assetIp = ref(new URLSearchParams(window.location.search).get('ip')?.trim() || '')
+const copiedIp = ref(false)
+let copiedIpTimer = null
+const showCdnDetails = ref(false)
 const portsPage = computed(() => Math.floor(portsOffset.value / PORT_PAGE_SIZE) + 1)
 const portsPages = computed(() => Math.max(1, Math.ceil(portsTotal.value / PORT_PAGE_SIZE)))
+const portsRangeStart = computed(() => (portsTotal.value > 0 ? portsOffset.value + 1 : 0))
+const portsRangeEnd = computed(() => Math.min(portsTotal.value, portsOffset.value + ports.value.length))
 const historyPage = computed(() => Math.floor(historyOffset.value / HISTORY_PAGE_SIZE) + 1)
 const historyPages = computed(() => Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE)))
 const assignedTags = computed(() => summary.value?.tags || [])
 const assignedTagIds = computed(() => new Set(assignedTags.value.map((tag) => tag.id)))
 const availableTags = computed(() => tagCatalog.value.filter((tag) => !assignedTagIds.value.has(tag.id)))
+const hasNotableCdn = computed(() => {
+  const cdn = summary.value?.cdn
+  if (!cdn) return false
+  return Boolean(cdn.is_cdn || ['suspected', 'expired'].includes(cdn.status) || cdn.evidence?.length)
+})
+const ipSearchUrl = computed(() => (
+  summary.value?.ip
+    ? `/search.html?${new URLSearchParams({ q: `ip = ${JSON.stringify(summary.value.ip)}`, generate: '0' })}`
+    : '/search.html'
+))
+const formattedCoordinates = computed(() => {
+  const lat = validCoordinate(summary.value?.latitude, 90)
+  const lon = validCoordinate(summary.value?.longitude, 180)
+  if (lat === null || lon === null) return ''
+  return `${lat.toFixed(4)}, ${lon.toFixed(4)}`
+})
+async function copyAssetIp() {
+  const ip = summary.value?.ip
+  if (!ip) return
+  try {
+    await navigator.clipboard?.writeText(ip)
+    copiedIp.value = true
+    clearTimeout(copiedIpTimer)
+    copiedIpTimer = setTimeout(() => { copiedIp.value = false }, 1600)
+  } catch {
+    // Ignore clipboard permission failures.
+  }
+}
 const networkOwner = computed(() => {
   if (!summary.value) return '-'
   const asn = summary.value.asn
@@ -501,6 +549,7 @@ function submitIp() {
 
 async function loadAsset() {
   mapRenderKey.value += 1
+  showCdnDetails.value = false
   summary.value = null
   ports.value = []
   portsTotal.value = 0
@@ -652,6 +701,10 @@ async function removeTag(tag) {
   }
 }
 
+onBeforeUnmount(() => {
+  clearTimeout(copiedIpTimer)
+})
+
 onMounted(() => {
   ipInput.value = assetIp.value
   http.get('/api/access').then((response) => {
@@ -670,189 +723,309 @@ const columnHelp = {
 
 <template>
   <main class="page-shell min-h-screen bg-base-200">
-    <div class="space-y-5">
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="mx-auto max-w-screen-2xl space-y-5">
+      <header class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 class="page-title">{{ tr("资产详情") }}</h1>
-          <p class="mt-1 text-sm opacity-65">{{ tr("展示单个 IP 的网络属性、发现概况和端口服务。") }}</p>
+          <p class="mt-0.5 text-sm opacity-65">{{ tr("展示单个 IP 的网络属性、发现概况和端口服务。") }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <form class="join w-full sm:w-auto" @submit.prevent="submitIp">
+            <label class="input input-sm join-item flex w-full items-center gap-2 sm:w-64">
+              <Search class="size-3.5 shrink-0 opacity-50" aria-hidden="true" />
+              <input
+                v-model="ipInput"
+                class="min-w-0 flex-1 font-mono text-xs"
+                :aria-label="tr(&quot;快速跳转 IP&quot;)"
+                :placeholder="tr(&quot;192.0.2.1 或 2001:db8::1&quot;)"
+              />
+            </label>
+            <button class="btn btn-neutral btn-sm join-item" :disabled="loading">{{ loading ? tr("加载中") : tr("搜索") }}</button>
+          </form>
+          <div class="hidden h-5 w-px bg-base-300 sm:block" aria-hidden="true"></div>
           <LanguageSelect />
           <ThemeToggle />
           <a href="/search.html" class="btn btn-ghost btn-sm">{{ tr("返回搜索") }}</a>
           <a href="/" class="btn btn-ghost btn-sm">{{ tr("仪表盘") }}</a>
         </div>
-      </div>
-
-      <section class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
-        <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="submitIp">
-          <label class="input w-full">
-            <span class="label">IP</span>
-            <input v-model="ipInput" class="font-mono" :placeholder="tr(&quot;192.0.2.1 或 2001:db8::1&quot;)" />
-          </label>
-          <button class="btn btn-neutral" :disabled="loading">{{ loading ? tr("加载中") : tr("搜索") }}</button>
-        </form>
-      </section>
+      </header>
 
       <div v-if="errorMessage" role="alert" class="alert alert-error"><span>{{ errorMessage }}</span></div>
 
-      <div v-if="loading" class="flex justify-center py-20"><span class="loading loading-spinner loading-lg"></span></div>
+      <div v-if="loading" class="flex justify-center py-24"><span class="loading loading-spinner loading-lg"></span></div>
 
       <template v-else-if="summary">
         <section class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
           <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
+            <div class="min-w-0 flex-1">
               <p class="text-xs font-medium uppercase tracking-wide opacity-55">{{ tr("IP 地址") }}</p>
               <div class="mt-1 flex flex-wrap items-center gap-2">
-                <h2 class="break-all font-mono text-2xl font-semibold">{{ summary.ip }}</h2>
-                <AssetTags :tags="assignedTags" />
+                <h2 class="break-all font-mono text-2xl font-bold tracking-tight sm:text-3xl">{{ summary.ip }}</h2>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs btn-square"
+                  :aria-label="tr(&quot;复制 IP&quot;)"
+                  :title="copiedIp ? tr(&quot;已复制&quot;) : tr(&quot;复制 IP&quot;)"
+                  @click="copyAssetIp"
+                >
+                  <Check v-if="copiedIp" class="size-3.5 text-success" aria-hidden="true" />
+                  <Copy v-else class="size-3.5 opacity-70" aria-hidden="true" />
+                </button>
+                <a
+                  :href="ipSearchUrl"
+                  class="btn btn-ghost btn-xs gap-1 font-normal opacity-75 hover:opacity-100"
+                >
+                  <ExternalLink class="size-3" aria-hidden="true" />
+                  {{ tr("在搜索中查看") }}
+                </a>
                 <IntelEvidence :intel="summary.intel" :label="tr(&quot;IP 情报&quot;)" />
               </div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <button v-if="summary.can_manage_tags" type="button" class="btn btn-outline btn-sm" @click="openTagDialog">{{ tr("管理标签") }}</button>
-              <span class="badge badge-info badge-lg">{{ summary.port_count }} {{ tr("个端口") }}</span>
-            </div>
-          </div>
 
-          <div class="mt-5 grid gap-3 sm:grid-cols-2" :class="canReadService ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
-            <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("端口总数") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.port_count }}</p></div>
-            <div v-if="canReadService" class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("识别服务") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.service_count }}</p></div>
-            <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("数据来源") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.scanner_count }}</p></div>
-            <div class="rounded-lg bg-base-200 p-4"><p class="text-xs opacity-60">{{ tr("观察记录") }}</p><p class="mt-1 text-2xl font-semibold">{{ summary.observation_count }}</p></div>
-          </div>
-        </section>
-
-        <section class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-          <h2 class="mb-3 font-semibold">{{ tr('域名') }}</h2>
-          <AssetDomains :domains="summary.domains" />
-        </section>
-
-        <section class="overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-sm">
-          <div class="grid lg:grid-cols-[minmax(0,1.7fr)_minmax(19rem,1fr)]">
-            <div class="p-5">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 class="font-semibold">{{ tr("IP 地理位置") }}</h2>
-                  <p class="mt-1 text-sm opacity-60">
-                    {{ mapPoint?.precision || tr("未提供可用的地理位置") }}
-                    <template v-if="activeMapLevel === 'region' && focusedCountryLabel">
-                      · {{ tr("当前视图：{0}", [focusedCountryLabel]) }}
-                    </template>
-                    <template v-else-if="assetRegionLabel">
-                      · {{ assetRegionLabel }}
-                    </template>
-                  </p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <div v-if="mapCanRender && !mapError" class="join" role="group" :aria-label="tr(&quot;地图层级&quot;)">
-                    <button
-                      type="button"
-                      class="btn btn-xs join-item"
-                      :class="activeMapLevel === 'country' ? 'btn-neutral' : 'btn-outline'"
-                      :aria-pressed="activeMapLevel === 'country'"
-                      @click="setMapLevel('country')"
-                    >
-                      {{ tr("国家/地区") }}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-xs join-item"
-                      :class="activeMapLevel === 'region' ? 'btn-neutral' : 'btn-outline'"
-                      :disabled="!hasSubdivisionData"
-                      :aria-pressed="activeMapLevel === 'region'"
-                      @click="setMapLevel('region')"
-                    >
-                      {{ tr("省/州") }}
-                    </button>
-                  </div>
-                  <button
-                    v-if="mapCanRender && !mapError && effectiveFocusedCountryCode && effectiveFocusedCountryCode !== assetCountryCode"
-                    type="button"
-                    class="btn btn-ghost btn-xs gap-1"
-                    @click="focusAssetLocation"
-                  >
-                    <Crosshair class="size-3.5" aria-hidden="true" />
-                    {{ tr("回到资产位置") }}
-                  </button>
-                  <span v-if="mapPoint" class="badge badge-outline gap-1.5">
-                    <CountryFlag :code="summary.country_code" />
-                    {{ location }}
-                  </span>
-                  <ChartCsvExport
-                    :filename="`asset-${summary.ip}-location`"
-                    :data="mapCsvData"
-                    :disabled="loading"
-                  />
-                </div>
-              </div>
-              <component
-                v-if="mapCanRender && !mapError"
-                :is="assetMapComponent"
-                :key="mapRenderKey"
-                ref="assetMapRef"
-                class="mt-4 h-[360px] touch-none overflow-hidden rounded-lg border border-base-300 bg-base-200/40"
-                :options="mapOptions"
-                :series="mapSeries"
-                :height="360"
-                @feature-click="handleMapFeatureClick"
-                @pan-end="constrainLocationMapPan"
-                @zoom="constrainLocationMapPan"
-                @resized="constrainLocationMapPan"
-              />
-              <div v-else-if="mapError" class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ mapError }}</div>
-              <div v-else-if="mapLoading" class="mt-4 flex h-[180px] items-center justify-center"><span class="loading loading-spinner loading-md"></span></div>
-              <div v-else-if="mapPoint" class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ tr("地图暂时无法加载：未找到该国家的边界数据。") }}</div>
-              <div v-else class="mt-4 flex h-[180px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60"> {{ tr("暂无该 IP 的地理位置数据。") }} </div>
-            </div>
-            <div class="border-t border-base-300 p-5 lg:border-l lg:border-t-0">
-              <h2 class="font-semibold">{{ tr("网络与位置") }}</h2>
-              <dl class="mt-4 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3 text-sm">
-                <dt class="opacity-60">{{ tr("ASN / AS 组织") }}</dt><dd class="break-words">{{ networkOwner }}</dd>
-                <dt class="opacity-60">ISP</dt><dd class="break-words">{{ summary.isp || '-' }}</dd>
-                <dt class="opacity-60">{{ tr("地理位置") }}</dt>
-                <dd class="inline-flex items-center gap-1.5">
+              <div class="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                <span class="inline-flex items-center gap-1.5">
                   <CountryFlag :code="summary.country_code" />
                   <span>{{ location }}</span>
-                </dd>
-              </dl>
-              <div class="my-5 border-t border-base-300"></div>
-              <h3 class="font-semibold">{{ tr("发现时间") }}</h3>
-              <dl class="mt-4 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3 text-sm">
-                <dt class="opacity-60">{{ tr("首次发现") }}</dt><dd>{{ formatTime(summary.first_seen_at) }}</dd>
-                <dt class="opacity-60">{{ tr("最近发现") }}</dt><dd>{{ formatTime(summary.last_seen_at) }}</dd>
-                <dt class="opacity-60">{{ tr("推测操作系统") }}</dt><dd><OsFingerprint compact :value="summary.os" /></dd>
-                <dt v-if="summary.cdn" class="opacity-60">CDN</dt><dd v-if="summary.cdn"><CdnBadge :cdn="summary.cdn" show-expired /><span v-if="!summary.cdn.is_cdn && !['suspected', 'expired'].includes(summary.cdn.status)" class="text-xs opacity-60">{{ tr('非 CDN') }}</span></dd>
-              </dl>
+                </span>
+                <span v-if="networkOwner !== '-'" class="opacity-35" aria-hidden="true">·</span>
+                <span v-if="networkOwner !== '-'" class="break-words opacity-80">{{ networkOwner }}</span>
+                <CdnBadge v-if="hasNotableCdn" :cdn="summary.cdn" show-expired />
+              </div>
+
+              <div v-if="assignedTags.length" class="mt-3">
+                <AssetTags :tags="assignedTags" />
+              </div>
             </div>
-          </div>
-        </section>
 
-        <CdnDetailCard v-if="summary.cdn" :cdn="summary.cdn" />
-
-        <div role="alert" class="alert alert-info alert-dash text-sm">
-          <span>{{ tr("端点按 IP、端口和传输协议区分；被动识别只证明观察到协议流量，不代表源端口开放。") }}</span>
-        </div>
-
-        <section class="rounded-xl border border-base-300 bg-base-100 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3">
-            <h2 class="font-semibold"><span class="font-mono">{{ assetIp || '-' }}</span> {{ tr("的端口") }}</h2>
-            <div class="flex items-center gap-1.5">
-              <span class="text-sm opacity-60">{{ tr("共") }} {{ portsTotal }} {{ tr("条") }}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs btn-square"
-                :aria-label="tr(&quot;管理显示列&quot;)"
-                :title="tr(&quot;管理显示列&quot;)"
-                :aria-expanded="portSettingsOpen"
-                @click="openPortSettings"
-              >
-                <Bolt class="size-4 transition-transform duration-300 ease-out" :class="portSettingsOpen ? 'rotate-180' : ''" aria-hidden="true" />
+            <div v-if="summary.can_manage_tags" class="flex shrink-0 flex-wrap items-center gap-2">
+              <button type="button" class="btn btn-outline btn-sm gap-1.5" @click="openTagDialog">
+                <Tags class="size-3.5" aria-hidden="true" />
+                {{ tr("管理标签") }}
               </button>
             </div>
           </div>
+
+          <div class="mt-5 grid grid-cols-2 gap-3 border-t border-base-300/80 pt-4" :class="canReadService ? 'lg:grid-cols-4' : 'lg:grid-cols-3'">
+            <div class="flex items-center justify-between gap-3 rounded-lg bg-base-200/60 px-4 py-3">
+              <div class="min-w-0">
+                <p class="text-xs opacity-65">{{ tr("端口总数") }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums">{{ summary.port_count }}</p>
+              </div>
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-base-300/60 bg-base-100 text-base-content/60">
+                <Network class="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div v-if="canReadService" class="flex items-center justify-between gap-3 rounded-lg bg-base-200/60 px-4 py-3">
+              <div class="min-w-0">
+                <p class="text-xs opacity-65">{{ tr("识别服务") }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums">{{ summary.service_count }}</p>
+              </div>
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-base-300/60 bg-base-100 text-base-content/60">
+                <Layers class="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg bg-base-200/60 px-4 py-3">
+              <div class="min-w-0">
+                <p class="text-xs opacity-65">{{ tr("数据来源") }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums">{{ summary.scanner_count }}</p>
+              </div>
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-base-300/60 bg-base-100 text-base-content/60">
+                <Radar class="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg bg-base-200/60 px-4 py-3">
+              <div class="min-w-0">
+                <p class="text-xs opacity-65">{{ tr("观察记录") }}</p>
+                <p class="mt-1 text-2xl font-semibold tabular-nums">{{ summary.observation_count }}</p>
+              </div>
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-base-300/60 bg-base-100 text-base-content/60">
+                <Activity class="size-4" aria-hidden="true" />
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <div class="grid items-start gap-5 xl:grid-cols-12">
+          <section class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm xl:col-span-7 2xl:col-span-8">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 class="font-semibold">{{ tr("IP 地理位置") }}</h2>
+                <p class="mt-0.5 text-xs opacity-65">
+                  {{ mapPoint?.precision || tr("未提供可用的地理位置") }}
+                  <template v-if="activeMapLevel === 'region' && focusedCountryLabel">
+                    · {{ tr("当前视图：{0}", [focusedCountryLabel]) }}
+                  </template>
+                  <template v-else-if="assetRegionLabel">
+                    · {{ assetRegionLabel }}
+                  </template>
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div v-if="mapCanRender && !mapError" class="join" role="group" :aria-label="tr(&quot;地图层级&quot;)">
+                  <button
+                    type="button"
+                    class="btn btn-xs join-item"
+                    :class="activeMapLevel === 'country' ? 'btn-neutral' : 'btn-outline'"
+                    :aria-pressed="activeMapLevel === 'country'"
+                    @click="setMapLevel('country')"
+                  >
+                    {{ tr("国家/地区") }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs join-item"
+                    :class="activeMapLevel === 'region' ? 'btn-neutral' : 'btn-outline'"
+                    :disabled="!hasSubdivisionData"
+                    :aria-pressed="activeMapLevel === 'region'"
+                    @click="setMapLevel('region')"
+                  >
+                    {{ tr("省/州") }}
+                  </button>
+                </div>
+                <button
+                  v-if="mapCanRender && !mapError && effectiveFocusedCountryCode && effectiveFocusedCountryCode !== assetCountryCode"
+                  type="button"
+                  class="btn btn-ghost btn-xs gap-1"
+                  @click="focusAssetLocation"
+                >
+                  <Crosshair class="size-3.5" aria-hidden="true" />
+                  {{ tr("回到资产位置") }}
+                </button>
+                <ChartCsvExport
+                  :filename="`asset-${summary.ip}-location`"
+                  :data="mapCsvData"
+                  :disabled="loading"
+                />
+              </div>
+            </div>
+            <component
+              v-if="mapCanRender && !mapError"
+              :is="assetMapComponent"
+              :key="mapRenderKey"
+              ref="assetMapRef"
+              class="mt-4 h-[380px] touch-none overflow-hidden rounded-lg border border-base-300 bg-base-200/40"
+              :options="mapOptions"
+              :series="mapSeries"
+              :height="380"
+              @feature-click="handleMapFeatureClick"
+              @pan-end="constrainLocationMapPan"
+              @zoom="constrainLocationMapPan"
+              @resized="constrainLocationMapPan"
+            />
+            <div v-else-if="mapError" class="mt-4 flex h-[220px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ mapError }}</div>
+            <div v-else-if="mapLoading" class="mt-4 flex h-[220px] items-center justify-center"><span class="loading loading-spinner loading-md"></span></div>
+            <div v-else-if="mapPoint" class="mt-4 flex h-[220px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ tr("地图暂时无法加载：未找到该国家的边界数据。") }}</div>
+            <div v-else class="mt-4 flex h-[220px] items-center justify-center rounded-lg bg-base-200/60 text-sm opacity-60">{{ tr("暂无该 IP 的地理位置数据。") }}</div>
+
+            <div v-if="mapPoint" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-base-200/50 px-3 py-2 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 font-medium">
+                  <CountryFlag :code="summary.country_code" />
+                  <span>{{ location }}</span>
+                </span>
+                <span v-if="formattedCoordinates" class="font-mono tabular-nums opacity-65">{{ formattedCoordinates }}</span>
+              </div>
+              <span v-if="mapCanRender && !mapError" class="opacity-55">{{ tr("点击国家可切换至省/州级视图") }}</span>
+            </div>
+          </section>
+
+          <aside class="min-w-0 space-y-5 xl:col-span-5 2xl:col-span-4">
+            <section class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+              <h2 class="font-semibold">{{ tr("网络与发现") }}</h2>
+
+              <p class="mt-4 text-xs font-semibold uppercase tracking-wide opacity-50">{{ tr("网络属性") }}</p>
+              <dl class="mt-2.5 grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm">
+                <dt class="opacity-60">{{ tr("ASN / AS 组织") }}</dt>
+                <dd class="min-w-0 break-words">{{ networkOwner }}</dd>
+                <dt class="opacity-60">ISP</dt>
+                <dd class="min-w-0 break-words">{{ summary.isp || '-' }}</dd>
+                <dt class="opacity-60">{{ tr("地理位置") }}</dt>
+                <dd class="inline-flex min-w-0 items-center gap-1.5">
+                  <CountryFlag :code="summary.country_code" />
+                  <span class="break-words">{{ location }}</span>
+                </dd>
+                <template v-if="summary.region_name || assetRegionLabel">
+                  <dt class="opacity-60">{{ tr("省/州") }}</dt>
+                  <dd class="min-w-0 break-words">{{ assetRegionLabel || summary.region_name }}</dd>
+                </template>
+                <template v-if="formattedCoordinates">
+                  <dt class="opacity-60">{{ tr("经纬度") }}</dt>
+                  <dd class="font-mono text-xs tabular-nums opacity-85">{{ formattedCoordinates }}</dd>
+                </template>
+              </dl>
+
+              <div class="my-4 border-t border-base-300/80"></div>
+
+              <p class="text-xs font-semibold uppercase tracking-wide opacity-50">{{ tr("发现与指纹") }}</p>
+              <dl class="mt-2.5 grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-sm">
+                <dt class="opacity-60">{{ tr("首次发现") }}</dt>
+                <dd class="tabular-nums">{{ formatTime(summary.first_seen_at) }}</dd>
+                <dt class="opacity-60">{{ tr("最近发现") }}</dt>
+                <dd class="tabular-nums">{{ formatTime(summary.last_seen_at) }}</dd>
+                <dt class="opacity-60">{{ tr("推测操作系统") }}</dt>
+                <dd><OsFingerprint compact :value="summary.os" /></dd>
+                <template v-if="summary.cdn">
+                  <dt class="opacity-60">CDN</dt>
+                  <dd class="flex flex-wrap items-center gap-2">
+                    <CdnBadge :cdn="summary.cdn" show-expired />
+                    <span v-if="!summary.cdn.is_cdn && !['suspected', 'expired'].includes(summary.cdn.status)" class="badge badge-ghost badge-sm">
+                      {{ tr('非 CDN') }}
+                    </span>
+                    <button
+                      v-if="!hasNotableCdn"
+                      type="button"
+                      class="link link-hover text-xs opacity-65"
+                      @click="showCdnDetails = !showCdnDetails"
+                    >
+                      {{ showCdnDetails ? tr("收起详情") : tr("查看判定详情") }}
+                    </button>
+                  </dd>
+                </template>
+              </dl>
+            </section>
+
+            <section class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+              <div class="mb-3 flex items-center justify-between gap-2">
+                <h2 class="font-semibold">{{ tr("关联域名") }}</h2>
+                <span class="badge badge-ghost badge-sm tabular-nums">{{ summary.domains?.length || 0 }}</span>
+              </div>
+              <div :class="(summary.domains?.length || 0) > 6 ? 'max-h-48 overflow-y-auto pr-1' : ''">
+                <AssetDomains
+                  :domains="summary.domains"
+                  list-class="grid gap-x-4 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2"
+                />
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        <CdnDetailCard v-if="summary.cdn && (hasNotableCdn || showCdnDetails)" :cdn="summary.cdn" />
+
+        <section class="rounded-xl border border-base-300 bg-base-100 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 px-5 py-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-semibold">{{ tr("端口与服务") }}</h2>
+              <span class="badge badge-ghost badge-sm tabular-nums">{{ tr("共") }} {{ portsTotal }} {{ tr("条") }}</span>
+              <HelpTooltip
+                class="text-xs opacity-60"
+                :content="tr(&quot;端点按 IP、端口和传输协议区分；被动识别只证明观察到协议流量，不代表源端口开放。&quot;)"
+              >
+                {{ tr("说明") }}
+              </HelpTooltip>
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs gap-1.5"
+              :aria-label="tr(&quot;管理显示列&quot;)"
+              :title="tr(&quot;管理显示列&quot;)"
+              :aria-expanded="portSettingsOpen"
+              @click="openPortSettings"
+            >
+              <Bolt class="size-3.5 transition-transform duration-300 ease-out" :class="portSettingsOpen ? 'rotate-180' : ''" aria-hidden="true" />
+              <span>{{ tr("列设置") }}</span>
+            </button>
+          </div>
           <div v-if="portsLoading" class="flex justify-center py-16"><span class="loading loading-spinner loading-lg"></span></div>
-          <div v-else-if="ports.length === 0" class="py-16 text-center opacity-60">{{ tr("暂无端口观察记录。") }}</div>
+          <div v-else-if="ports.length === 0" class="py-16 text-center text-sm opacity-60">{{ tr("暂无端口观察记录。") }}</div>
           <div v-else ref="portsTableRef" class="overflow-x-auto">
             <table class="table table-fixed w-full min-w-[1080px]">
               <colgroup>
@@ -875,9 +1048,12 @@ const columnHelp = {
               </thead>
               <tbody>
                 <template v-for="(port, index) in displayPorts" :key="portRowKey(port)">
-                  <tr :class="index % 2 === 1 ? 'bg-base-200/40' : ''">
+                  <tr
+                    class="transition-colors hover:bg-base-200/60"
+                    :class="expandedPortKey === portRowKey(port) ? 'bg-primary/5' : (index % 2 === 1 ? 'bg-base-200/35' : '')"
+                  >
                     <template v-for="column in visiblePortColumns" :key="column.key">
-                      <td v-if="column.key === 'port'"><span class="font-mono font-semibold">{{ port.port }}</span><IntelEvidence :intel="port.intel" :label="tr(&quot;端点情报&quot;)" /></td>
+                      <td v-if="column.key === 'port'"><span class="font-mono font-semibold tabular-nums">{{ port.port }}</span><IntelEvidence :intel="port.intel" :label="tr(&quot;端点情报&quot;)" /></td>
                       <td v-else-if="column.key === 'service'">
                         <div class="flex items-center gap-1.5">
                           <AssetFavicon v-if="port.favicon" :ip="summary.ip" :port="port.port" :protocol="port.protocol" :icon-md5="port.icon_md5" :size="16" />
@@ -888,8 +1064,8 @@ const columnHelp = {
                       <td v-else-if="column.key === 'banner'" class="max-w-xs"><CellText :text="port.banner || '-'" /></td>
                       <td v-else-if="column.key === 'os'"><OsFingerprint compact :value="port.os" /></td>
                       <td v-else-if="column.key === 'tech'"><WebTechnologies compact :value="port.web" /></td>
-                      <td v-else-if="column.key === 'first_seen_at'" class="whitespace-nowrap">{{ formatTime(port.first_seen_at) }}</td>
-                      <td v-else-if="column.key === 'last_seen_at'" class="whitespace-nowrap">{{ formatTime(port.last_seen_at) }}</td>
+                      <td v-else-if="column.key === 'first_seen_at'" class="whitespace-nowrap tabular-nums">{{ formatTime(port.first_seen_at) }}</td>
+                      <td v-else-if="column.key === 'last_seen_at'" class="whitespace-nowrap tabular-nums">{{ formatTime(port.last_seen_at) }}</td>
                       <td v-else-if="column.key === 'source'">
                         <div>{{ port.source }}</div>
                         <div v-if="port.service_source" class="text-xs opacity-60">{{ tr("服务：") }}{{ port.service_source }}</div>
@@ -917,7 +1093,7 @@ const columnHelp = {
                     <td :colspan="visiblePortColumns.length + 1" class="p-0">
                       <Transition name="port-detail">
                         <div v-show="expandedPortKey === portRowKey(port)" class="port-detail-transition sticky left-0" :style="{ width: portsTableWidth ? `${portsTableWidth}px` : '100%' }">
-                          <div class="max-h-[36rem] overflow-y-auto bg-base-200/60 p-4">
+                          <div class="max-h-[36rem] overflow-y-auto border-t border-base-300/60 bg-base-200/60 p-4">
                             <PortDetailPanel :port="port" :ip="summary.ip" :can-read-web="canReadWeb" :can-read-service="canReadService" />
                           </div>
                         </div>
@@ -928,10 +1104,13 @@ const columnHelp = {
               </tbody>
             </table>
           </div>
-          <div v-if="portsTotal > PORT_PAGE_SIZE" class="flex items-center justify-end gap-3 border-t border-base-300 px-4 py-3">
-            <span class="text-sm opacity-60">{{ tr("第") }} {{ portsPage }} / {{ portsPages }} {{ tr("页") }}</span>
-            <button class="btn btn-sm" :disabled="portsLoading || portsOffset === 0" @click="loadPorts(Math.max(0, portsOffset - PORT_PAGE_SIZE))">{{ tr("上一页") }}</button>
-            <button class="btn btn-sm" :disabled="portsLoading || portsOffset + PORT_PAGE_SIZE >= portsTotal" @click="loadPorts(portsOffset + PORT_PAGE_SIZE)">{{ tr("下一页") }}</button>
+          <div v-if="portsTotal > PORT_PAGE_SIZE" class="flex flex-wrap items-center justify-between gap-3 border-t border-base-300 px-5 py-3">
+            <span class="text-xs opacity-60 tabular-nums">{{ tr("显示第 {0}–{1} 条，共 {2} 条", [portsRangeStart, portsRangeEnd, portsTotal]) }}</span>
+            <div class="flex items-center gap-2">
+              <span class="text-xs opacity-60 tabular-nums">{{ tr("第") }} {{ portsPage }} / {{ portsPages }} {{ tr("页") }}</span>
+              <button class="btn btn-sm" :disabled="portsLoading || portsOffset === 0" @click="loadPorts(Math.max(0, portsOffset - PORT_PAGE_SIZE))">{{ tr("上一页") }}</button>
+              <button class="btn btn-sm" :disabled="portsLoading || portsOffset + PORT_PAGE_SIZE >= portsTotal" @click="loadPorts(portsOffset + PORT_PAGE_SIZE)">{{ tr("下一页") }}</button>
+            </div>
           </div>
           <ColumnSettingsModal
             ref="portSettingsRef"
@@ -944,8 +1123,8 @@ const columnHelp = {
           />
         </section>
       </template>
+      <WebTechnologyTrademarkNotice v-if="canReadWeb" :endpoints="ports" />
     </div>
-    <WebTechnologyTrademarkNotice v-if="canReadWeb" class="mx-auto max-w-screen-2xl px-4" :endpoints="ports" />
   </main>
 
   <dialog ref="historyDialogRef" class="modal">
