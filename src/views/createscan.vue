@@ -24,6 +24,7 @@ import {
 import {
   automaticProbeOptions,
   defaultUdpServiceValues,
+  supportsC2ActiveProbe,
   supportsRequiredServices,
   supportsTcpServices,
   tcpServiceChoices,
@@ -346,6 +347,7 @@ function scannerSupportsProfile(scanner) {
 function scannerSupportsTarget(scanner) {
   if (!scannerSupportsProfile(scanner) || !supportsRequiredServices(scanner, requiredServices.value)) return false
   if (limitedTcpServices.value && !supportsTcpServices(scanner, selectedTcpServices.value)) return false
+  if (serviceProbeOptions.value.c2_active_probe === true && !supportsC2ActiveProbe(scanner)) return false
   if (isDnsTask.value
     && dnsResolverMode.value !== 'system'
     && scanner.scan_capabilities?.explicit_dns_resolvers !== true) return false

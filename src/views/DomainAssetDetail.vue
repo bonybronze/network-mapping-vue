@@ -1101,7 +1101,7 @@ onMounted(() => {
                           </dl>
                         </section>
 
-                        <section v-if="item.tls_subject || item.tls_issuer || item.tls_version || item.jarm" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
+                        <section v-if="item.tls_subject || item.tls_issuer || item.tls_version || item.jarm || item.ja3s" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
                           <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("TLS 握手与证书") }}</h4>
                           <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
                             <template v-if="item.tls_version"><dt class="opacity-60">{{ tr("协议版本") }}</dt><dd class="font-mono">{{ item.tls_version }}</dd></template>
@@ -1113,6 +1113,7 @@ onMounted(() => {
                             <template v-if="item.tls_not_after"><dt class="opacity-60">{{ tr("有效期止") }}</dt><dd class="tabular-nums">{{ formatTime(item.tls_not_after) }}</dd></template>
                             <template v-if="item.tls_fingerprint_sha256"><dt class="opacity-60">{{ tr("指纹") }}</dt><dd class="min-w-0 break-all font-mono">{{ item.tls_fingerprint_sha256 }}</dd></template>
                             <template v-if="canReadService && item.jarm"><dt class="opacity-60">JARM</dt><dd class="min-w-0 break-all font-mono">{{ item.jarm }}</dd></template>
+                            <template v-if="canReadService && item.ja3s"><dt class="opacity-60">JA3S</dt><dd class="min-w-0 break-all font-mono">{{ item.ja3s }}</dd></template>
                             <template v-if="item.tls_names?.length">
                               <dt class="opacity-60">{{ tr("备用名称") }}</dt>
                               <dd class="flex min-w-0 flex-wrap gap-1">

@@ -146,6 +146,11 @@ export function supportsTcpServices(scanner, tcpServices = []) {
   return Array.isArray(protocolsList) && checked.every(service => protocolsList.includes(service))
 }
 
+export function supportsC2ActiveProbe(scanner) {
+  const probes = scanner?.scan_capabilities?.c2_active_probes
+  return Array.isArray(probes) && probes.length > 0
+}
+
 export function serviceLabel(service) {
   if (service === 'dns') return 'DNS'
   if (service === 'enip') return 'EtherNet/IP'
