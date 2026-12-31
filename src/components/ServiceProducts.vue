@@ -90,7 +90,7 @@ const xmrigAttempt = computed(() => {
             <tbody>
               <tr v-for="method in identification.detection_methods" :key="method.id">
                 <th scope="row" class="whitespace-nowrap font-medium">{{ method.name }}</th>
-                <td>{{ method.active_probe ? tr('是') : tr('否') }} · {{ method.additional_probe ? tr(method.id === 'http_fingerprint' ? '额外 HTTP 请求' : '额外握手') : tr('复用已有采集') }}</td>
+                <td>{{ method.active_probe ? tr('是') : tr('否') }} · {{ method.additional_probe ? tr(method.id === 'http_fingerprint' ? '额外 HTTP 请求' : method.id === 'c2_active_probe' ? 'C2 专项探测' : '额外握手') : tr('复用已有采集') }}</td>
                 <td><span class="badge badge-ghost badge-xs whitespace-nowrap">{{ method.observed ? tr('已采集') : tr('未采集') }}</span></td>
                 <td class="min-w-36">{{ methodPrinciple(method.principle) }}</td>
               </tr>
@@ -114,6 +114,11 @@ const xmrigAttempt = computed(() => {
         <a v-if="safeReference(identification.jarm.reference_sample.source_url)" class="link" :href="safeReference(identification.jarm.reference_sample.source_url)" target="_blank" rel="noopener noreferrer">{{ tr('研究来源') }}</a>
       </div>
       <p v-else-if="identification.jarm.fingerprint" class="opacity-70">{{ tr('未匹配 JARM 参考线索') }}</p>
+    </div>
+    <div v-if="identification.ja3s" class="space-y-1 rounded-lg border border-base-300 bg-base-200/50 p-3">
+      <div class="flex flex-wrap items-center gap-2"><span class="font-semibold">JA3S</span><span class="badge badge-ghost badge-xs">{{ tr('被动采集') }}</span></div>
+      <p class="break-all font-mono">{{ identification.ja3s }}</p>
+      <p class="opacity-60">{{ tr('JA3S 由服务端 TLS ServerHello 参数生成，用于辅助观察 TLS 指纹特征。') }}</p>
     </div>
     <div v-if="xmrigAttempt" class="flex flex-wrap items-center gap-2">
       <span class="font-semibold">{{ tr('XMRig 摘要') }}</span>

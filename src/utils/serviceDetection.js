@@ -127,6 +127,7 @@ export function automaticProbeOptions(profile, values = {}) {
   if (Number(values.modbusUnitId ?? 1) !== 1) options.modbus_unit_id = Number(values.modbusUnitId)
   if (Number(values.s7Tsap ?? 258) !== 258) options.s7_tsap = Number(values.s7Tsap)
   if (Number(values.mqttVersion ?? 4) !== 4) options.mqtt_version = Number(values.mqttVersion)
+  if (values.c2ActiveProbe === true) options.c2_active_probe = true
   return options
 }
 

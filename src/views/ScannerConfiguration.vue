@@ -64,6 +64,7 @@ const nucleiNumericFields = [
 ]
 
 const defaultJarm = { enabled: true, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 }
+const defaultC2Probe = { enabled: false, concurrency: 2, probe_timeout_seconds: 3, max_stage_seconds: 30, probes: [] }
 
 const form = reactive({
   masscan: { rate: 10000 },
@@ -78,6 +79,7 @@ const form = reactive({
     target_timeout_seconds: 10,
     max_result_bytes: 65536,
     jarm: { ...defaultJarm },
+    c2_probe: { ...defaultC2Probe, probes: [] },
     web_content: {
       enabled: true,
       concurrency: 16,
@@ -119,11 +121,14 @@ const isDirty = computed(() => savedDocument.value && JSON.stringify(documentVal
 
 function applyData(data) {
   Object.assign(form.masscan, data.document.masscan)
-  // 嵌套配置单独合并；旧文档缺省 JARM 时恢复默认值。
-  const { web_content: webContent, jarm, ...serviceRest } = data.document.service_detection
+  // 嵌套配置单独合并；旧文档缺省 JARM / C2 探测时恢复默认值。
+  const { web_content: webContent, jarm, c2_probe: c2Probe, ...serviceRest } = data.document.service_detection
   Object.assign(form.service_detection, serviceRest)
   if (webContent) Object.assign(form.service_detection.web_content, webContent)
   Object.assign(form.service_detection.jarm, defaultJarm, jarm || {})
+  Object.assign(form.service_detection.c2_probe, defaultC2Probe, c2Probe || {}, {
+    probes: Array.isArray(c2Probe?.probes) ? [...c2Probe.probes] : [],
+  })
   Object.assign(form.dns, data.document.dns)
   Object.assign(form.nuclei, data.document.nuclei)
   revision.value = data.revision
@@ -419,6 +424,31 @@ onMounted(loadConfiguration)
           <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-jarm-concurrency`">{{ tr('并发端点上限') }}</label></legend><input :id="`${formFieldId}-jarm-concurrency`" v-model.number="form.service_detection.jarm.concurrency" type="number" min="1" max="32" class="input w-full" /></fieldset>
           <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-jarm-timeout`">{{ tr('单次握手超时（秒）') }}</label></legend><input :id="`${formFieldId}-jarm-timeout`" v-model.number="form.service_detection.jarm.probe_timeout_seconds" type="number" min="1" max="30" class="input w-full" /></fieldset>
           <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-jarm-budget`">{{ tr('块级总预算（秒）') }}</label></legend><input :id="`${formFieldId}-jarm-budget`" v-model.number="form.service_detection.jarm.max_stage_seconds" type="number" min="1" max="3600" class="input w-full" /></fieldset>
+        </fieldset>
+      </section>
+
+      <section class="card bg-base-100 card-border border-base-300 p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-semibold">{{ tr('C2 专项主动探测（只读）') }}</h3>
+              <span class="badge badge-sm" :class="form.service_detection.c2_probe.enabled ? 'badge-success badge-soft' : 'badge-ghost'">
+                {{ form.service_detection.c2_probe.enabled ? tr('已启用') : tr('已停用') }}
+              </span>
+              <span v-if="!form.service_detection.enabled" class="badge badge-ghost badge-sm">{{ tr('服务识别关闭时不生效') }}</span>
+            </div>
+            <p class="mt-1 text-xs opacity-60">{{ tr('默认关闭，由服务端集中统一下发，无需修改扫描器本地配置。仅对命中前置 TLS/HTTP 特征的端点执行最小只读探测（Havoc WS / CS 404 头序 / Sliver mTLS），不发送认证或上线载荷。') }}</p>
+          </div>
+          <input v-model="form.service_detection.c2_probe.enabled" type="checkbox" class="toggle" :aria-label="tr('C2 专项主动探测（只读）')" />
+        </div>
+        <fieldset
+          :disabled="!form.service_detection.c2_probe.enabled"
+          class="mt-4 grid min-w-0 gap-4 border-0 p-0 transition-opacity sm:grid-cols-3"
+          :class="{ 'opacity-50': !form.service_detection.c2_probe.enabled }"
+        >
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-concurrency`">{{ tr('并发端点上限') }}</label></legend><input :id="`${formFieldId}-c2-concurrency`" v-model.number="form.service_detection.c2_probe.concurrency" type="number" min="1" max="8" class="input w-full" /></fieldset>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-timeout`">{{ tr('单次探测超时（秒）') }}</label></legend><input :id="`${formFieldId}-c2-timeout`" v-model.number="form.service_detection.c2_probe.probe_timeout_seconds" type="number" min="1" max="15" class="input w-full" /></fieldset>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-budget`">{{ tr('块级总预算（秒）') }}</label></legend><input :id="`${formFieldId}-c2-budget`" v-model.number="form.service_detection.c2_probe.max_stage_seconds" type="number" min="1" max="600" class="input w-full" /></fieldset>
         </fieldset>
       </section>
 

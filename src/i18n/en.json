@@ -7624,5 +7624,17 @@
   "协商超时": "Negotiated timeout",
   "只读": "Read-only",
   "结果码": "Result code",
-  "测试帧已确认": "test frame confirmed"
+  "测试帧已确认": "test frame confirmed",
+  "仅在授权启用且命中前置 TLS/HTTP 特征时发送最小只读专项探测。": "Sends minimal read-only probes only when explicitly enabled and prior TLS/HTTP pre-triggers match.",
+  "C2 专项探测": "C2 active probe",
+  "被动采集": "Passive collection",
+  "JA3S 由服务端 TLS ServerHello 参数生成，用于辅助观察 TLS 指纹特征。": "JA3S is derived from the server TLS ServerHello parameters to help observe TLS fingerprint traits.",
+  "Banner / 主动探测": "Banner / Active Probes",
+  "协议 Banner 指纹": "Protocol banner fingerprint",
+  "主动探测指纹": "Active probe fingerprint",
+  "C2 专项主动探测（只读）": "C2 active probing (read-only)",
+  "默认关闭，由服务端集中统一下发，无需修改扫描器本地配置。仅对命中前置 TLS/HTTP 特征的端点执行最小只读探测（Havoc WS / CS 404 头序 / Sliver mTLS），不发送认证或上线载荷。": "Disabled by default and pushed centrally from the server with no local scanner config edits required. Runs minimal read-only probes (Havoc WS / CS 404 header order / Sliver mTLS) only on endpoints matching prior TLS/HTTP triggers, without sending credentials or beacon payloads.",
+  "单次探测超时（秒）": "Single probe timeout (seconds)",
+  "启用 C2 专项主动探测（只读）": "Enable C2 active probing (read-only)",
+  "仅在本任务中对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，不影响扫描器全局默认设置。": "Runs minimal read-only C2 probes on endpoints matching prior TLS/HTTP triggers for this task only, without changing global scanner defaults."
 }
