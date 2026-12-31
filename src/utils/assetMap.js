@@ -21,6 +21,7 @@ export const MAP_UNIT_DISPLAY_NAMES = {
 }
 
 const REGION_SUFFIX_PATTERN = /\b(autonomous region|special administrative region|special municipality|provincial city|province|prefecture|municipality|state|region|oblast|krai|kray|republic|district|county|department|departement|canton|governorate|voivodeship|metropolitan|territory|sheng|shi|zizhiqu|do|to|fu|ken)\b/g
+const ZH_REGION_SUFFIX_PATTERN = /(特别行政区|维吾尔自治区|回族自治区|壮族自治区|自治区|自治州|省|市|县|区)$/
 
 export function validCoordinate(value, maximum) {
   if (value === null || value === undefined || value === '') return null
@@ -67,6 +68,7 @@ export function normalizeWorldMap(geoJson) {
       const id = `admin0:${isoA2 || 'XX'}:${index}`
       return {
         ...feature,
+        _bounds: geometryBounds(feature.geometry),
         properties: {
           ...props,
           id,
@@ -95,6 +97,7 @@ export function normalizeAdmin1Map(geoJson) {
     const id = String(props.id || props.adm1_code || `admin1:${isoA2 || 'XX'}:${index}`)
     const normalized = {
       ...feature,
+      _bounds: geometryBounds(feature.geometry),
       properties: {
         ...props,
         id,
@@ -171,9 +174,9 @@ function pointInPolygon(lon, lat, rings) {
   return true
 }
 
-export function geometryContainsPoint(geometry, lon, lat) {
+export function geometryContainsPoint(geometry, lon, lat, precomputedBounds = null) {
   if (!geometry || !Number.isFinite(lon) || !Number.isFinite(lat)) return false
-  const bounds = geometryBounds(geometry)
+  const bounds = precomputedBounds || geometryBounds(geometry)
   if (!bounds || lon < bounds.west || lon > bounds.east || lat < bounds.south || lat > bounds.north) {
     return false
   }
@@ -184,6 +187,12 @@ export function geometryContainsPoint(geometry, lon, lat) {
     return geometry.coordinates.some((polygon) => pointInPolygon(lon, lat, polygon))
   }
   return false
+}
+
+function featureBounds(feature) {
+  if (!feature) return null
+  if (feature._bounds !== undefined) return feature._bounds
+  return geometryBounds(feature.geometry)
 }
 
 export function normalizeRegionToken(value) {
@@ -198,7 +207,10 @@ export function normalizeRegionToken(value) {
 }
 
 function stripRegionSuffixes(normalized) {
-  return normalized.replace(REGION_SUFFIX_PATTERN, ' ').replace(/\s+/g, ' ').trim()
+  let result = normalized.replace(REGION_SUFFIX_PATTERN, ' ').replace(/\s+/g, ' ').trim()
+  const zhTrimmed = result.replace(ZH_REGION_SUFFIX_PATTERN, '').trim()
+  if (zhTrimmed.length >= 2) result = zhTrimmed
+  return result
 }
 
 function featureCandidateNames(properties = {}) {
@@ -250,7 +262,7 @@ export function findAdmin1FeatureByName(features, regionName) {
 export function findAdmin1FeatureByPoint(features, lon, lat) {
   if (!Array.isArray(features) || !Number.isFinite(lon) || !Number.isFinite(lat)) return null
   for (const feature of features) {
-    if (geometryContainsPoint(feature.geometry, lon, lat)) return feature
+    if (geometryContainsPoint(feature.geometry, lon, lat, feature._bounds)) return feature
   }
   return null
 }
@@ -275,7 +287,7 @@ export function resolveCountryCodeFromSummary(summary, worldMap) {
   const lat = validCoordinate(summary.latitude, 90)
   const lon = validCoordinate(summary.longitude, 180)
   if (lat !== null && lon !== null && worldMap?.features) {
-    const match = worldMap.features.find((feature) => geometryContainsPoint(feature.geometry, lon, lat))
+    const match = worldMap.features.find((feature) => geometryContainsPoint(feature.geometry, lon, lat, feature._bounds))
     if (match?.properties?.iso_a2) return match.properties.iso_a2
   }
   return ''
@@ -293,7 +305,7 @@ export function countryCenter(worldMap, countryCode, countryName) {
     }
     return false
   })
-  const bounds = matches.map((feature) => geometryBounds(feature.geometry)).filter(Boolean)
+  const bounds = matches.map((feature) => featureBounds(feature)).filter(Boolean)
   if (!bounds.length) return null
   const merged = mergeMainClusterBounds(bounds, null)
   return boundsCenter(merged)
@@ -301,7 +313,7 @@ export function countryCenter(worldMap, countryCode, countryName) {
 
 export function featureCenter(feature) {
   if (!feature?.geometry) return null
-  return boundsCenter(geometryBounds(feature.geometry))
+  return boundsCenter(featureBounds(feature))
 }
 
 export function resolveAssetRegionFeature(summary, worldMap, admin1Map) {
@@ -347,11 +359,35 @@ function pointToBoxDistance(lon, lat, box) {
  */
 function mergeMainClusterBounds(boxList, anchorPoint) {
   if (!boxList.length) return null
-  if (boxList.length === 1) return boxList[0]
+  if (boxList.length === 1) {
+    const only = boxList[0]
+    if ((only.east - only.west) > 180 && anchorPoint && Number.isFinite(anchorPoint[0]) && Number.isFinite(anchorPoint[1])) {
+      const [lon, lat] = anchorPoint
+      return {
+        west: Math.max(-180, lon - 12),
+        east: Math.min(180, lon + 12),
+        south: Math.max(-85, Math.min(only.south, lat - 8)),
+        north: Math.min(85, Math.max(only.north, lat + 8)),
+      }
+    }
+    return only
+  }
 
   // Split out polygons that cross the antimeridian (span > 180 deg)
   const safeBoxes = boxList.filter((box) => (box.east - box.west) <= 180)
-  const working = safeBoxes.length ? safeBoxes : boxList
+  if (!safeBoxes.length) {
+    if (anchorPoint && Number.isFinite(anchorPoint[0]) && Number.isFinite(anchorPoint[1])) {
+      const [lon, lat] = anchorPoint
+      return {
+        west: Math.max(-180, lon - 12),
+        east: Math.min(180, lon + 12),
+        south: Math.max(-85, lat - 8),
+        north: Math.min(85, lat + 8),
+      }
+    }
+    return boxList[0]
+  }
+  const working = safeBoxes
 
   // Connected components of nearby bounding boxes
   const visited = new Array(working.length).fill(false)
@@ -401,7 +437,7 @@ function mergeMainClusterBounds(boxList, anchorPoint) {
 
 export function computeCountryFitBBox(features, anchorPoint = null) {
   if (!Array.isArray(features) || !features.length) return null
-  const boxes = features.map((feature) => geometryBounds(feature.geometry)).filter(Boolean)
+  const boxes = features.map((feature) => featureBounds(feature)).filter(Boolean)
   const merged = mergeMainClusterBounds(boxes, anchorPoint)
   if (!merged) return null
 
@@ -434,6 +470,30 @@ export function buildSubdivisionMap(worldMap, admin1Map, focusedCountryCode) {
     type: 'FeatureCollection',
     features: [...contextCountries, ...subdivisions],
   }
+}
+
+export function countryDisplayLabel(worldMap, countryCode, locale = 'zh-CN') {
+  const code = normalizeCountryCode(countryCode)
+  if (!code || !worldMap?.features) return code
+  const matches = worldMap.features.filter((feature) => feature.properties?.iso_a2 === code)
+  if (!matches.length) return code
+  // For multi-unit countries (e.g. GB: England/Scotland/Wales, PT: Portugal/Madeira),
+  // prefer the country-level admin name rather than the first sub-unit's name.
+  if (matches.length > 1) {
+    const sovereign = matches.find((feature) => {
+      const p = feature.properties || {}
+      return p.name && p.admin && p.name === p.admin
+    }) || matches[0]
+    const adminName = sovereign.properties?.admin || sovereign.properties?.name || code
+    return localizedFeatureLabel({
+      ...sovereign.properties,
+      name: adminName,
+      name_en: adminName,
+      name_zh: sovereign.properties?.name === adminName ? sovereign.properties?.name_zh : '',
+      map_level: 'country',
+    }, locale)
+  }
+  return localizedFeatureLabel(matches[0].properties, locale)
 }
 
 export function localizedFeatureLabel(properties = {}, locale = 'zh-CN') {

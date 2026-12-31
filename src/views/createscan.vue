@@ -347,7 +347,6 @@ function scannerSupportsProfile(scanner) {
 function scannerSupportsTarget(scanner) {
   if (!scannerSupportsProfile(scanner) || !supportsRequiredServices(scanner, requiredServices.value)) return false
   if (limitedTcpServices.value && !supportsTcpServices(scanner, selectedTcpServices.value)) return false
-  if (serviceProbeOptions.value.c2_active_probe === true && !supportsC2ActiveProbe(scanner)) return false
   if (isDnsTask.value
     && dnsResolverMode.value !== 'system'
     && scanner.scan_capabilities?.explicit_dns_resolvers !== true) return false
@@ -378,6 +377,14 @@ watch(targetType, (value) => {
   if (value !== 'domain' && ['dns_records', 'domain_probe'].includes(scanProfile.value)) {
     scanProfile.value = defaultScanProfile.value
   }
+})
+
+const c2UnsupportedScannerCount = computed(() => {
+  if (!c2ActiveProbe.value || !hasTcp.value) return 0
+  const pool = dispatchMode.value === 'selected'
+    ? scanners.value.filter((s) => scannerIds.value.includes(s.scanner_id))
+    : scanners.value.filter(scannerSupportsTarget)
+  return pool.filter((s) => !supportsC2ActiveProbe(s)).length
 })
 
 const targetInputRef = ref(null)
@@ -927,6 +934,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                       <span class="text-sm">{{ tr("启用 C2 专项主动探测（只读）") }}</span>
                     </label>
                     <p class="text-xs opacity-60">{{ tr("默认开启；仅对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，取消勾选后本任务将关闭 C2 专项探测。") }}</p>
+                    <p v-if="c2UnsupportedScannerCount > 0" class="mt-1 text-xs text-warning">{{ tr("当前有 {0} 台兼容扫描器尚未上报 C2 专项探测能力，分配到这些节点时将跳过 C2 专项阶段。", [c2UnsupportedScannerCount]) }}</p>
                   </div>
                   <p v-if="udpTls" class="text-xs opacity-60">{{ tr("HTTP/3、QUIC 和 DTLS 通过握手确认服务。证书签发给域名时请填写 TLS 服务名。") }}</p>
                   <p v-else-if="hasTcp" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>

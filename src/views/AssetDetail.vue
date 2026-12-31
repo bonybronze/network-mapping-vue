@@ -50,6 +50,7 @@ import {
   buildSubdivisionMap,
   computeCountryFitBBox,
   countryCenter,
+  countryDisplayLabel,
   featureCenter,
   formatCountryDisplayName,
   localizedFeatureLabel,
@@ -74,10 +75,14 @@ const currentAccess = ref(null)
 const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== false)
 const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 const loading = ref(false)
+const refreshing = ref(false)
 const errorMessage = ref('')
 const autoGeneration = ref(null)
 const summary = ref(null)
 const initialGenerateEnabled = shouldTriggerDetailGeneration(window.location.search)
+let assetLoadSeq = 0
+let assetAbortController = null
+let admin1LoadPromise = null
 const ports = ref([])
 const portsLoading = ref(false)
 const portsTotal = ref(0)
@@ -237,8 +242,7 @@ const activeMapGeometry = computed(() => {
 const focusedCountryLabel = computed(() => {
   const code = effectiveFocusedCountryCode.value
   if (!code || !worldCountriesGeometry.value) return ''
-  const match = worldCountriesGeometry.value.features.find((feature) => feature.properties?.iso_a2 === code)
-  return match ? localizedFeatureLabel(match.properties, locale.value) : code
+  return countryDisplayLabel(worldCountriesGeometry.value, code, locale.value)
 })
 const assetRegionLabel = computed(() => (
   assetRegionFeature.value ? localizedFeatureLabel(assetRegionFeature.value.properties, locale.value) : ''
@@ -456,31 +460,42 @@ function escapeHtml(value) {
   })[character])
 }
 
+async function ensureAdmin1Map() {
+  if (admin1Index.value) return admin1Index.value
+  if (!admin1LoadPromise) {
+    admin1LoadPromise = fetch(`${import.meta.env.BASE_URL}maps/ne_10m_admin_1_states_provinces.geojson`)
+      .then(async (response) => {
+        if (!response?.ok) return null
+        const normalized = markRaw(normalizeAdmin1Map(await response.json()))
+        admin1Index.value = normalized
+        if (mapLevel.value === 'region' && focusedSubdivisions.value.length) {
+          mapRenderKey.value += 1
+        }
+        return normalized
+      })
+      .catch((admin1Error) => {
+        console.warn('load admin-1 map subdivisions failed', admin1Error)
+        admin1LoadPromise = null
+        return null
+      })
+  }
+  return admin1LoadPromise
+}
+
 async function loadWorldMap() {
   try {
     // A failed map module must not prevent the asset page from mounting.
-    // Admin-1 subdivisions load alongside Admin-0 and degrade cleanly if unavailable.
-    const admin0Request = fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`)
-    const admin1Request = fetch(`${import.meta.env.BASE_URL}maps/ne_10m_admin_1_states_provinces.geojson`).catch(() => null)
+    // Admin-1 subdivisions are lazy-loaded only when needed for coordinates/region view.
     const [response, { default: component }] = await Promise.all([
-      admin0Request,
+      fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`),
       import('vue-apexmaps'),
     ])
     if (!response.ok) throw new Error(`map data request failed with status ${response.status}`)
     worldCountriesGeometry.value = markRaw(normalizeWorldMap(await response.json()))
     assetMapComponent.value = markRaw(component)
-
-    admin1Request.then(async (admin1Response) => {
-      if (!admin1Response?.ok) return
-      try {
-        admin1Index.value = markRaw(normalizeAdmin1Map(await admin1Response.json()))
-        if (mapLevel.value === 'region' && focusedSubdivisions.value.length) {
-          mapRenderKey.value += 1
-        }
-      } catch (admin1Error) {
-        console.warn('load admin-1 map subdivisions failed', admin1Error)
-      }
-    })
+    if (summary.value && (validCoordinate(summary.value.latitude, 90) !== null || summary.value.region_name || assetCountryCode.value)) {
+      ensureAdmin1Map()
+    }
   } catch (error) {
     console.error('load detailed world map failed', error)
     mapError.value = tr('地图加载失败，请稍后重试。')
@@ -495,25 +510,30 @@ function pointCoordinates(point) {
   return center || null
 }
 
-function setMapLevel(nextLevel) {
-  if (nextLevel === 'region' && !hasSubdivisionData.value) return
+async function setMapLevel(nextLevel) {
+  if (nextLevel === 'region') {
+    await ensureAdmin1Map()
+    if (!hasSubdivisionData.value) return
+  }
   if (mapLevel.value === nextLevel) return
   mapLevel.value = nextLevel
   mapRenderKey.value += 1
 }
 
-function focusAssetLocation() {
+async function focusAssetLocation() {
   focusedCountryCode.value = assetCountryCode.value
+  await ensureAdmin1Map()
   if (hasSubdivisionData.value) {
     mapLevel.value = 'region'
   }
   mapRenderKey.value += 1
 }
 
-function handleMapFeatureClick(payload) {
+async function handleMapFeatureClick(payload) {
   const datum = payload?.datum
   if (!datum || datum.kind !== 'country' || !datum.iso_a2) return
-  const subdivisions = admin1Index.value?.byCountryCode?.get(datum.iso_a2)
+  const index = await ensureAdmin1Map()
+  const subdivisions = index?.byCountryCode?.get(datum.iso_a2)
   if (!subdivisions?.length) return
   focusedCountryCode.value = datum.iso_a2
   mapLevel.value = 'region'
@@ -565,47 +585,85 @@ const autoGenerationNotice = computed(() => formatDetailAutoGeneration(autoGener
   formatTime,
 }))
 
-async function loadAsset({ generate = initialGenerateEnabled } = {}) {
-  mapRenderKey.value += 1
-  showCdnDetails.value = false
-  summary.value = null
-  ports.value = []
-  portsTotal.value = 0
-  portsOffset.value = 0
+async function triggerAutoGeneration(target, signal, seq) {
+  try {
+    const response = await http.post('/api/assets/auto-generate', {
+      target_kind: 'ip',
+      target,
+    }, { signal })
+    if (seq !== assetLoadSeq || signal.aborted) return null
+    const result = response.data?.auto_generation || null
+    autoGeneration.value = result
+    return result
+  } catch (error) {
+    if (signal.aborted || error?.code === 'ERR_CANCELED') return null
+    return null
+  }
+}
+
+async function loadAsset({ generate = initialGenerateEnabled, refresh = false } = {}) {
+  const seq = ++assetLoadSeq
+  assetAbortController?.abort()
+  const controller = new AbortController()
+  assetAbortController = controller
+
+  if (!refresh) {
+    showCdnDetails.value = false
+    summary.value = null
+    ports.value = []
+    portsTotal.value = 0
+    portsOffset.value = 0
+    autoGeneration.value = null
+  }
   errorMessage.value = ''
-  autoGeneration.value = null
   if (!assetIp.value) {
     errorMessage.value = tr("请输入需要查看的资产 IP。")
     return
   }
-  loading.value = true
+  if (refresh) {
+    refreshing.value = true
+  } else {
+    loading.value = true
+  }
   try {
-    const summaryParams = { ip: assetIp.value }
-    if (!generate) summaryParams.generate = '0'
     const [summaryResult, portsResult] = await Promise.allSettled([
-      http.get('/api/assets/summary', { params: summaryParams }),
+      http.get('/api/assets/summary', { params: { ip: assetIp.value }, signal: controller.signal }),
       http.get('/api/assets/ports', {
         params: { ip: assetIp.value, limit: PORT_PAGE_SIZE, offset: 0 },
+        signal: controller.signal,
       }),
     ])
+    if (seq !== assetLoadSeq || controller.signal.aborted) return
     if (summaryResult.status === 'fulfilled') {
       const summaryData = summaryResult.value.data?.data || {}
       summary.value = summaryData.summary || null
-      autoGeneration.value = summaryData.auto_generation || null
-      if (summary.value) summary.value.tags = Array.isArray(summary.value.tags) ? summary.value.tags : []
+      if (summary.value) {
+        summary.value.tags = Array.isArray(summary.value.tags) ? summary.value.tags : []
+        if (validCoordinate(summary.value.latitude, 90) !== null || summary.value.region_name || summary.value.country_code) {
+          ensureAdmin1Map()
+        }
+      }
       if (portsResult.status === 'fulfilled') {
         const portsData = portsResult.value.data?.data || {}
         ports.value = portsData.items || []
         portsTotal.value = Number(portsData.total) || 0
-      } else if (portsResult.reason?.response?.status !== 404) {
+        portsOffset.value = 0
+      } else if (portsResult.reason?.response?.status !== 404 && portsResult.reason?.code !== 'ERR_CANCELED') {
         errorMessage.value = portsResult.reason?.response?.data?.message || tr("端口数据加载失败。")
+      }
+      if (generate && !refresh && summaryData.auto_generation_needed) {
+        await triggerAutoGeneration(assetIp.value, controller.signal, seq)
       }
     } else {
       const error = summaryResult.reason
-      const responseAutoGen = error?.response?.data?.auto_generation || null
-      autoGeneration.value = responseAutoGen
-      const notice = formatDetailAutoGeneration(responseAutoGen, {
-        hasData: false,
+      if (error?.code === 'ERR_CANCELED') return
+      let responseAutoGen = null
+      if (generate && !refresh && error?.response?.data?.auto_generation_needed) {
+        responseAutoGen = await triggerAutoGeneration(assetIp.value, controller.signal, seq)
+        if (seq !== assetLoadSeq || controller.signal.aborted) return
+      }
+      const notice = formatDetailAutoGeneration(responseAutoGen || autoGeneration.value, {
+        hasData: Boolean(summary.value),
         tr,
         formatTime,
       })
@@ -614,7 +672,10 @@ async function loadAsset({ generate = initialGenerateEnabled } = {}) {
       }
     }
   } finally {
-    loading.value = false
+    if (seq === assetLoadSeq) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
@@ -742,6 +803,7 @@ async function removeTag(tag) {
 
 onBeforeUnmount(() => {
   clearTimeout(copiedIpTimer)
+  assetAbortController?.abort()
 })
 
 onMounted(() => {
@@ -801,17 +863,17 @@ const columnHelp = {
         <div class="flex flex-wrap items-center gap-2">
           <a
             v-if="autoGenerationNotice.taskId"
-            :href="`/task/${autoGenerationNotice.taskId}`"
+            :href="`/task/${encodeURIComponent(autoGenerationNotice.taskId)}`"
             class="btn btn-outline btn-xs"
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
           >{{ tr("查看任务") }}</a>
           <button
             v-if="autoGenerationNotice.showRefresh"
             type="button"
             class="btn btn-neutral btn-xs"
-            :disabled="loading"
-            @click="loadAsset({ generate: false })"
+            :disabled="loading || refreshing"
+            @click="loadAsset({ generate: false, refresh: true })"
           >{{ tr("刷新数据") }}</button>
         </div>
       </div>

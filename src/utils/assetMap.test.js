@@ -5,6 +5,7 @@ import {
   buildSubdivisionMap,
   computeCountryFitBBox,
   countryCenter,
+  countryDisplayLabel,
   featureCenter,
   findAdmin1FeatureByName,
   findAdmin1FeatureByPoint,
@@ -139,7 +140,36 @@ test('findAdmin1FeatureByName matches English, alternate, suffix-trimmed, and IS
   assert.equal(findAdmin1FeatureByName(cn, 'Inner Mongolia Autonomous Region')?.properties.id, 'CHN-NM')
   assert.equal(findAdmin1FeatureByName(cn, 'Nei Mongol')?.properties.id, 'CHN-NM')
   assert.equal(findAdmin1FeatureByName(cn, '广东省')?.properties.id, 'CHN-GD')
+  assert.equal(findAdmin1FeatureByName(cn, '广东')?.properties.id, 'CHN-GD')
+  assert.equal(findAdmin1FeatureByName(cn, '内蒙古')?.properties.id, 'CHN-NM')
   assert.equal(findAdmin1FeatureByName(cn, 'GD')?.properties.id, 'CHN-GD')
+})
+
+test('countryDisplayLabel prefers country-level admin name for multi-unit countries and handles antimeridian boxes', () => {
+  const multiUnitWorld = normalizeWorldMap({
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { NAME: 'Wales', ADMIN: 'United Kingdom', ISO_A2: '-99', ISO_A2_EH: 'GB' },
+        geometry: { type: 'Polygon', coordinates: [[[-5, 51], [-3, 51], [-3, 53], [-5, 53], [-5, 51]]] },
+      },
+      {
+        type: 'Feature',
+        properties: { NAME: 'England', ADMIN: 'United Kingdom', ISO_A2: '-99', ISO_A2_EH: 'GB' },
+        geometry: { type: 'Polygon', coordinates: [[[-2, 50], [2, 50], [2, 55], [-2, 55], [-2, 50]]] },
+      },
+    ],
+  })
+  assert.equal(countryDisplayLabel(multiUnitWorld, 'GB', 'en'), 'United Kingdom')
+
+  const antimeridianFeature = {
+    type: 'Feature',
+    properties: { id: 'FJI-1' },
+    geometry: { type: 'Polygon', coordinates: [[[-179, -18], [179, -18], [179, -16], [-179, -16], [-179, -18]]] },
+  }
+  const bbox = computeCountryFitBBox([antimeridianFeature], [178.4, -18.1])
+  assert.ok(bbox[2] - bbox[0] < 60, `expected localized antimeridian bbox, got ${bbox}`)
 })
 
 test('resolveAssetRegionFeature resolves by coordinates first and falls back to region_name', () => {

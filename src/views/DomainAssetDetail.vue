@@ -34,6 +34,7 @@ import {
   buildSubdivisionMap,
   computeCountryFitBBox,
   countryCenter,
+  countryDisplayLabel,
   featureCenter,
   formatCountryDisplayName,
   localizedFeatureLabel,
@@ -62,6 +63,7 @@ const canReadWeb = computed(() => currentAccess.value?.read_web_detection !== fa
 const canReadService = computed(() => currentAccess.value?.read_service_identification !== false)
 
 const loading = ref(false)
+const refreshing = ref(false)
 const errorMessage = ref('')
 const autoGeneration = ref(null)
 const summary = ref(null)
@@ -69,6 +71,9 @@ const endpoints = ref([])
 const dnsRecords = ref([])
 const resolvedIps = ref([])
 const initialGenerateEnabled = shouldTriggerDetailGeneration(window.location.search)
+let domainLoadSeq = 0
+let domainAbortController = null
+let admin1LoadPromise = null
 
 const expandedEndpointKey = ref(null)
 const selectedRecordType = ref('ALL')
@@ -121,54 +126,50 @@ const domainDiscoveryUrl = computed(() => (
   summary.value?.domain ? `/domains/${encodeURIComponent(summary.value.domain)}` : '/domain-discovery'
 ))
 
-// Resolve geographic markers for every resolved IP (falling back to primary summary geo)
-const mapNodePoints = computed(() => {
+// Pure geometric resolution decoupled from locale so switching languages never re-runs point-in-polygon scans.
+const mapNodeGeometries = computed(() => {
   if (!summary.value) return []
   const worldMap = worldCountriesGeometry.value
   const admin1 = admin1Index.value
-  const currentLocale = locale.value
 
   const sourceNodes = resolvedIps.value.length ? resolvedIps.value : [summary.value]
-  const points = []
+  const resolved = []
   for (const node of sourceNodes) {
     const labelName = node.ip || summary.value.domain
     const nodeLocation = formatLocation(node)
     const countryCode = resolveCountryCodeFromSummary(node, worldMap)
     const regionFeature = resolveAssetRegionFeature(node, worldMap, admin1)
-    const regionLabel = regionFeature ? localizedFeatureLabel(regionFeature.properties, currentLocale) : ''
     const lat = validCoordinate(node.latitude, 90)
     const lon = validCoordinate(node.longitude, 180)
     if (lat !== null && lon !== null) {
-      points.push({
+      resolved.push({
         lat,
         lon,
         name: labelName,
         countryCode,
+        regionFeature,
         regionId: regionFeature?.properties?.id || '',
-        regionLabel,
         location: nodeLocation,
         asn: formatNodeNetwork(node),
         portCount: node.port_count ?? null,
-        precision: node.city_name
-          ? tr("城市级定位")
-          : (node.region_name || regionFeature) ? tr("省/州级定位") : tr("坐标定位"),
+        precisionKind: node.city_name ? 'city' : (node.region_name || regionFeature) ? 'region' : 'coords',
       })
       continue
     }
 
     const regionCoords = featureCenter(regionFeature)
     if (regionCoords) {
-      points.push({
+      resolved.push({
         lat: regionCoords[1],
         lon: regionCoords[0],
         name: labelName,
         countryCode,
+        regionFeature,
         regionId: regionFeature?.properties?.id || '',
-        regionLabel,
         location: nodeLocation,
         asn: formatNodeNetwork(node),
         portCount: node.port_count ?? null,
-        precision: tr("省/州级定位"),
+        precisionKind: 'region',
       })
       continue
     }
@@ -177,21 +178,43 @@ const mapNodePoints = computed(() => {
     const country = MAP_COUNTRY_NAMES[countryCode] || formatCountryDisplayName(countryName)
     const fallbackCenter = (countryCode || country) ? countryCenter(worldMap, countryCode, country) : null
     if (fallbackCenter) {
-      points.push({
+      resolved.push({
         lat: fallbackCenter[1],
         lon: fallbackCenter[0],
         name: labelName,
         countryCode,
+        regionFeature: null,
         regionId: '',
-        regionLabel: '',
         location: nodeLocation,
         asn: formatNodeNetwork(node),
         portCount: node.port_count ?? null,
-        precision: tr("国家/地区级定位"),
+        precisionKind: 'country',
       })
     }
   }
-  return points
+  return resolved
+})
+
+const mapNodePoints = computed(() => {
+  const currentLocale = locale.value
+  return mapNodeGeometries.value.map((item) => ({
+    lat: item.lat,
+    lon: item.lon,
+    name: item.name,
+    countryCode: item.countryCode,
+    regionId: item.regionId,
+    regionLabel: item.regionFeature ? localizedFeatureLabel(item.regionFeature.properties, currentLocale) : '',
+    location: item.location,
+    asn: item.asn,
+    portCount: item.portCount,
+    precision: item.precisionKind === 'city'
+      ? tr("城市级定位")
+      : item.precisionKind === 'region'
+        ? tr("省/州级定位")
+        : item.precisionKind === 'coords'
+          ? tr("坐标定位")
+          : tr("国家/地区级定位"),
+  }))
 })
 
 const nodeCountryCodes = computed(() => {
@@ -235,8 +258,7 @@ const activeMapGeometry = computed(() => {
 const focusedCountryLabel = computed(() => {
   const code = effectiveFocusedCountryCode.value
   if (!code || !worldCountriesGeometry.value) return ''
-  const match = worldCountriesGeometry.value.features.find((feature) => feature.properties?.iso_a2 === code)
-  return match ? localizedFeatureLabel(match.properties, locale.value) : code
+  return countryDisplayLabel(worldCountriesGeometry.value, code, locale.value)
 })
 
 const mapViewFit = computed(() => {
@@ -411,7 +433,8 @@ const filteredDnsRecords = computed(() => dnsRecords.value.filter((record) => {
 
 function formatTime(timestamp) {
   if (!timestamp) return '-'
-  const date = typeof timestamp === 'number' ? new Date(timestamp) : new Date(timestamp)
+  const value = typeof timestamp === 'number' && timestamp > 0 && timestamp < 1e12 ? timestamp * 1000 : timestamp
+  const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '-' : formatSystemDateTime(date)
 }
 
@@ -504,25 +527,55 @@ function constrainLocationMapPan() {
   }
 }
 
-function setMapLevel(nextLevel) {
-  if (nextLevel === 'region' && !hasSubdivisionData.value) return
+async function ensureAdmin1Map() {
+  if (admin1Index.value) return admin1Index.value
+  if (!admin1LoadPromise) {
+    admin1LoadPromise = fetch(`${import.meta.env.BASE_URL}maps/ne_10m_admin_1_states_provinces.geojson`)
+      .then(async (response) => {
+        if (!response?.ok) return null
+        const normalized = markRaw(normalizeAdmin1Map(await response.json()))
+        admin1Index.value = normalized
+        if (!userSelectedMapLevel.value && !isMultiCountryDomain.value && focusedSubdivisions.value.length) {
+          mapLevel.value = 'region'
+          mapRenderKey.value += 1
+        }
+        return normalized
+      })
+      .catch((admin1Error) => {
+        console.warn('load admin-1 map subdivisions failed', admin1Error)
+        admin1LoadPromise = null
+        return null
+      })
+  }
+  return admin1LoadPromise
+}
+
+async function setMapLevel(nextLevel) {
+  if (nextLevel === 'region') {
+    await ensureAdmin1Map()
+    if (!hasSubdivisionData.value) return
+  }
   userSelectedMapLevel.value = true
   if (mapLevel.value === nextLevel) return
   mapLevel.value = nextLevel
   mapRenderKey.value += 1
 }
 
-function focusAssetLocation() {
+async function focusAssetLocation() {
   focusedCountryCode.value = primaryCountryCode.value
   userSelectedMapLevel.value = false
+  if (!isMultiCountryDomain.value) {
+    await ensureAdmin1Map()
+  }
   mapLevel.value = isMultiCountryDomain.value ? 'country' : (hasSubdivisionData.value ? 'region' : 'country')
   mapRenderKey.value += 1
 }
 
-function handleMapFeatureClick(payload) {
+async function handleMapFeatureClick(payload) {
   const datum = payload?.datum
   if (!datum || datum.kind !== 'country' || !datum.iso_a2) return
-  const subdivisions = admin1Index.value?.byCountryCode?.get(datum.iso_a2)
+  const index = await ensureAdmin1Map()
+  const subdivisions = index?.byCountryCode?.get(datum.iso_a2)
   if (!subdivisions?.length) return
   focusedCountryCode.value = datum.iso_a2
   userSelectedMapLevel.value = true
@@ -541,28 +594,16 @@ function submitTarget() {
 
 async function loadWorldMap() {
   try {
-    const admin0Request = fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`)
-    const admin1Request = fetch(`${import.meta.env.BASE_URL}maps/ne_10m_admin_1_states_provinces.geojson`).catch(() => null)
     const [response, { default: component }] = await Promise.all([
-      admin0Request,
+      fetch(`${import.meta.env.BASE_URL}maps/ne_50m_admin_0_map_units.geojson`),
       import('vue-apexmaps'),
     ])
     if (!response.ok) throw new Error(`map data request failed with status ${response.status}`)
     worldCountriesGeometry.value = markRaw(normalizeWorldMap(await response.json()))
     assetMapComponent.value = markRaw(component)
-
-    admin1Request.then(async (admin1Response) => {
-      if (!admin1Response?.ok) return
-      try {
-        admin1Index.value = markRaw(normalizeAdmin1Map(await admin1Response.json()))
-        if (!userSelectedMapLevel.value && !isMultiCountryDomain.value && focusedSubdivisions.value.length) {
-          mapLevel.value = 'region'
-          mapRenderKey.value += 1
-        }
-      } catch (admin1Error) {
-        console.warn('load admin-1 map subdivisions failed', admin1Error)
-      }
-    })
+    if (summary.value && !isMultiCountryDomain.value && (mapNodeGeometries.value.length > 0 || summary.value.country_code)) {
+      ensureAdmin1Map()
+    }
   } catch (error) {
     console.error('load detailed world map failed', error)
     mapError.value = tr('地图加载失败，请稍后重试。')
@@ -577,40 +618,77 @@ const autoGenerationNotice = computed(() => formatDetailAutoGeneration(autoGener
   formatTime,
 }))
 
-async function loadDomainAsset({ generate = initialGenerateEnabled } = {}) {
-  mapRenderKey.value += 1
-  showCdnDetails.value = false
-  expandedEndpointKey.value = null
-  selectedRecordType.value = 'ALL'
-  activeRecordsOnly.value = false
-  summary.value = null
-  endpoints.value = []
-  dnsRecords.value = []
-  resolvedIps.value = []
+async function triggerAutoGeneration(target, signal, seq) {
+  try {
+    const response = await http.post('/api/assets/auto-generate', {
+      target_kind: 'domain',
+      target,
+    }, { signal })
+    if (seq !== domainLoadSeq || signal.aborted) return null
+    const result = response.data?.auto_generation || null
+    autoGeneration.value = result
+    return result
+  } catch (error) {
+    if (signal.aborted || error?.code === 'ERR_CANCELED') return null
+    return null
+  }
+}
+
+async function loadDomainAsset({ generate = initialGenerateEnabled, refresh = false } = {}) {
+  const seq = ++domainLoadSeq
+  domainAbortController?.abort()
+  const controller = new AbortController()
+  domainAbortController = controller
+
+  if (!refresh) {
+    showCdnDetails.value = false
+    expandedEndpointKey.value = null
+    selectedRecordType.value = 'ALL'
+    activeRecordsOnly.value = false
+    summary.value = null
+    endpoints.value = []
+    dnsRecords.value = []
+    resolvedIps.value = []
+    autoGeneration.value = null
+  }
   errorMessage.value = ''
-  autoGeneration.value = null
 
   if (!assetDomain.value) {
     errorMessage.value = tr("请输入需要查看的域名。")
     return
   }
 
-  loading.value = true
+  if (refresh) {
+    refreshing.value = true
+  } else {
+    loading.value = true
+  }
   try {
-    const params = { domain: assetDomain.value }
-    if (!generate) params.generate = '0'
-    const response = await http.get('/api/assets/domain-summary', { params })
+    const response = await http.get('/api/assets/domain-summary', {
+      params: { domain: assetDomain.value },
+      signal: controller.signal,
+    })
+    if (seq !== domainLoadSeq || controller.signal.aborted) return
     const data = response.data?.data || {}
     summary.value = data.summary || null
     endpoints.value = Array.isArray(data.endpoints) ? data.endpoints : []
     dnsRecords.value = Array.isArray(data.dns_records) ? data.dns_records : []
     resolvedIps.value = Array.isArray(data.resolved_ips) ? data.resolved_ips : []
-    autoGeneration.value = data.auto_generation || null
+    if (summary.value && !isMultiCountryDomain.value && (mapNodeGeometries.value.length > 0 || summary.value.country_code)) {
+      ensureAdmin1Map()
+    }
+    if (generate && !refresh && data.auto_generation_needed) {
+      await triggerAutoGeneration(assetDomain.value, controller.signal, seq)
+    }
   } catch (error) {
-    const responseAutoGen = error.response?.data?.auto_generation || null
-    autoGeneration.value = responseAutoGen
-    const notice = formatDetailAutoGeneration(responseAutoGen, {
-      hasData: false,
+    if (seq !== domainLoadSeq || controller.signal.aborted || error?.code === 'ERR_CANCELED') return
+    let responseAutoGen = null
+    if (generate && !refresh && error?.response?.data?.auto_generation_needed) {
+      responseAutoGen = await triggerAutoGeneration(assetDomain.value, controller.signal, seq)
+      if (seq !== domainLoadSeq || controller.signal.aborted) return
+    }
+    const notice = formatDetailAutoGeneration(responseAutoGen || autoGeneration.value, {
+      hasData: Boolean(summary.value),
       tr,
       formatTime,
     })
@@ -618,20 +696,28 @@ async function loadDomainAsset({ generate = initialGenerateEnabled } = {}) {
       errorMessage.value = error.response?.data?.message || tr("域名资产聚合数据加载失败。")
     }
   } finally {
-    loading.value = false
+    if (seq === domainLoadSeq) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
 watch([primaryCountryCode, isMultiCountryDomain], ([code, multi]) => {
+  const prevCode = focusedCountryCode.value
+  const prevLevel = mapLevel.value
   focusedCountryCode.value = code || ''
   if (!userSelectedMapLevel.value) {
-    mapLevel.value = multi ? 'country' : 'region'
+    mapLevel.value = multi ? 'country' : (hasSubdivisionData.value ? 'region' : 'country')
+  }
+  if (prevCode !== focusedCountryCode.value || prevLevel !== mapLevel.value) {
     mapRenderKey.value += 1
   }
 })
 
 onBeforeUnmount(() => {
   clearTimeout(copiedTimer)
+  domainAbortController?.abort()
 })
 
 onMounted(() => {
@@ -685,17 +771,17 @@ onMounted(() => {
         <div class="flex flex-wrap items-center gap-2">
           <a
             v-if="autoGenerationNotice.taskId"
-            :href="`/task/${autoGenerationNotice.taskId}`"
+            :href="`/task/${encodeURIComponent(autoGenerationNotice.taskId)}`"
             class="btn btn-outline btn-xs"
             target="_blank"
-            rel="noopener"
+            rel="noopener noreferrer"
           >{{ tr("查看任务") }}</a>
           <button
             v-if="autoGenerationNotice.showRefresh"
             type="button"
             class="btn btn-neutral btn-xs"
-            :disabled="loading"
-            @click="loadDomainAsset({ generate: false })"
+            :disabled="loading || refreshing"
+            @click="loadDomainAsset({ generate: false, refresh: true })"
           >{{ tr("刷新数据") }}</button>
         </div>
       </div>
@@ -1124,7 +1210,7 @@ onMounted(() => {
                           </dl>
                         </section>
 
-                        <section v-if="item.icon_md5 || item.js_name?.length || (canReadService && item.products)" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
+                        <section v-if="item.icon_md5 || item.js_name?.length || (canReadService && item.products?.length)" class="rounded-lg border border-base-300/60 bg-base-100 p-3">
                           <h4 class="mb-2 text-xs font-semibold opacity-60">{{ tr("网页资产") }}</h4>
                           <div class="flex items-start gap-3">
                             <img
@@ -1147,7 +1233,7 @@ onMounted(() => {
                               </template>
                             </dl>
                           </div>
-                          <ServiceProducts v-if="canReadService && item.products" class="mt-3" :products="Array.isArray(item.products) ? item.products : []" />
+                          <ServiceProducts v-if="canReadService && item.products?.length" class="mt-3" :products="item.products" compact />
                         </section>
 
                         <section v-if="endpointHeaders(item).length" class="rounded-lg border border-base-300/60 bg-base-100 p-3 md:col-span-2 xl:col-span-3">

@@ -71,7 +71,7 @@ const form = reactive({
   service_detection: {
     enabled: true,
     strategy: 'adaptive',
-    max_probes_per_endpoint: 38,
+    max_probes_per_endpoint: 50,
     confidence_threshold: 80,
     senders: 200,
     server_rate_limit: 20,
@@ -166,8 +166,53 @@ async function loadConfiguration({ silent = false } = {}) {
   }
 }
 
+function validateIntegerField(value, min, max, label) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    return tr('{0} 必须是 {1}～{2} 之间的整数。', [label, min, max])
+  }
+  return ''
+}
+
+function validateConfigurationDocument() {
+  const sd = form.service_detection
+  const checks = [
+    [form.masscan.rate, 1, 2147483647, tr('发包速率')],
+    [sd.max_probes_per_endpoint, 1, 50, tr('每端点最大探针数')],
+    [sd.confidence_threshold, 1, 100, tr('置信度阈值')],
+    [sd.max_result_bytes, 1024, 1048576, tr('单结果上限（字节）')],
+    [sd.senders, 1, 10000, tr('并发发送协程')],
+    [sd.server_rate_limit, 1, 10000, tr('单目标连接速率')],
+    [sd.connect_timeout_seconds, 1, 60, tr('连接超时（秒）')],
+    [sd.target_timeout_seconds, 1, 300, tr('目标超时（秒）')],
+    [sd.jarm.concurrency, 1, 32, tr('JARM 并发端点上限')],
+    [sd.jarm.probe_timeout_seconds, 1, 30, tr('JARM 单次握手超时（秒）')],
+    [sd.jarm.max_stage_seconds, 1, 3600, tr('JARM 块级总预算（秒）')],
+    [sd.c2_probe.concurrency, 0, 1024, tr('并发端点上限（0 为不限制）')],
+    [sd.c2_probe.probe_timeout_seconds, 1, 15, tr('单次探测超时（秒）')],
+    [sd.c2_probe.max_stage_seconds, 0, 86400, tr('块级总预算（秒，0 为不限制）')],
+    [form.dns.query_timeout_seconds, 1, 60, tr('DNS 查询超时（秒）')],
+  ]
+  for (const [value, min, max, label] of checks) {
+    const message = validateIntegerField(value, min, max, label)
+    if (message) return message
+  }
+  if (sd.target_timeout_seconds < sd.connect_timeout_seconds) {
+    return tr('目标超时不能小于连接超时。')
+  }
+  for (const field of nucleiNumericFields) {
+    const message = validateIntegerField(form.nuclei[field.key], field.min, field.max, field.label)
+    if (message) return message
+  }
+  return ''
+}
+
 async function saveConfiguration() {
   if (saving.value || !isDirty.value) return true
+  const validationError = validateConfigurationDocument()
+  if (validationError) {
+    pushAlert('error', tr('配置校验未通过'), validationError)
+    return false
+  }
   saving.value = true
   try {
     const response = await http.put(`/api/scanner/${scannerId.value}/configuration`, {
@@ -358,10 +403,10 @@ onMounted(loadConfiguration)
                     <label :for="`${formFieldId}-3`">{{ tr('每端点最大探针数') }}</label>
                   </HelpTooltip>
                 </legend>
-                <input :id="`${formFieldId}-3`" v-model.number="form.service_detection.max_probes_per_endpoint" type="number" min="1" max="38" class="input w-full" />
+                <input :id="`${formFieldId}-3`" v-model.number="form.service_detection.max_probes_per_endpoint" type="number" min="1" max="50" class="input w-full" />
                 <p class="label whitespace-normal text-xs leading-4 opacity-65">
                   {{ form.service_detection.strategy === 'standard'
-                    ? tr('当前 standard 策略受此上限约束（1～38）。')
+                    ? tr('当前 standard 策略受此上限约束（1～50）。')
                     : tr('当前策略不受此上限限制；仅约束 standard 及显式协议清单任务。') }}
                 </p>
               </fieldset>
