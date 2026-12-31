@@ -84,7 +84,7 @@ test('revision conflicts reload the published JARM configuration without retryin
   assert.equal(view.alerts.value[0].type, 'warning')
 })
 
-test('loading an older document restores disabled C2 active probe defaults and publishes edits', async () => {
+test('loading an older document restores enabled C2 active probe defaults with unlimited bounds and publishes edits', async () => {
   const calls = []
   const view = page({
     put: async (url, payload) => {
@@ -96,14 +96,14 @@ test('loading an older document restores disabled C2 active probe defaults and p
   delete document.service_detection.c2_probe
   view.applyData({ document, revision: 5 })
   assert.deepEqual(copy(view.form.service_detection.c2_probe), {
-    enabled: false,
-    concurrency: 2,
+    enabled: true,
+    concurrency: 0,
     probe_timeout_seconds: 3,
-    max_stage_seconds: 30,
+    max_stage_seconds: 0,
     probes: [],
   })
-  Object.assign(view.form.service_detection.c2_probe, { enabled: true, concurrency: 4, probe_timeout_seconds: 5, max_stage_seconds: 60 })
+  Object.assign(view.form.service_detection.c2_probe, { enabled: false, concurrency: 4, probe_timeout_seconds: 5, max_stage_seconds: 60 })
   assert.equal(await view.saveConfiguration(), true)
-  assert.equal(calls[0].payload.document.service_detection.c2_probe.enabled, true)
+  assert.equal(calls[0].payload.document.service_detection.c2_probe.enabled, false)
   assert.equal(calls[0].payload.document.service_detection.c2_probe.concurrency, 4)
 })

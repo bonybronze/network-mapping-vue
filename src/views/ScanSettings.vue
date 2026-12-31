@@ -556,7 +556,7 @@ onMounted(fetchSettings)
             :items="udpServices"
             :default-values="defaultUdpServiceValues"
             :show-port="true"
-            :hint="tr('默认全选全部 16 种 UDP 协议，可按需取消勾选。')"
+            :hint="tr('默认全选全部 {0} 种 UDP 协议，可按需取消勾选。', [udpServices.length])"
           />
           <label v-if="editor.protocolType === 'both'" class="label mt-1 cursor-pointer justify-start gap-2">
             <input v-model="editor.skipOpenTcp" type="checkbox" class="checkbox checkbox-xs" />

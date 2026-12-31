@@ -91,7 +91,7 @@ const placement = ref(null)
 const placementLoading = ref(false)
 let placementRequest = 0
 
-// Default UDP selection includes all 16 supported UDP protocols.
+// Default UDP selection includes all supported UDP protocols.
 const defaultUdpServices = [...defaultUdpServiceValues]
 const selectedUdpServices = ref([...defaultUdpServices])
 const defaultTcpServices = tcpServiceChoices.map(service => service.value)
@@ -172,7 +172,7 @@ const probeCaPem = ref('')
 const modbusUnitId = ref(1)
 const s7Tsap = ref(258)
 const mqttVersion = ref(4)
-const c2ActiveProbe = ref(false)
+const c2ActiveProbe = ref(true)
 const serviceProbeOptions = computed(() => {
   if (isDnsTask.value) return {}
   const tls = { serverName: probeServerName.value, caPem: probeCaPem.value }
@@ -447,7 +447,7 @@ function resetForm() {
   modbusUnitId.value = 1
   s7Tsap.value = 258
   mqttVersion.value = 4
-  c2ActiveProbe.value = false
+  c2ActiveProbe.value = true
   selectedUdpServices.value = [...defaultUdpServices]
   selectedTcpServices.value = [...defaultTcpServices]
   tcpEnabled.value = true
@@ -890,7 +890,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                     :items="udpServices"
                     :default-values="defaultUdpServices"
                     :show-port="true"
-                    :hint="tr('默认全选全部 16 种 UDP 协议，可按需取消勾选。')"
+                    :hint="tr('默认全选全部 {0} 种 UDP 协议，可按需取消勾选。', [udpServices.length])"
                   />
                 </div>
               </details>
@@ -926,7 +926,7 @@ useUnsavedChanges(hasUnsavedChanges, submitTask, confirmDialog)
                       <input v-model="c2ActiveProbe" type="checkbox" class="checkbox checkbox-sm" />
                       <span class="text-sm">{{ tr("启用 C2 专项主动探测（只读）") }}</span>
                     </label>
-                    <p class="text-xs opacity-60">{{ tr("仅在本任务中对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，不影响扫描器全局默认设置。") }}</p>
+                    <p class="text-xs opacity-60">{{ tr("默认开启；仅对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，取消勾选后本任务将关闭 C2 专项探测。") }}</p>
                   </div>
                   <p v-if="udpTls" class="text-xs opacity-60">{{ tr("HTTP/3、QUIC 和 DTLS 通过握手确认服务。证书签发给域名时请填写 TLS 服务名。") }}</p>
                   <p v-else-if="hasTcp" class="text-xs opacity-60">{{ tr("参数用于相应协议的自动识别，不限制协议范围。工业探测仅进行最小握手或设备标识查询，不读取过程数据或执行控制写入。") }}</p>

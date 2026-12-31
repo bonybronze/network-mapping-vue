@@ -22,7 +22,7 @@ function page(access = null, scanSettings = {}) {
     selectedUdpServices, selectedTcpServices, serviceProbeOptions, previewPlacement, submitTask,
     hasUnsavedChanges, scannerIds, webContentEnabled, udpEnabled, tcpEnabled, skipOpenTcp,
     independentUdpPorts, udpPort, loadScanSettings, customProfiles, availableProfiles,
-    scannerSupportsTarget, pipelineSummary})`, {
+    scannerSupportsTarget, pipelineSummary, c2ActiveProbe})`, {
     ...services, ...targets, ...scanProfiles, DEFAULT_SCAN_PORTS, computed, ref, watch,
     inject: () => ref(access), useId: () => 'scan-form',
     onMounted: () => {}, useUnsavedChanges: () => {}, console,
@@ -465,6 +465,22 @@ test('switching from a custom profile to a built-in profile or another custom pr
   assert.equal(p.independentUdpPorts.value, false)
   assert.equal(p.selectedTcpServices.value.length, services.tcpServiceChoices.length)
   assert.equal(p.selectedUdpServices.value.length, services.defaultUdpServiceValues.length)
+})
+
+test('C2 active probe defaults to enabled and unchecking sends explicit opt-out', async () => {
+  const p = page()
+  p.scanProfile.value = 'service_inventory'
+  await nextTick()
+  assert.equal(p.c2ActiveProbe.value, true)
+  assert.deepEqual(p.serviceProbeOptions.value, {})
+  assert.equal(p.selectedUdpServices.value.length, 20)
+
+  p.c2ActiveProbe.value = false
+  await nextTick()
+  assert.deepEqual(p.serviceProbeOptions.value, { c2_active_probe: false })
+  assert.equal(await p.submitTask(), true)
+  assert.deepEqual(p.requests[0].payload.service_probe_options, { c2_active_probe: false })
+  assert.equal(p.c2ActiveProbe.value, true)
 })
 
 // Existing business fixtures select Chinese explicitly; locale behavior has its own tests.

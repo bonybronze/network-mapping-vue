@@ -7637,5 +7637,10 @@
   "单次探测超时（秒）": "Single probe timeout (seconds)",
   "启用 C2 专项主动探测（只读）": "Enable C2 active probing (read-only)",
   "仅在本任务中对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，不影响扫描器全局默认设置。": "Runs minimal read-only C2 probes on endpoints matching prior TLS/HTTP triggers for this task only, without changing global scanner defaults.",
+  "默认开启，由服务端集中统一下发，无需修改扫描器本地配置。仅对命中前置 TLS/HTTP 特征的端点执行最小只读探测（Havoc WS / CS 404 头序 / Sliver mTLS），不发送认证或上线载荷；并发上限与块级预算填 0 表示不限制。": "Enabled by default and pushed centrally from the server with no local scanner config edits required. Runs minimal read-only probes (Havoc WS / CS 404 header order / Sliver mTLS) only on endpoints matching prior TLS/HTTP triggers, without sending credentials or beacon payloads; set concurrency or stage budget to 0 for unlimited.",
+  "并发端点上限（0 为不限制）": "Concurrent endpoint limit (0 = unlimited)",
+  "块级总预算（秒，0 为不限制）": "Block stage budget (seconds, 0 = unlimited)",
+  "默认开启；仅对命中前置 TLS/HTTP 特征的端点执行最小只读 C2 探测，取消勾选后本任务将关闭 C2 专项探测。": "Enabled by default; runs minimal read-only C2 probes on endpoints matching prior TLS/HTTP triggers. Uncheck to disable C2 probing for this task.",
+  "默认全选全部 {0} 种 UDP 协议，可按需取消勾选。": "All {0} UDP protocols are selected by default; uncheck any you do not need.",
   "JA3S 指纹": "JA3S fingerprint"
 }

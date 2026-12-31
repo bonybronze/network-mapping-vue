@@ -64,7 +64,7 @@ const nucleiNumericFields = [
 ]
 
 const defaultJarm = { enabled: true, concurrency: 4, probe_timeout_seconds: 3, max_stage_seconds: 60 }
-const defaultC2Probe = { enabled: false, concurrency: 2, probe_timeout_seconds: 3, max_stage_seconds: 30, probes: [] }
+const defaultC2Probe = { enabled: true, concurrency: 0, probe_timeout_seconds: 3, max_stage_seconds: 0, probes: [] }
 
 const form = reactive({
   masscan: { rate: 10000 },
@@ -437,7 +437,7 @@ onMounted(loadConfiguration)
               </span>
               <span v-if="!form.service_detection.enabled" class="badge badge-ghost badge-sm">{{ tr('服务识别关闭时不生效') }}</span>
             </div>
-            <p class="mt-1 text-xs opacity-60">{{ tr('默认关闭，由服务端集中统一下发，无需修改扫描器本地配置。仅对命中前置 TLS/HTTP 特征的端点执行最小只读探测（Havoc WS / CS 404 头序 / Sliver mTLS），不发送认证或上线载荷。') }}</p>
+            <p class="mt-1 text-xs opacity-60">{{ tr('默认开启，由服务端集中统一下发，无需修改扫描器本地配置。仅对命中前置 TLS/HTTP 特征的端点执行最小只读探测（Havoc WS / CS 404 头序 / Sliver mTLS），不发送认证或上线载荷；并发上限与块级预算填 0 表示不限制。') }}</p>
           </div>
           <input v-model="form.service_detection.c2_probe.enabled" type="checkbox" class="toggle" :aria-label="tr('C2 专项主动探测（只读）')" />
         </div>
@@ -446,9 +446,9 @@ onMounted(loadConfiguration)
           class="mt-4 grid min-w-0 gap-4 border-0 p-0 transition-opacity sm:grid-cols-3"
           :class="{ 'opacity-50': !form.service_detection.c2_probe.enabled }"
         >
-          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-concurrency`">{{ tr('并发端点上限') }}</label></legend><input :id="`${formFieldId}-c2-concurrency`" v-model.number="form.service_detection.c2_probe.concurrency" type="number" min="1" max="8" class="input w-full" /></fieldset>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-concurrency`">{{ tr('并发端点上限（0 为不限制）') }}</label></legend><input :id="`${formFieldId}-c2-concurrency`" v-model.number="form.service_detection.c2_probe.concurrency" type="number" min="0" max="1024" class="input w-full" /></fieldset>
           <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-timeout`">{{ tr('单次探测超时（秒）') }}</label></legend><input :id="`${formFieldId}-c2-timeout`" v-model.number="form.service_detection.c2_probe.probe_timeout_seconds" type="number" min="1" max="15" class="input w-full" /></fieldset>
-          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-budget`">{{ tr('块级总预算（秒）') }}</label></legend><input :id="`${formFieldId}-c2-budget`" v-model.number="form.service_detection.c2_probe.max_stage_seconds" type="number" min="1" max="600" class="input w-full" /></fieldset>
+          <fieldset class="fieldset min-w-0 w-full"><legend class="fieldset-legend"><label :for="`${formFieldId}-c2-budget`">{{ tr('块级总预算（秒，0 为不限制）') }}</label></legend><input :id="`${formFieldId}-c2-budget`" v-model.number="form.service_detection.c2_probe.max_stage_seconds" type="number" min="0" max="86400" class="input w-full" /></fieldset>
         </fieldset>
       </section>
 
