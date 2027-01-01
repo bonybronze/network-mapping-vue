@@ -70,7 +70,9 @@ test('Web evidence renders safely and partial results retain their limits', asyn
     const addedIds = ['blazor', 'discourse', 'fastapi', 'haproxy-stats', 'jupyterhub', 'keycloak', 'mediawiki', 'moodle',
       'opensearch', 'phoenix-liveview', 'shiny', 'spring-boot-actuator', 'traefik-dashboard',
       'adminer', 'alertmanager', 'clickhouse', 'consul', 'jaeger', 'meilisearch', 'nats', 'qdrant',
-      'rabbitmq-management', 'vault', 'victoriametrics']
+      'rabbitmq-management', 'vault', 'victoriametrics',
+      'ollama', 'open-webui', 'mlflow', 'comfyui', 'argocd', 'harbor', 'nexus', 'rancher',
+      'proxmox-ve', 'uptime-kuma', 'nginx-proxy-manager', 'emqx', 'authentik', 'nextcloud']
     const expandedCatalog = await renderToString(createSSRApp(component, { value: {
       status: 'identified', ruleset_version: '2026-12-06.8',
       technologies: [

@@ -6,6 +6,7 @@ import { tr } from '../i18n/index.js'
 const props = defineProps({
   domains: { type: Array, default: () => [] },
   compact: { type: Boolean, default: false },
+  listClass: { type: String, default: '' },
 })
 
 const expanded = ref(false)
@@ -25,16 +26,18 @@ async function copyDomain(domain) {
   }
 }
 
-function searchUrl(domain) {
-  return `/search.html?${new URLSearchParams({ q: `domain = ${JSON.stringify(domain)}`, generate: '0' })}`
+import { assetUrlForDomain } from '../utils/assetTarget.js'
+
+function domainDetailUrl(domain) {
+  return assetUrlForDomain(domain)
 }
 </script>
 
 <template>
   <div v-if="domains.length">
-    <ul :class="compact ? 'space-y-1' : 'grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3'">
+    <ul :class="compact ? 'space-y-1' : (listClass || 'grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3')">
       <li v-for="domain in visible" :key="domain" class="group/domain flex min-w-0 items-center gap-0.5">
-        <a :href="searchUrl(domain)" class="link min-w-0 break-all font-mono" :class="compact ? 'text-xs' : 'text-sm'" target="_blank" rel="noopener noreferrer">{{ domain }}</a>
+        <a :href="domainDetailUrl(domain)" class="link min-w-0 break-all font-mono" :class="compact ? 'text-xs' : 'text-sm'" target="_blank" rel="noopener noreferrer">{{ domain }}</a>
         <button
           type="button"
           class="m-0 inline-flex shrink-0 cursor-pointer items-center justify-center rounded p-0.5 opacity-0 transition-opacity hover:bg-base-300/60 group-hover/domain:opacity-75 focus-visible:opacity-100 hover:!opacity-100"

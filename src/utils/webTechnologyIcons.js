@@ -91,6 +91,20 @@ const brandedIds = new Set([
   'rabbitmq-management',
   'vault',
   'victoriametrics',
+  'ollama',
+  'open-webui',
+  'mlflow',
+  'comfyui',
+  'argocd',
+  'harbor',
+  'nexus',
+  'rancher',
+  'proxmox-ve',
+  'uptime-kuma',
+  'nginx-proxy-manager',
+  'emqx',
+  'authentik',
+  'nextcloud',
 ])
 
 export function webTechnologyIcon(id) {

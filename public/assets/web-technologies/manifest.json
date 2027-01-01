@@ -1385,6 +1385,160 @@
       "license": "Brand logo (trademark of owner); identification use",
       "licenseUrl": "",
       "changes": "None."
+    },
+    "ollama": {
+      "file": "ollama.svg",
+      "kind": "brand",
+      "title": "Ollama",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/ollama.svg",
+      "originalSource": "https://ollama.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "open-webui": {
+      "file": "open-webui.svg",
+      "kind": "brand",
+      "title": "Open WebUI",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/open-webui.svg",
+      "originalSource": "https://openwebui.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "mlflow": {
+      "file": "mlflow.svg",
+      "kind": "brand",
+      "title": "MLflow",
+      "provider": "Simple Icons (via Dashboard Icons MCP)",
+      "source": "https://cdn.simpleicons.org/mlflow/0194E2",
+      "originalSource": "https://mlflow.org/",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "changes": "None."
+    },
+    "comfyui": {
+      "file": "comfyui.svg",
+      "kind": "brand",
+      "title": "ComfyUI",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/comfyui.svg",
+      "originalSource": "https://www.comfy.org/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "argocd": {
+      "file": "argocd.svg",
+      "kind": "brand",
+      "title": "Argo CD",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/argo-cd.svg",
+      "originalSource": "https://argo-cd.readthedocs.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "harbor": {
+      "file": "harbor.svg",
+      "kind": "brand",
+      "title": "Harbor",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/harbor.svg",
+      "originalSource": "https://goharbor.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "nexus": {
+      "file": "nexus.svg",
+      "kind": "brand",
+      "title": "Sonatype Nexus",
+      "provider": "selfh.st/icons (via Dashboard Icons MCP)",
+      "source": "https://cdn.jsdelivr.net/gh/selfhst/icons/svg/sonatype-nexus-repository.svg",
+      "originalSource": "https://www.sonatype.com/products/sonatype-nexus-repository",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "changes": "None."
+    },
+    "rancher": {
+      "file": "rancher.svg",
+      "kind": "brand",
+      "title": "Rancher",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/rancher.svg",
+      "originalSource": "https://www.rancher.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "proxmox-ve": {
+      "file": "proxmox-ve.svg",
+      "kind": "brand",
+      "title": "Proxmox VE",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/proxmox.svg",
+      "originalSource": "https://www.proxmox.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "uptime-kuma": {
+      "file": "uptime-kuma.svg",
+      "kind": "brand",
+      "title": "Uptime Kuma",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/uptime-kuma.svg",
+      "originalSource": "https://uptime.kuma.pet/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "nginx-proxy-manager": {
+      "file": "nginx-proxy-manager.svg",
+      "kind": "brand",
+      "title": "Nginx Proxy Manager",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nginx-proxy-manager.svg",
+      "originalSource": "https://nginxproxymanager.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "emqx": {
+      "file": "emqx.svg",
+      "kind": "brand",
+      "title": "EMQX",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/emqx.svg",
+      "originalSource": "https://www.emqx.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "authentik": {
+      "file": "authentik.svg",
+      "kind": "brand",
+      "title": "authentik",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/authentik.svg",
+      "originalSource": "https://goauthentik.io/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
+    },
+    "nextcloud": {
+      "file": "nextcloud.svg",
+      "kind": "brand",
+      "title": "Nextcloud",
+      "provider": "Dashboard Icons",
+      "source": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/nextcloud.svg",
+      "originalSource": "https://nextcloud.com/",
+      "license": "Brand logo (trademark of owner); identification use",
+      "licenseUrl": "",
+      "changes": "None."
     }
   }
 }

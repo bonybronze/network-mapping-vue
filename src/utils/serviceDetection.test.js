@@ -6,7 +6,8 @@ test('service inventory is automatic and UDP requirements follow the transport p
   assert.deepEqual(automaticServiceRequirements('vulnerability_scan'), [])
   assert.deepEqual(automaticServiceRequirements('udp_inventory'), [
     'dns_udp', 'enip_udp', 'bacnet', 'ntp', 'stun', 'snmp', 'coap', 'rpcbind_udp',
-    'sql_browser', 'http3', 'quic', 'dtls', 'tftp', 'nbns', 'sip', 'memcached_udp'
+    'sql_browser', 'http3', 'quic', 'dtls', 'tftp', 'nbns', 'sip', 'memcached_udp',
+    'ike', 'ipmi', 'cldap', 'l2tp'
   ])
   // The retired passive profile has no automatic requirements anymore.
   assert.deepEqual(automaticServiceRequirements('udp_passive'), [])
@@ -40,6 +41,19 @@ test('native evidence excludes truncated and unknown schemas', () => {
   assert.equal(serviceLabel('nbns'), 'NBNS')
   assert.equal(serviceLabel('sip'), 'SIP')
   assert.equal(serviceLabel('memcached_udp'), 'Memcached UDP')
+  assert.equal(serviceLabel('kafka'), 'Kafka')
+  assert.equal(serviceLabel('cassandra'), 'Cassandra (CQL)')
+  assert.equal(serviceLabel('clickhouse_native'), 'ClickHouse Native')
+  assert.equal(serviceLabel('rsync'), 'Rsync')
+  assert.equal(serviceLabel('zookeeper'), 'ZooKeeper')
+  assert.equal(serviceLabel('oracle_tns'), 'Oracle TNS')
+  assert.equal(serviceLabel('kerberos'), 'Kerberos')
+  assert.equal(serviceLabel('pptp'), 'PPTP')
+  assert.equal(serviceLabel('iec104'), 'IEC 104')
+  assert.equal(serviceLabel('ike'), 'IKE / IPsec')
+  assert.equal(serviceLabel('ipmi'), 'IPMI / RMCP')
+  assert.equal(serviceLabel('cldap'), 'CLDAP')
+  assert.equal(serviceLabel('l2tp'), 'L2TP')
   assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: ['nats'] } }, ['http', 'nats']), true)
   assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['nats']), false)
   assert.equal(supportsTcpServices({ scan_capabilities: { service_protocols: [] } }, ['http', 'ssh']), true)

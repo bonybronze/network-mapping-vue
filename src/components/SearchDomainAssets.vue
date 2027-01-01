@@ -5,6 +5,7 @@ import { formatDateTime } from '@/i18n/time.js'
 import http from '@/utils/http'
 import EmptyState from '@/components/EmptyState.vue'
 import { assetSources, assetStatusBadges, assetStatuses, scopeError, sortOptions } from '@/utils/domainScope.js'
+import { assetUrlForDomain, assetUrlForIp } from '@/utils/assetTarget.js'
 
 // Global-search "domain assets" result view. The query uses the same grammar as
 // the scope workbench (the `domain_asset.` field prefix is optional); the
@@ -109,12 +110,22 @@ onBeforeUnmount(() => { version++; controller?.abort() })
         </thead>
         <tbody>
           <tr v-for="asset in items" :key="`${asset.scope_id}:${asset.domain}`" class="hover">
-            <td class="font-mono">{{ asset.domain }}<span v-if="asset.depth" class="badge badge-ghost badge-xs ml-1">{{ tr('深度 {0}', [asset.depth]) }}</span></td>
+            <td class="font-mono">
+              <a :href="assetUrlForDomain(asset.domain)" target="_blank" rel="noopener noreferrer" class="link link-hover">{{ asset.domain }}</a>
+              <span v-if="asset.depth" class="badge badge-ghost badge-xs ml-1">{{ tr('深度 {0}', [asset.depth]) }}</span>
+            </td>
             <td><router-link class="link link-hover" :to="`/domain-discovery/scopes/${asset.scope_id}`">{{ asset.scope_name || asset.scope_id }}</router-link></td>
             <td><span class="badge badge-sm badge-soft" :class="assetStatusBadges[asset.status]">{{ assetStatuses[asset.status] || asset.status }}</span></td>
             <td><span v-for="source in asset.sources" :key="source" class="badge badge-outline badge-xs mr-1">{{ assetSources[source] || source }}</span></td>
             <td class="text-right tabular-nums">{{ asset.confidence }}</td>
-            <td class="font-mono text-xs">{{ (asset.addresses || []).slice(0, 2).join(', ') }}<span v-if="(asset.addresses || []).length > 2" class="opacity-60"> +{{ asset.addresses.length - 2 }}</span><span v-if="asset.in_authorized_network" class="badge badge-success badge-xs ml-1">{{ tr('授权') }}</span></td>
+            <td class="font-mono text-xs">
+              <template v-for="(addr, addrIdx) in (asset.addresses || []).slice(0, 2)" :key="addr">
+                <span v-if="addrIdx > 0">, </span>
+                <a :href="assetUrlForIp(addr)" target="_blank" rel="noopener noreferrer" class="link link-hover">{{ addr }}</a>
+              </template>
+              <span v-if="(asset.addresses || []).length > 2" class="opacity-60"> +{{ asset.addresses.length - 2 }}</span>
+              <span v-if="asset.in_authorized_network" class="badge badge-success badge-xs ml-1">{{ tr('授权') }}</span>
+            </td>
             <td class="whitespace-nowrap text-xs">{{ formatDateTime(asset.first_seen_at) }}</td>
             <td class="whitespace-nowrap text-xs">{{ asset.last_resolved_at ? formatDateTime(asset.last_resolved_at) : '—' }}</td>
           </tr>

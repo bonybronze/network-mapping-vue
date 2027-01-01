@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../i18n/index.js'
 import { formatDateTime } from '../i18n/time.js'
+import { assetUrlForDomain, assetUrlForIp } from '../utils/assetTarget.js'
 
 defineProps({
   items: {
@@ -71,7 +72,12 @@ function techList(item) {
                 @error="$event.target.style.display = 'none'"
               />
               <div class="min-w-0">
-                <div class="font-mono text-sm font-medium break-all">{{ endpointUrl(item) }}</div>
+                <a
+                  :href="assetUrlForDomain(item.domain)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="link link-hover block break-all font-mono text-sm font-medium"
+                >{{ endpointUrl(item) }}</a>
                 <div class="mt-0.5 flex flex-wrap gap-1 text-xs opacity-70">
                   <span class="badge badge-outline badge-xs">{{ item.scheme }}</span>
                   <span v-if="item.sni && item.sni !== item.domain" class="font-mono">SNI: {{ item.sni }}</span>
@@ -91,7 +97,14 @@ function techList(item) {
             </div>
           </td>
           <td class="align-top">
-            <div class="font-mono text-xs">{{ item.ip }}</div>
+            <a
+              v-if="item.ip"
+              :href="assetUrlForIp(item.ip)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="link link-hover font-mono text-xs"
+            >{{ item.ip }}</a>
+            <span v-else class="font-mono text-xs opacity-50">-</span>
             <div v-if="item.resolved_ips?.length > 1" class="mt-0.5 text-xs opacity-60">
               {{ tr('共 {0} 个解析 IP', [item.resolved_ips.length]) }}
             </div>

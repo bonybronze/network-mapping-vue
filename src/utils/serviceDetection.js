@@ -8,7 +8,16 @@ export const tcpInventoryServices = [
   { value: 'elasticsearch_transport', label: 'Elasticsearch-compatible Transport', port: 9300, tls: true, category: 'database' },
   { value: 'nats', label: 'NATS', port: 4222, category: 'messaging' },
   { value: 'socks5', label: 'SOCKS5', port: 1080, category: 'web' },
-  { value: 'rtsp', label: 'RTSP', port: 554, category: 'web' }
+  { value: 'rtsp', label: 'RTSP', port: 554, category: 'web' },
+  { value: 'kafka', label: 'Kafka', port: 9092, category: 'messaging' },
+  { value: 'cassandra', label: 'Cassandra (CQL)', port: 9042, category: 'database' },
+  { value: 'clickhouse_native', label: 'ClickHouse Native', port: 9000, category: 'database' },
+  { value: 'rsync', label: 'Rsync', port: 873, category: 'remote' },
+  { value: 'zookeeper', label: 'ZooKeeper', port: 2181, category: 'messaging' },
+  { value: 'oracle_tns', label: 'Oracle TNS', port: 1521, category: 'database' },
+  { value: 'kerberos', label: 'Kerberos', port: 88, category: 'network' },
+  { value: 'pptp', label: 'PPTP', port: 1723, category: 'network' },
+  { value: 'iec104', label: 'IEC 104', port: 2404, category: 'industrial' }
 ]
 
 export const nativeServices = [
@@ -74,7 +83,11 @@ export const udpServices = [
   { value: 'tftp', label: 'TFTP', port: 69, category: 'remote' },
   { value: 'nbns', label: 'NBNS', port: 137, category: 'network' },
   { value: 'sip', label: 'SIP', port: 5060, category: 'network' },
-  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, category: 'database' }
+  { value: 'memcached_udp', label: 'Memcached UDP', port: 11211, category: 'database' },
+  { value: 'ike', label: 'IKE / IPsec', port: 500, category: 'network' },
+  { value: 'ipmi', label: 'IPMI / RMCP', port: 623, category: 'remote' },
+  { value: 'cldap', label: 'CLDAP', port: 389, category: 'network' },
+  { value: 'l2tp', label: 'L2TP', port: 1701, category: 'network' }
 ]
 
 export const defaultUdpServiceValues = udpServices.map(service => service.value)
@@ -114,6 +127,7 @@ export function automaticProbeOptions(profile, values = {}) {
   if (Number(values.modbusUnitId ?? 1) !== 1) options.modbus_unit_id = Number(values.modbusUnitId)
   if (Number(values.s7Tsap ?? 258) !== 258) options.s7_tsap = Number(values.s7Tsap)
   if (Number(values.mqttVersion ?? 4) !== 4) options.mqtt_version = Number(values.mqttVersion)
+  if (values.c2ActiveProbe === false) options.c2_active_probe = false
   return options
 }
 
@@ -130,6 +144,11 @@ export function supportsTcpServices(scanner, tcpServices = []) {
   if (!checked.length) return true
   const protocolsList = scanner?.scan_capabilities?.service_protocols
   return Array.isArray(protocolsList) && checked.every(service => protocolsList.includes(service))
+}
+
+export function supportsC2ActiveProbe(scanner) {
+  const probes = scanner?.scan_capabilities?.c2_active_probes
+  return Array.isArray(probes) && probes.length > 0
 }
 
 export function serviceLabel(service) {
