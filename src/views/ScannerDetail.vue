@@ -3,6 +3,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { scannerStatus as resolveScannerStatus } from '../utils/scannerStatus.js'
+import { formatPps, tierBadge } from '../utils/scannerCapacity.js'
 
 import { nativeServices, udpServices } from '@/utils/serviceDetection'
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
@@ -305,7 +306,7 @@ onBeforeUnmount(() => { disposed = true; detailVersion++ })
                 <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("CPU 型号：") }}</span>{{ scannerDetail.cpu_model || '-' }}</div>
                 <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("CPU 核心数：") }}</span>{{ scannerDetail.cpus ?? '-' }}<span v-if="scannerDetail.cpu_usage_pct != null" class="ml-2 text-xs opacity-70">({{ Number(scannerDetail.cpu_usage_pct).toFixed(1) }}%)</span></div>
                 <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">RAM：</span>{{ formatRam(scannerDetail.ram) }}<span v-if="scannerDetail.mem_usage_pct != null" class="ml-2 text-xs opacity-70">({{ Number(scannerDetail.mem_usage_pct).toFixed(1) }}%)</span></div>
-                <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("能力等级 / 实测吞吐：") }}</span><span class="badge badge-xs mr-1.5" :class="scannerDetail.capacity_tier === 'high' ? 'badge-success' : scannerDetail.capacity_tier === 'throttled' ? 'badge-error' : scannerDetail.capacity_tier === 'low' ? 'badge-warning' : 'badge-info'">{{ scannerDetail.capacity_tier || 'standard' }}</span><span class="font-mono text-xs">{{ scannerDetail.measured_pps_ewma ? `${(scannerDetail.measured_pps_ewma / 1000).toFixed(1)} kpps` : '-' }}</span><span v-if="scannerDetail.active_pps != null" class="ml-2 font-mono text-xs opacity-70">({{ tr("当前") }} {{ (scannerDetail.active_pps / 1000).toFixed(1) }} kpps)</span></div>
+                <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("能力等级 / 实测吞吐：") }}</span><span class="badge badge-xs mr-1.5" :class="tierBadge(scannerDetail.capacity_tier).class">{{ tierBadge(scannerDetail.capacity_tier).text }}</span><span class="font-mono text-xs">{{ formatPps(scannerDetail.measured_pps_ewma) }}</span><span v-if="scannerDetail.active_pps != null" class="ml-2 font-mono text-xs opacity-70">({{ tr("当前") }} {{ formatPps(scannerDetail.active_pps) }})</span></div>
                 <div v-if="scannerDetail.configured_rate" class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("生效发包上限：") }}</span><span class="font-mono text-xs">{{ scannerDetail.configured_rate.toLocaleString() }} pps</span></div>
                 <div class="rounded-lg bg-base-200/60 p-3"><span class="opacity-70">{{ tr("运行时间：") }}</span>{{ formatUptime(scannerDetail.uptime) }}</div>
               </div>

@@ -7709,5 +7709,7 @@
   "JARM 单次握手超时（秒）": "JARM handshake timeout (seconds)",
   "JARM 块级总预算（秒）": "JARM block stage budget (seconds)",
   "DNS 查询超时（秒）": "DNS query timeout (seconds)",
-  "目标超时不能小于连接超时。": "Target timeout cannot be less than connect timeout."
+  "目标超时不能小于连接超时。": "Target timeout cannot be less than connect timeout.",
+  "滚动展开低水位（分片数）": "Lazy expansion low watermark (shards)",
+  "滚动展开高水位（分片数）": "Lazy expansion high watermark (shards)"
 }

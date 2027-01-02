@@ -3,6 +3,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { scannerStatus } from '../utils/scannerStatus.js'
+import { formatPps, tierBadge } from '../utils/scannerCapacity.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
@@ -90,20 +91,6 @@ function normalizeLatency(latency) {
   const badgeClass = latency.severity === 'critical' ? 'badge-error'
     : latency.severity === 'warning' ? 'badge-warning' : 'badge-success'
   return { text, class: badgeClass, title: tr("测量时间：{0}", [formatDate(latency.measured_at)]) }
-}
-
-function formatPps(pps) {
-  if (!Number.isFinite(pps) || pps <= 0) return '-'
-  if (pps >= 1_000_000) return `${(pps / 1_000_000).toFixed(2)} Mpps`
-  if (pps >= 1_000) return `${(pps / 1_000).toFixed(1)} kpps`
-  return `${Math.round(pps)} pps`
-}
-
-function tierBadge(tier) {
-  if (tier === 'high') return { text: tr("高能"), class: 'badge-success' }
-  if (tier === 'low') return { text: tr("低速"), class: 'badge-warning' }
-  if (tier === 'throttled') return { text: tr("降载中"), class: 'badge-error' }
-  return { text: tr("标准"), class: 'badge-info' }
 }
 
 function normalizeScanner(item, index) {

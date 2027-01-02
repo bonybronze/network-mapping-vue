@@ -121,7 +121,7 @@ const currentExecution = computed(() => task.value?.executions?.find(
 const projectionStatus = computed(() => currentExecution.value?.projection_status || task.value?.projection_status)
 const projectionNotice = computed(() => projectionMessage(projectionStatus.value))
 const taskMeta = computed(() => ({
-  status: statusText[currentExecution.value?.status] || tr("未知"),
+  status: statusText[currentExecution.value?.status || task.value?.task_status] || tr("未知"),
   priority: task.value?.task_level ?? '-',
   attemptCount: task.value?.attempt_count ?? 0,
   failureReason: task.value?.failure_reason || ''
@@ -152,7 +152,7 @@ const taskDetail = computed(() => ({
 const udpInventory = computed(() => task.value?.scan_plan?.udp_inventory)
 const skippedUdpRanges = computed(() => {
   const udp = udpInventory.value
-  if (!udp?.skip_open_tcp || currentExecution.value?.status !== 'succeeded') return []
+  if (!udp?.skip_open_tcp || (currentExecution.value?.status || task.value?.task_status) !== 'succeeded') return []
   return udp.ports.split(',').map(range => {
     const [first, last = first] = range.split('-').map(Number)
     return [first, last]
@@ -547,6 +547,7 @@ onBeforeUnmount(() => {
         <span class="text-info">{{ tr("运行中") }}: {{ task.sharding.running_shards }}</span>
         <span>{{ tr("待领取") }}: {{ task.sharding.pending_shards }}</span>
         <span v-if="task.sharding.failed_shards > 0" class="text-error">{{ tr("失败") }}: {{ task.sharding.failed_shards }}</span>
+        <span v-if="task.sharding.cancelled_shards > 0" class="text-warning">{{ tr("已取消") }}: {{ task.sharding.cancelled_shards }}</span>
         <span v-if="task.sharding.estimated_packets > 0">{{ tr("估算包量") }}: {{ formatPackets(task.sharding.estimated_packets) }}</span>
       </div>
     </div>

@@ -27,11 +27,12 @@ const error = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const sending = ref(false)
+const ssoStarting = ref(false)
 const ssoWaiting = ref(false)
 const ssoPopupUrl = ref('')
 const emailSent = ref(false)
 const resendSeconds = ref(0)
-const busy = computed(() => loading.value || saving.value || sending.value)
+const busy = computed(() => loading.value || saving.value || sending.value || ssoStarting.value)
 const labels = {
   password: '当前密码',
   totp: '双因素验证码',
@@ -47,8 +48,11 @@ let reauthChannel = null
 let reauthPollTimer = null
 let reauthPopup = null
 let activeReauthId = ''
+let reauthRequestSeq = 0
 
 function cleanupSsoReauth() {
+  reauthRequestSeq += 1
+  ssoStarting.value = false
   ssoWaiting.value = false
   ssoPopupUrl.value = ''
   activeReauthId = ''
@@ -175,7 +179,7 @@ async function sendEmail() {
 
 function applyReauthResult(payload) {
   if (!payload || payload.type !== 'oidc-reauth-result' || !ssoWaiting.value) return
-  if (activeReauthId && payload.id && payload.id !== activeReauthId) return
+  if (activeReauthId && payload.id !== activeReauthId) return
   if (payload.status === 'ok') {
     cleanupSsoReauth()
     verified = true
@@ -218,7 +222,9 @@ async function pollReauthStatus() {
 async function startSsoReauth() {
   if (busy.value) return
   cleanupSsoReauth()
+  const seq = ++reauthRequestSeq
   error.value = ''
+  ssoStarting.value = true
   ssoWaiting.value = true
   const popup = window.open(
     'about:blank',
@@ -229,8 +235,14 @@ async function startSsoReauth() {
   try {
     const purpose = activePurpose === 'console' ? undefined : activePurpose
     const { data } = await http.post('/api/user/security/oidc-reauth', purpose ? { purpose } : {})
-    if (!resolveVerification) {
-      cleanupSsoReauth()
+    if (seq !== reauthRequestSeq || !resolveVerification || method.value !== 'sso') {
+      if (popup && !popup.closed) {
+        try {
+          popup.close()
+        } catch {
+          // Ignore cross-origin popup close restrictions.
+        }
+      }
       return
     }
     const url = data?.data?.url
@@ -249,8 +261,13 @@ async function startSsoReauth() {
       popup.focus()
     }
   } catch (failure) {
+    if (seq !== reauthRequestSeq) return
     cleanupSsoReauth()
     showError(failure)
+  } finally {
+    if (seq === reauthRequestSeq) {
+      ssoStarting.value = false
+    }
   }
 }
 
