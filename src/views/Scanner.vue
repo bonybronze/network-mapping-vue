@@ -92,9 +92,25 @@ function normalizeLatency(latency) {
   return { text, class: badgeClass, title: tr("测量时间：{0}", [formatDate(latency.measured_at)]) }
 }
 
+function formatPps(pps) {
+  if (!Number.isFinite(pps) || pps <= 0) return '-'
+  if (pps >= 1_000_000) return `${(pps / 1_000_000).toFixed(2)} Mpps`
+  if (pps >= 1_000) return `${(pps / 1_000).toFixed(1)} kpps`
+  return `${Math.round(pps)} pps`
+}
+
+function tierBadge(tier) {
+  if (tier === 'high') return { text: tr("高能"), class: 'badge-success' }
+  if (tier === 'low') return { text: tr("低速"), class: 'badge-warning' }
+  if (tier === 'throttled') return { text: tr("降载中"), class: 'badge-error' }
+  return { text: tr("标准"), class: 'badge-info' }
+}
+
 function normalizeScanner(item, index) {
   const status = scannerStatus(item, maintenanceStatus.value)
   const latency = normalizeLatency(item.latency)
+  const tier = tierBadge(item.capacity_tier)
+  const ppsValue = item.active_pps ?? item.measured_pps_ewma
   return {
     id: item.scanner_id,
     index: index + 1,
@@ -112,6 +128,9 @@ function normalizeScanner(item, index) {
     latencyText: latency.text,
     latencyClass: latency.class,
     latencyTitle: latency.title,
+    tierText: tier.text,
+    tierClass: tier.class,
+    ppsText: formatPps(ppsValue),
     ipv4Ready: item.supports_ipv4 === true && item.ipv4_ready === true,
     ipv6Ready: item.supports_ipv6 === true && item.ipv6_ready === true
   }
@@ -300,6 +319,7 @@ onBeforeUnmount(() => { disposed = true })
                   <th>{{ tr("状态") }}</th>
                   <th>{{ tr("版本") }}</th>
                   <th>{{ tr("协议") }}</th>
+                  <th>{{ tr("吞吐/等级") }}</th>
                   <th>{{ tr("延迟") }}</th>
                   <th>{{ tr("添加者") }}</th>
                   <th>{{ tr("最后心跳") }}</th>
@@ -325,6 +345,12 @@ onBeforeUnmount(() => { disposed = true })
                     <div class="flex gap-1 whitespace-nowrap">
                       <span class="badge badge-xs" :class="item.ipv4Ready ? 'badge-success' : 'badge-ghost'">IPv4</span>
                       <span class="badge badge-xs" :class="item.ipv6Ready ? 'badge-success' : 'badge-ghost'">IPv6</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="flex items-center gap-1.5 whitespace-nowrap">
+                      <span class="badge badge-xs" :class="item.tierClass">{{ item.tierText }}</span>
+                      <span class="font-mono text-xs opacity-75">{{ item.ppsText }}</span>
                     </div>
                   </td>
                   <td><span class="badge badge-sm whitespace-nowrap" :class="item.latencyClass" :title="item.latencyTitle">{{ item.latencyText }}</span></td>
