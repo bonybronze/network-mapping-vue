@@ -71,6 +71,7 @@ const router = createRouter({
     { path: '/user/info', component: () => import('../views/PersonalInfo.vue'), meta: { title: '个人信息' } },
     { path: '/user/security', component: () => import('../views/UserSecurity.vue'), meta: { title: '用户安全' } },
     { path: '/user/groups', component: () => import('../views/ConfigGroups.vue'), meta: { title: '组配置' } },
+    { path: '/oidc/reauth-complete', component: () => import('../views/OidcReauthComplete.vue'), meta: { title: '身份验证完成', minimalShell: true } },
     { path: '/403', component: () => import('../views/ErrorView.vue'), meta: { title: '禁止访问', isErrorPage: true, errorStatus: 403 } },
     { path: '/404', component: () => import('../views/ErrorView.vue'), meta: { title: '页面未找到', isErrorPage: true, errorStatus: 404 } },
     { path: '/500', component: () => import('../views/ErrorView.vue'), meta: { title: '服务器内部错误', isErrorPage: true, errorStatus: 500 } },

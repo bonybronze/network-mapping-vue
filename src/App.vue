@@ -22,6 +22,7 @@ const route = useRoute()
 const router = useRouter()
 const navbarTitle = computed(() => tr(route.meta?.title || '仪表盘'))
 const isErrorRoute = computed(() => Boolean(route.meta?.isErrorPage))
+const isMinimalShellRoute = computed(() => Boolean(route.meta?.minimalShell))
 const logoutLoading = ref(false)
 const drawerOpen = ref(true)
 const activeSettingsTab = ref('user')
@@ -264,7 +265,7 @@ useResourceEvents(() => isAdmin.value ? '/api/admin/backups/elasticsearch/restor
 </script>
 
 <template>
-  <router-view v-if="isErrorRoute" />
+  <router-view v-if="isErrorRoute || isMinimalShellRoute" />
   <ErrorPage
     v-else-if="showForbiddenPage"
     :status-code="403"
