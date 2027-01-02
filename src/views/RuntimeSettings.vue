@@ -21,6 +21,7 @@ const namespaces = [
   { key: 'monitor', get title() { return tr("服务监控与告警") }, get description() { return tr("按服务和具体操作管理耗时阈值、告警级别及冷却时间。") } },
   { key: 'scanner_health', get title() { return tr("扫描器状态与告警") }, get description() { return tr("管理心跳判定、掉线告警、维护宽限期和通信延迟标识。") } },
   { key: 'scan_routing', get title() { return tr("智能扫描器分配") }, get description() { return tr("根据地域、节点状态和目标执行反馈自动选择扫描器。") } },
+  { key: 'scan_sharding', get title() { return tr("大地址分片与降载") }, get description() { return tr("将大网段自动切分为多节点并行分片，并按节点实测吞吐分级调度与限速降载。") } },
   { key: 'automatic_target', get title() { return tr("自动扫描策略") }, get description() { return tr("管理搜索触发与周期生成的扫描任务，以及授权范围和任务参数。") } },
   { key: 'dns_follow_up', get title() { return tr("DNS 排除与解析后扫描") }, get description() { return tr("管理域名排除规则及 DNS 解析后的扫描范围。") } },
   { key: 'dns_resolvers', get title() { return tr("DNS 解析服务器") }, get description() { return tr("维护创建域名扫描任务时可选择的常用 DNS 解析服务器。") } },
@@ -35,7 +36,7 @@ const namespaces = [
 const namespaceGroups = [
   { get title() { return tr('平台管理') }, keys: ['platform_capacity'] },
   { get title() { return tr("日志与监控") }, keys: ['requests', 'monitor', 'scanner_health'] },
-  { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'domain_discovery', 'discovery_evidence_limits'] },
+  { get title() { return tr("扫描与解析") }, keys: ['scan_routing', 'scan_sharding', 'automatic_target', 'dns_follow_up', 'dns_resolvers', 'domain_discovery', 'discovery_evidence_limits'] },
   { get title() { return tr("数据分析") }, keys: ['analytics_snapshot', 'statistics_cache', 'report_mail'] },
 ].map((group) => ({ ...group, items: group.keys.map((key) => namespaces.find((item) => item.key === key)) }))
 
@@ -75,6 +76,24 @@ const defaults = {
   },
   scanner_health: scannerHealthDefaults,
   scan_routing: { enabled: true, preference_seconds: 15, candidate_limit: 64, feedback_max_age_hours: 168 },
+  scan_sharding: {
+    enabled: true,
+    target_packets_per_shard: 30000000,
+    min_packets_to_shard: 30000000,
+    eager_max_shards: 512,
+    lazy_pending_low_watermark: 32,
+    lazy_pending_high_watermark: 128,
+    ipv4_min_prefix: 16,
+    ipv4_max_prefix: 24,
+    max_shard_duration_seconds: 1200,
+    high_tier_min_pps: 80000,
+    standard_tier_min_pps: 15000,
+    rebalance_enabled: true,
+    rebalance_low_pps_ratio: 0.2,
+    rebalance_min_pps_floor: 2000,
+    rebalance_strikes: 3,
+    throttle_cooldown_seconds: 600,
+  },
   automatic_target: {
     scanner_daily_task_limit: 0, scanner_daily_address_limit: 0, scanner_max_pending_tasks: 1000,
     search_generation: {
@@ -643,6 +662,32 @@ onMounted(loadAll)
                 <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("执行反馈有效期（小时）") }}</legend><input v-model.number="settings.scan_routing.feedback_max_age_hours" type="number" min="1" max="720" class="input input-bordered" /></fieldset>
               </div>
               <p class="text-xs opacity-60">{{ tr("地域未知时按能力与状态分配。零开放端口和单次超时不会被视为不可达；目标连接指标独立于扫描器到服务端的通信延迟。") }}</p>
+            </section>
+          </template>
+          <template v-else-if="activeItem.key === 'scan_sharding'">
+            <section class="space-y-4 rounded-lg border border-base-300 p-4">
+              <label class="flex items-center justify-between gap-4"><span><span class="block font-semibold">{{ tr("启用大地址自动分片") }}</span><span class="block text-xs opacity-60">{{ tr("单扫描器保持单进程 masscan，大网段按包量自动切分后跨节点并行执行并合并结果。") }}</span></span><input v-model="settings.scan_sharding.enabled" type="checkbox" class="toggle" /></label>
+              <div class="grid gap-3 md:grid-cols-3">
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("单分片目标包量") }}</legend><input v-model.number="settings.scan_sharding.target_packets_per_shard" type="number" min="100000" max="5000000000" class="input input-bordered" /><p class="text-xs opacity-60">{{ tr("默认 30,000,000（150 kpps 约 3.3 分钟）。") }}</p></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("触发分片最小包量") }}</legend><input v-model.number="settings.scan_sharding.min_packets_to_shard" type="number" min="100000" max="50000000000" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("直接展开上限（分片数）") }}</legend><input v-model.number="settings.scan_sharding.eager_max_shards" type="number" min="2" max="2048" class="input input-bordered" /><p class="text-xs opacity-60">{{ tr("超过此数自动走低/高水位滚动展开。") }}</p></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("滚动展开低水位（分片数）") }}</legend><input v-model.number="settings.scan_sharding.lazy_pending_low_watermark" type="number" min="1" max="1024" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("滚动展开高水位（分片数）") }}</legend><input v-model.number="settings.scan_sharding.lazy_pending_high_watermark" type="number" min="1" max="2048" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("IPv4 最小前缀") }}</legend><input v-model.number="settings.scan_sharding.ipv4_min_prefix" type="number" min="8" max="32" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("IPv4 最大前缀") }}</legend><input v-model.number="settings.scan_sharding.ipv4_max_prefix" type="number" min="8" max="32" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("单分片最大预计耗时（秒）") }}</legend><input v-model.number="settings.scan_sharding.max_shard_duration_seconds" type="number" min="60" max="86400" class="input input-bordered" /></fieldset>
+              </div>
+            </section>
+            <section class="space-y-4 rounded-lg border border-base-300 p-4">
+              <label class="flex items-center justify-between gap-4"><span><span class="block font-semibold">{{ tr("慢节点限速自动降载与迁移") }}</span><span class="block text-xs opacity-60">{{ tr("连续多周期实测速率骤降且集群存在健康高能节点时，自动冷却慢节点并转移分片。") }}</span></span><input v-model="settings.scan_sharding.rebalance_enabled" type="checkbox" class="toggle" /></label>
+              <div class="grid gap-3 md:grid-cols-3">
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("高能节点门槛（pps）") }}</legend><input v-model.number="settings.scan_sharding.high_tier_min_pps" type="number" min="1000" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("标准节点门槛（pps）") }}</legend><input v-model.number="settings.scan_sharding.standard_tier_min_pps" type="number" min="100" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("降载最低速率基线（pps）") }}</legend><input v-model.number="settings.scan_sharding.rebalance_min_pps_floor" type="number" min="100" max="1000000" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("降载触发比例（0.05-0.80）") }}</legend><input v-model.number="settings.scan_sharding.rebalance_low_pps_ratio" type="number" step="0.05" min="0.05" max="0.8" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("连续触发心跳次数") }}</legend><input v-model.number="settings.scan_sharding.rebalance_strikes" type="number" min="1" max="20" class="input input-bordered" /></fieldset>
+                <fieldset class="fieldset"><legend class="fieldset-legend">{{ tr("慢节点冷却时长（秒）") }}</legend><input v-model.number="settings.scan_sharding.throttle_cooldown_seconds" type="number" min="60" max="86400" class="input input-bordered" /></fieldset>
+              </div>
             </section>
           </template>
           <template v-else-if="activeItem.key === 'automatic_target'">

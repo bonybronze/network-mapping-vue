@@ -16,7 +16,7 @@ export function canAccessPage(access, path) {
     .some(prefix => path === prefix || path.startsWith(`${prefix}/`))) return false
   if (path === '/analysis/performance' || path.startsWith('/analysis/performance/')) return false
   if (path === '/analysis' || path.startsWith('/analysis/')) return Boolean(access.access_analysis)
-  if (['/user/info', '/user/security', '/user/groups', '/notifications'].includes(path)) return true
+  if (['/user/info', '/user/security', '/user/groups', '/notifications', '/oidc/reauth-complete'].includes(path)) return true
   if (path === '/create_scan') return Boolean(access.create_scan)
   if (path === '/audit') return Boolean(access.read_audit)
   if (path === '/') return false

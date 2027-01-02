@@ -3,6 +3,7 @@ import { useResourceEvents } from '@/composables/useResourceEvents'
 import { tr } from '../i18n/index.js'
 import AutoTooltip from '@/components/AutoTooltip.vue'
 import { scannerStatus } from '../utils/scannerStatus.js'
+import { formatPps, tierBadge } from '../utils/scannerCapacity.js'
 
 import { formatDateTime as formatSystemDateTime } from '../i18n/time.js'
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
@@ -95,6 +96,8 @@ function normalizeLatency(latency) {
 function normalizeScanner(item, index) {
   const status = scannerStatus(item, maintenanceStatus.value)
   const latency = normalizeLatency(item.latency)
+  const tier = tierBadge(item.capacity_tier)
+  const ppsValue = item.active_pps ?? item.measured_pps_ewma
   return {
     id: item.scanner_id,
     index: index + 1,
@@ -112,6 +115,9 @@ function normalizeScanner(item, index) {
     latencyText: latency.text,
     latencyClass: latency.class,
     latencyTitle: latency.title,
+    tierText: tier.text,
+    tierClass: tier.class,
+    ppsText: formatPps(ppsValue),
     ipv4Ready: item.supports_ipv4 === true && item.ipv4_ready === true,
     ipv6Ready: item.supports_ipv6 === true && item.ipv6_ready === true
   }
@@ -300,6 +306,7 @@ onBeforeUnmount(() => { disposed = true })
                   <th>{{ tr("状态") }}</th>
                   <th>{{ tr("版本") }}</th>
                   <th>{{ tr("协议") }}</th>
+                  <th>{{ tr("吞吐/等级") }}</th>
                   <th>{{ tr("延迟") }}</th>
                   <th>{{ tr("添加者") }}</th>
                   <th>{{ tr("最后心跳") }}</th>
@@ -325,6 +332,12 @@ onBeforeUnmount(() => { disposed = true })
                     <div class="flex gap-1 whitespace-nowrap">
                       <span class="badge badge-xs" :class="item.ipv4Ready ? 'badge-success' : 'badge-ghost'">IPv4</span>
                       <span class="badge badge-xs" :class="item.ipv6Ready ? 'badge-success' : 'badge-ghost'">IPv6</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="flex items-center gap-1.5 whitespace-nowrap">
+                      <span class="badge badge-xs" :class="item.tierClass">{{ item.tierText }}</span>
+                      <span class="font-mono text-xs opacity-75">{{ item.ppsText }}</span>
                     </div>
                   </td>
                   <td><span class="badge badge-sm whitespace-nowrap" :class="item.latencyClass" :title="item.latencyTitle">{{ item.latencyText }}</span></td>

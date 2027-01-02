@@ -121,7 +121,7 @@ const currentExecution = computed(() => task.value?.executions?.find(
 const projectionStatus = computed(() => currentExecution.value?.projection_status || task.value?.projection_status)
 const projectionNotice = computed(() => projectionMessage(projectionStatus.value))
 const taskMeta = computed(() => ({
-  status: statusText[currentExecution.value?.status] || tr("未知"),
+  status: statusText[currentExecution.value?.status || task.value?.task_status] || tr("未知"),
   priority: task.value?.task_level ?? '-',
   attemptCount: task.value?.attempt_count ?? 0,
   failureReason: task.value?.failure_reason || ''
@@ -152,7 +152,7 @@ const taskDetail = computed(() => ({
 const udpInventory = computed(() => task.value?.scan_plan?.udp_inventory)
 const skippedUdpRanges = computed(() => {
   const udp = udpInventory.value
-  if (!udp?.skip_open_tcp || currentExecution.value?.status !== 'succeeded') return []
+  if (!udp?.skip_open_tcp || (currentExecution.value?.status || task.value?.task_status) !== 'succeeded') return []
   return udp.ports.split(',').map(range => {
     const [first, last = first] = range.split('-').map(Number)
     return [first, last]
@@ -312,13 +312,46 @@ async function loadDnsComparison(version = taskRequestVersion) {
 }
 
 async function changeExecution(executionId) {
-  if (!executionId || executionId === task.value?.selected_execution_id) return
-  selectedExecutionId.value = executionId
+  const nextId = executionId || ''
+  const currentId = task.value?.selected_execution_id || ''
+  if (nextId === currentId) return
+  selectedExecutionId.value = nextId
   page.value = 1
   resultCursors.value = [null]
   dnsCursors.value = [null]; dnsPage.value = 1; dnsNext.value = null
   vulnerabilityCursors.value = [null]; vulnerabilityPage.value = 1
   await loadTask()
+}
+
+function formatPps(pps) {
+  if (!Number.isFinite(pps) || pps <= 0) return '-'
+  if (pps >= 1_000_000) return `${(pps / 1_000_000).toFixed(2)} Mpps`
+  if (pps >= 1_000) return `${(pps / 1_000).toFixed(1)} kpps`
+  return `${Math.round(pps)} pps`
+}
+
+function formatPackets(packets) {
+  if (!Number.isFinite(packets) || packets <= 0) return '-'
+  if (packets >= 1_000_000_000) return `${(packets / 1_000_000_000).toFixed(2)}B`
+  if (packets >= 1_000_000) return `${(packets / 1_000_000).toFixed(2)}M`
+  if (packets >= 1_000) return `${(packets / 1_000).toFixed(1)}K`
+  return String(packets)
+}
+
+async function retryFailedShards() {
+  actionLoading.value = true
+  actionMessage.value = ''
+  try {
+    const response = await http.post(`/api/task/${taskId.value}/retry-failed-shards`)
+    const count = response.data?.data?.retried_shards || 0
+    actionMessage.value = tr("已重新调度 {0} 个失败分片", [count])
+    await loadTask({ silent: true })
+  } catch (error) {
+    console.error('retry failed shards failed', error)
+    actionMessage.value = error?.response?.data?.message || tr("重新调度失败分片失败")
+  } finally {
+    actionLoading.value = false
+  }
 }
 
 async function changePage(nextPage) {
@@ -482,9 +515,46 @@ onBeforeUnmount(() => {
       <router-link v-if="automaticDomain.dns_task_id" :to="'/task/' + automaticDomain.dns_task_id" class="link link-neutral">{{ tr('源 DNS 任务') }}</router-link>
     </p>
 
+    <div v-if="task.sharding && task.sharding.mode !== 'none'" class="card mb-5 border border-base-300 bg-base-100 p-4">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="font-semibold">{{ tr("分布式分片进度") }}</h3>
+          <span class="badge badge-sm badge-outline">{{ task.sharding.mode === 'lazy' ? tr("滚动展开") : tr("直接展开") }}</span>
+          <span v-if="task.sharding.merged_view" class="badge badge-sm badge-info badge-soft">{{ tr("当前展示：全部分片合并结果") }}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            v-if="!task.sharding.merged_view"
+            class="btn btn-outline btn-xs"
+            :disabled="loading"
+            @click="changeExecution('')"
+          >{{ tr("查看合并结果") }}</button>
+          <button
+            v-if="access?.retry_scan && task.retry_allowed && (task.sharding.failed_shards > 0 || task.sharding.cancelled_shards > 0)"
+            class="btn btn-warning btn-outline btn-xs"
+            :disabled="actionLoading"
+            @click="retryFailedShards"
+          >{{ tr("仅重试失败分片") }} ({{ task.sharding.failed_shards + task.sharding.cancelled_shards }})</button>
+        </div>
+      </div>
+      <div class="mb-2 flex items-center gap-3">
+        <progress class="progress progress-primary flex-1" :value="task.sharding.progress_pct || 0" max="100"></progress>
+        <span class="text-sm font-mono font-semibold">{{ Number(task.sharding.progress_pct || 0).toFixed(1) }}%</span>
+      </div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs opacity-75">
+        <span>{{ tr("总分片") }}: {{ task.sharding.total_shards }} ({{ tr("已展开") }} {{ task.sharding.expanded_shards }})</span>
+        <span class="text-success">{{ tr("已完成") }}: {{ task.sharding.completed_shards }}</span>
+        <span class="text-info">{{ tr("运行中") }}: {{ task.sharding.running_shards }}</span>
+        <span>{{ tr("待领取") }}: {{ task.sharding.pending_shards }}</span>
+        <span v-if="task.sharding.failed_shards > 0" class="text-error">{{ tr("失败") }}: {{ task.sharding.failed_shards }}</span>
+        <span v-if="task.sharding.cancelled_shards > 0" class="text-warning">{{ tr("已取消") }}: {{ task.sharding.cancelled_shards }}</span>
+        <span v-if="task.sharding.estimated_packets > 0">{{ tr("估算包量") }}: {{ formatPackets(task.sharding.estimated_packets) }}</span>
+      </div>
+    </div>
+
     <div class="card mb-5 border border-base-300 bg-base-100 p-4">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-semibold">{{ tr("扫描器执行结果") }}</h3>
+        <h3 class="font-semibold">{{ task.sharding?.mode && task.sharding.mode !== 'none' ? tr("分片执行实例") : tr("扫描器执行结果") }}</h3>
         <span class="text-xs opacity-60">{{ tr("共") }} {{ task.executions?.length || 0 }} {{ tr("个执行实例") }}</span>
       </div>
       <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -496,11 +566,23 @@ onBeforeUnmount(() => {
           @click="changeExecution(execution.execution_id)"
         >
           <div class="flex items-center justify-between gap-2">
-            <span class="min-w-0 flex-1 truncate font-medium">{{ execution.scanner_name || execution.requested_scanner_id || tr("自动分配（待领取）") }}</span>
+            <span class="min-w-0 flex-1 truncate font-medium">
+              <span v-if="execution.execution_kind === 'shard' && execution.shard_index !== null && execution.shard_index !== undefined" class="badge badge-xs badge-neutral mr-1.5">#{{ execution.shard_index + 1 }}</span>{{ execution.scanner_name || execution.requested_scanner_id || tr("自动分配（待领取）") }}
+            </span>
             <span class="badge badge-sm shrink-0" :class="execution.status === 'succeeded' ? 'badge-success' : execution.status === 'failed' ? 'badge-error' : execution.status === 'running' ? 'badge-info' : 'badge-ghost'">{{ statusText[execution.status] || execution.status }}</span>
           </div>
+          <div v-if="execution.execution_kind === 'shard' && execution.shard_targets?.length" class="mt-1 truncate font-mono text-xs opacity-70" :title="execution.shard_targets.join(', ')">
+            {{ execution.shard_targets[0] }}<span v-if="execution.shard_targets.length > 1"> +{{ execution.shard_targets.length - 1 }}</span><span v-if="execution.shard_ports"> · {{ execution.shard_ports }}</span>
+          </div>
           <div class="mt-1 truncate text-xs opacity-60">{{ execution.scanner_location || tr("未设置位置") }} · {{ execution.scanner_id || execution.requested_scanner_id || tr("尚未领取") }}</div>
-          <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs opacity-70"><span>IP {{ execution.summary.ip_count }}</span><span>{{ tr("端口") }} {{ execution.summary.port_count }}</span><span>{{ tr("观察") }} {{ execution.summary.result_count }}</span></div>
+          <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs opacity-70">
+            <span>IP {{ execution.summary.ip_count }}</span>
+            <span>{{ tr("端口") }} {{ execution.summary.port_count }}</span>
+            <span>{{ tr("观察") }} {{ execution.summary.result_count }}</span>
+            <span v-if="execution.status === 'running' && execution.progress_pct > 0">{{ Number(execution.progress_pct).toFixed(1) }}%</span>
+            <span v-if="execution.measured_pps">{{ formatPps(execution.measured_pps) }}</span>
+            <span v-if="execution.rebalance_count > 0" class="text-warning">{{ tr("迁移") }} ×{{ execution.rebalance_count }}</span>
+          </div>
           <div v-if="execution.failure_reason" class="mt-2 line-clamp-2 break-words text-xs text-error" :title="execution.failure_reason">{{ execution.failure_reason }}</div>
         </button>
       </div>
